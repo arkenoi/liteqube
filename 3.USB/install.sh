@@ -34,6 +34,10 @@ USB_VM_MEMORY=256
 #
 # Space-separated list of qubes having access to smartcards
 QUBES_SMARTCARD_CLIENTS="personal work"
+# Extra lines for the module file installed in client templates, see pkcs11.conf(5). enable-in: or disable-in:
+# choose which programs load the module; the others never contact core-usb. Like the program name each client
+# sends as the liteqube.pkcs11 argument, this is decided inside the client qube: a convenience filter, not a
+# security boundary.
 SMARTCARD_MODCONFIG="
 disable-in: gnome-calculator gnome-terminal
 #enable-in: openssh-agent

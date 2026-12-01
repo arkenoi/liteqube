@@ -8,7 +8,11 @@
 # opens with a single byte, the highest protocol version the client speaks: 0 or 1 before 0.25.6, 2 from 0.25.6
 # on. Read that byte, serve with a build from the same side (the system p11-kit, or one unpacked under
 # /opt/liteqube/p11-kit-<version> by 3.USB/install.sh) and hand the byte on to it; the build answers the
-# handshake itself. The client needs nothing beyond the plain remote-pkcs11.module.
+# handshake itself. The client sends no version information.
+#
+# The service argument is the client program's name (see remote-pkcs11.module.in). The calling qube picks it
+# freely, so it is informational only: a convenience filter for dom0 policy, not a security boundary. This
+# script does not use it.
 
 MODULE="/usr/lib/x86_64-linux-gnu/opensc-pkcs11.so"
 EXTRA_DIR="/opt/liteqube"
