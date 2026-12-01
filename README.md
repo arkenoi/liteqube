@@ -117,6 +117,17 @@ To configure it more restrictively you will need to tweak `/etc/usbguard/rules.c
 
 If USB_INPUT_DEVICES is set to True in the installation script (it is by default) then input device policy (/etc/qubes/policy.d/50-config-input.policy) will be installed, allowing dom0 input to come from USB devices. This is a security risk, you've been warned.
 
+Smartcards are served to the qubes listed in QUBES_SMARTCARD_CLIENTS over p11-kit RPC (`liteqube.pkcs11`). p11-kit 0.25.6 changed that protocol's wire format without negotiating it ([p11-glue/p11-kit#733](https://github.com/p11-glue/p11-kit/issues/733)), so a client template whose p11-kit is newer than Debian 13's 0.25.5 (Fedora 42 and later) can log in but not sign. Until the fix is released, the installer unpacks a second p11-kit build (PKCS11_EXTRA_SERVER_VERSION, default 0.26.5 from snapshot.debian.org, sha256-checked) under `/opt/liteqube` in debian-core, and `liteqube.pkcs11` reads the protocol version byte that opens every p11-kit RPC connection and serves with the build speaking that client's dialect. Nothing changes on the client side.
+
+Each client also sends the name of the program that opened the smartcard as the service argument, for example `liteqube.pkcs11+firefox`: at most 15 characters, letters, digits and `_.-` only. Ask prompts and the dom0 policy log show it, and policy rules can match on it, for instance to allow one program and ask for all others:
+
+```
+liteqube.pkcs11  +firefox  work  core-usb  allow target=core-usb
+liteqube.pkcs11  *         work  core-usb  ask default_target=core-usb
+```
+
+Put such rules in a policy file that sorts before `40-config-liteqube.policy`, since the first matching rule wins. **This is a convenience filter, not a security boundary.** The name is reported by the client qube, and any process there can claim any name, so a rule on it guards against accidents and unwanted prompts, not against a compromised qube. Programs that must not reach the smartcard belong in qubes that have no access to it. SMARTCARD_MODCONFIG in the installer can add `enable-in:` or `disable-in:` to the client module so that other programs never contact core-usb at all; that is decided inside the client qube as well.
+
 ### VPN
 The intent is to create a fire-and-forget qube that connects to VPN server once started and routes and acts as netvm for any connected qubes, routing all traffic through VPN. There are 3 vpn types currently supported:
 1. OpenVpn. Only password authentication is currently supported.
@@ -219,6 +230,8 @@ liteqube.WifiMonitor and liteqube.TorMonitor are core-net services to initiate S
 liteqube.TorRestart restarts tor on core-tor
 
 **USB**
+
+liteqube.pkcs11+<client program> serves opensc's PKCS#11 module to the calling qube over p11-kit RPC, using a server build whose wire format matches the protocol version the client opens the connection with. The argument is the name of the client program, a convenience filter for policy rules and prompts, not a security boundary (see the USB section above).
 
 liteqube.SignalStorage is just a generic notifier called from udev rules on core-usb; it reports new block devices, filesystems and its sizes to dom0.
 No special handling on dom0 side exists.

@@ -1,4 +1,7 @@
 module: p11-kit-client.so
 
-remote: |/bin/sh -c "test -f /var/run/qubes-service/remote-pkcs11 && /usr/bin/qrexec-client-vm TARGET liteqube.pkcs11"
-
+# The qrexec argument is the name of the program that loaded this module (p11-kit starts the command below
+# from that program, so it is the shell's parent), reduced to the characters qrexec allows. Policy rules in
+# dom0 can match on it and ask prompts show it. It is a convenience filter, not a security boundary: the name
+# is reported by this qube, and any process here can claim any name.
+remote: |/bin/sh -c "test -f /var/run/qubes-service/remote-pkcs11 || exit 1 ; APP=$(tr -dc A-Za-z0-9_.- < /proc/$PPID/comm) ; exec /usr/bin/qrexec-client-vm TARGET liteqube.pkcs11+$APP"
