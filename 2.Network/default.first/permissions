@@ -22,6 +22,12 @@ drwxr-xr-x	root	root	./debian-core/etc/protect/template.core-update/config
 drwxrwsr-x	root	root	./debian-core/etc/protect/template.core-update/usrlocal
 drwxrwsr-x	root	root	./debian-core/etc/protect/template.core-update/usrlocal/bin
 -rwxr-xr-x	root	root	./debian-core/etc/protect/template.core-update/usrlocal/bin/liteqube-shutdown-inactive
+drwxrwsr-x	root	root	./debian-core/etc/protect/template.core-update/usrlocal/etc
+drwxrwsr-x	root	root	./debian-core/etc/protect/template.core-update/usrlocal/etc/qubes-rpc
+-rwxr-xr-x	root	root	./debian-core/etc/protect/template.core-update/usrlocal/etc/qubes-rpc/qubes.UpdatesProxy
+drwxrwsr-x	root	root	./debian-core/etc/protect/template.core-update/usrlocal/etc/qubes
+drwxrwsr-x	root	root	./debian-core/etc/protect/template.core-update/usrlocal/etc/qubes/rpc-config
+-rw-r--r--	root	root	./debian-core/etc/protect/template.core-update/usrlocal/etc/qubes/rpc-config/qubes.UpdatesProxy
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.TorMonitor
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.TorRestart
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.TorSetAP
