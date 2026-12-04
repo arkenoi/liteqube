@@ -10,8 +10,9 @@ Log notice syslog
 VirtualAddrNetwork 10.192.0.0/10
 AutomapHostsOnResolve 1
 
-SocksPort 512.512.512.512:9050 IsolateClientAddr IsolateSOCKSAuth
-TransPort 512.512.512.512:9040 IsolateClientAddr IsolateDestPort
 TransPort 127.0.0.1:9040 IsolateClientAddr IsolateDestPort
-DnsPort 512.512.512.512:5300
 DnsPort 127.0.0.1:5300
+
+# Ports on core-tor's own address, written by core-tor's rc.local at boot. This is a pattern rather than a plain path
+# because tor refuses to start when an included file is missing, but skips a pattern that matches nothing.
+%include /run/liteqube-tor/*.conf
