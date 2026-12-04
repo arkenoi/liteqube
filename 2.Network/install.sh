@@ -424,13 +424,6 @@ if vm_exists "${SYS_WHONIX}" ; then
     qvm-shutdown --quiet --wait --force "${SYS_WHONIX}"
     qvm-prefs --default "${SYS_WHONIX}" autostart
 fi
-if [ x"${WHONIX_WORKSTATIONS}" = x"True" ] ; then
-    qvm-ls --raw-data --tags anon-vm --fields NAME,NETVM 2>/dev/null | while IFS='|' read -r WS_VM WS_NETVM ; do
-        [ x"${WS_NETVM}" = x"${SYS_WHONIX}" ] || continue
-        message "SWITCHING ${YELLOW}${WS_VM}${PREFIX} FROM ${YELLOW}${SYS_WHONIX}${PREFIX} TO ${YELLOW}${VM_TOR}"
-        qvm-prefs --quiet --set "${WS_VM}" netvm "${VM_TOR}" || message "COULD NOT SWITCH ${YELLOW}${WS_VM}${PREFIX}, SET ITS NETVM TO ${YELLOW}${VM_TOR}${PREFIX} WHEN IT IS SHUT DOWN"
-    done
-fi
 
 vm_create ${VM_UPDATE} dispvm
 vm_configure ${VM_UPDATE} pvh 4096 ${VM_FW_TOR} ""
@@ -513,6 +506,12 @@ if [ x"${WHONIX_WORKSTATIONS}" = x"True" ] ; then
         fi
         file_to_vm "${OG_FILE}" "${VM_CORE}" "${OG_TARGET}"
         push_command "${VM_CORE}" "chown root:root ${OG_TARGET} ; chmod ${OG_MODE} ${OG_TARGET}"
+    done
+    # Only now, with onion-grater in place, move the workstations; without it their clock would not sync
+    qvm-ls --raw-data --tags anon-vm --fields NAME,NETVM 2>/dev/null | while IFS='|' read -r WS_VM WS_NETVM ; do
+        [ x"${WS_NETVM}" = x"${SYS_WHONIX}" ] || continue
+        message "SWITCHING ${YELLOW}${WS_VM}${PREFIX} FROM ${YELLOW}${SYS_WHONIX}${PREFIX} TO ${YELLOW}${VM_TOR}"
+        qvm-prefs --quiet --set "${WS_VM}" netvm "${VM_TOR}" || message "COULD NOT SWITCH ${YELLOW}${WS_VM}${PREFIX}, SET ITS NETVM TO ${YELLOW}${VM_TOR}${PREFIX} LATER"
     done
 fi
 
