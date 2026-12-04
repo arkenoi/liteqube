@@ -21,11 +21,18 @@ SocksPort ${IP}:9050 IsolateClientAddr IsolateSOCKSAuth
 TransPort ${IP}:9040 IsolateClientAddr IsolateDestPort
 DnsPort ${IP}:5300
 EOF
+    # Whonix-Workstation's per-application ports, see /etc/tor/whonix-workstation-ports
+    if [ -r /etc/tor/whonix-workstation-ports ] ; then
+        sed "s/@IP@/${IP}/" /etc/tor/whonix-workstation-ports > /run/liteqube-tor/whonix-workstation.conf
+    fi
+    # Address for onion-grater, the filtered control port that Whonix-Workstation uses (sdwdate needs it)
+    echo "LISTEN_ADDRESS=${IP}" > /run/liteqube-tor/onion-grater.env
 fi
 
 systemctl start qubes-iptables
 systemctl restart qubes-network-uplink@eth0
 systemctl restart tor
+[ -x /usr/lib/onion-grater ] && systemctl restart onion-grater
 nft flush table qubes
 systemctl restart qubes-firewall
 

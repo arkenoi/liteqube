@@ -240,43 +240,19 @@ liteqube.SignalSound takes current status but does not actually do anything usef
 liteqube.PrintFile is supposed to take the file from stdin and print it using argument as a name but the service was never here.
 
 
-### Using Tor Browser with 'core-tor'
-Since core-tor is extremely lightweight, it does not provide streams isolation via multiple tor instances.
-The rest of functionality, however, is there, and whonix-ws may use core-tor as upstream, though it is generally not recommended.
+### Whonix-Workstation and Tor Browser with 'core-tor'
+core-tor can take the place of sys-whonix as the gateway of Whonix-Workstation qubes. It serves what a workstation expects from its gateway:
+- Whonix's per-application SOCKS ports with Whonix's stream isolation settings, at the workstation's hardcoded gateway address 10.152.152.10 and at core-tor's own address. One Tor instance isolates streams per port, so applications get separate circuits as they do with sys-whonix.
+- DNS and transparent TCP for everything else.
+- onion-grater, the filtered Tor control port, with Whonix's default profile. The workstation's sdwdate cannot set the clock without it, and Tor Browser uses it for New Identity. It is installed when `WHONIX_WORKSTATIONS` in 2.Network/install.sh is "True", the default. The installer then also switches Whonix workstations from sys-whonix to core-tor, and uninstalling switches them back.
 
-1. Create an AppVM for Tor Browser
-2. Set 'core-tor' as netvm for your AppVM
-3. Install Tor Browser into AppVM. For this instruction '\~/.torbrowser' is assumed to be your installation path.
-4. In 'debian-core' run 'tor --hash-password 'your password'
-5. In 'debian-core' edit '/etc/tor/torrc' and add the following lines:
-```
-    ControlPort 10.x.x.x:9051 # where ip is your 'core-tor' ip
-    HashedControlPassword xxxxxxxxxx # with password hash you obtained in step 4
-```
-6. In AppVM create the following Tor Browser launcher script, e.g. '\~/torbrowser.sh'
-```
-    #!/bin/sh
-    TOR_CONTROL_PASSWD='"xxxxxxxxxx"'   # Note nested quotes around password
-    exec ~/.torbrowser/Browser/start-tor-browser --detach --allow-remote
-```
-7. Run Tor Browser
-8. Got to 'about:config' and change the following settings:
-```
-    network.proxy.socks = 10.x.x.x (ip of 'core-tor')
-    network.proxy.socks_port = 9050
-    extensions.torbutton.inserted_button true
-    extensions.torbutton.launch_warning false
-    extensions.torbutton.loglevel 2
-    extensions.torbutton.logmethod 0
-    extensions.torlauncher.control_port 9051
-    extensions.torlauncher.loglevel 2
-    extensions.torlauncher.logmethod 0
-    extensions.torlauncher.prompt_at_startup false
-    extensions.torlauncher.start_tor false
-```
-9. Restart Tor Browser
+Keep in mind:
+- Attach workstations to core-tor directly, not to fw-tor. A workstation sends sdwdate's requests to its netvm's own address, and only core-tor answers there. Directly attached workstations also get separate circuits from each other.
+- qvm-firewall rules of qubes attached to core-tor do not apply to traffic that core-tor sends through Tor.
+- Tools that run in sys-whonix itself, such as onion services hosted on the gateway or the gateway side of sdwdate-gui, have no counterpart in core-tor. sys-whonix stays installed but no longer starts.
+- The filtered control port answers every qube attached to core-tor, and any of them can request new circuits for all (NEWNYM), as with several workstations on one sys-whonix.
 
-Credits for this instruction go to @dostisurta on github
+For Tor Browser, use a Whonix workstation, which is set up to reach these ports. Other qubes attached to core-tor or fw-tor are torified transparently and can use SOCKS port 9050 at core-tor's address. core-tor has no unfiltered control port.
 
 ### Using Thunderbird with split-gpg
 Since version 78, Thunderbird uses built-in PGP implementation that does not work with split gpg. Here are the steps needed switch to using external gpg binary, assuming you already imported your gpg keys into core-keys and Thunderbird qubes:

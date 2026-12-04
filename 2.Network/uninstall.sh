@@ -4,6 +4,7 @@ chmod +x ../.lib/lib.sh
 . ../.lib/lib.sh
 SYS_NET="sys-net"
 SYS_FIREWALL="sys-firewall"
+SYS_WHONIX="sys-whonix"
 
 #sudo cp ./qubes-dom0.repo /etc/yum.repos.d
 #sudo vi /etc/yum.repos.d/qubes-templates.repo
@@ -37,8 +38,22 @@ else
     message "ROLLBACK DIRECTORY NOT FOUND"
 fi
 
+message "MOVING WHONIX WORKSTATIONS BACK TO ${YELLOW}${SYS_WHONIX}"
+qvm-ls --raw-data --tags anon-vm --fields NAME,NETVM 2>/dev/null | while IFS='|' read -r VM NETVM ; do
+    case "${NETVM}" in
+        "${VM_TOR}"|"${VM_FW_TOR}")
+            message "SETTING NETVM OF ${YELLOW}${VM}${PREFIX} TO ${YELLOW}${SYS_WHONIX}"
+            qvm-prefs --quiet --set "${VM}" netvm "${SYS_WHONIX}" 2>/dev/null || qvm-prefs --quiet --set "${VM}" netvm '' 2>/dev/null || true
+            ;;
+    esac
+done
+
 message "RESETTING NETVM OF QUBES STILL USING LITEQUBE NETWORK QUBES"
-for VM in "${VM_UPDATE}" "${VM_FW_TOR}" "${VM_TOR}" "${VM_FW_NET}" "${VM_NET}" ; do
+# Qubes behind the Tor qubes get no network instead of the clearnet default
+for VM in "${VM_FW_TOR}" "${VM_TOR}" ; do
+    vm_release_netvm "${VM}" ""
+done
+for VM in "${VM_UPDATE}" "${VM_FW_NET}" "${VM_NET}" ; do
     vm_release_netvm "${VM}"
 done
 

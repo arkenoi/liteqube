@@ -35,6 +35,20 @@ SYS_NET="sys-net"
 SYS_FIREWALL="sys-firewall"
 SYS_WHONIX="sys-whonix"
 
+# core-tor always serves Whonix-Workstation's per-application SOCKS ports (Whonix's stream isolation settings, at the
+# workstation's hardcoded gateway address). Set to "True" to also run onion-grater in core-tor, the filtered Tor
+# control port that the workstation's sdwdate needs to set the clock, and to switch Whonix workstations from
+# sys-whonix to core-tor. They must use core-tor directly: behind fw-tor they reach fw-tor instead. Uninstalling
+# switches them back.
+WHONIX_WORKSTATIONS="True"
+# onion-grater 14.5-1 and Whonix's default onion-grater profile from anon-gw-anonymizer-config 22.1-1, pinned by
+# commit; sha256 sums are checked in dom0. Fields: URL, sha256, path in debian-core, mode.
+ONION_GRATER_FILES="
+https://raw.githubusercontent.com/Whonix/onion-grater/347c8f0af8c7481c0ef534007ad7fddfabdb4491/usr/lib/onion-grater a7c2a2270e6e565cef15844f99a6c2796109a678e428f23a3d2cebde5e58e749 /usr/lib/onion-grater 0755
+https://raw.githubusercontent.com/Whonix/onion-grater/347c8f0af8c7481c0ef534007ad7fddfabdb4491/usr/lib/systemd/system/onion-grater.service cedbf9a5446bab69b4b8989cee719b2ac6d68af5ac7a4e53a11f5bb2a6d29781 /lib/systemd/system/onion-grater.service 0644
+https://raw.githubusercontent.com/Whonix/anon-gw-anonymizer-config/d498a4a660762a75280c07517a6fec2bdc10dc35/etc/onion-grater-merger.d/30_whonix-default.yml 5dce67bedf366df247b1c4831e6871d9ec824f7f1d209c550b3688405e8f76b7 /etc/onion-grater.d/30_whonix-default.yml 0644
+"
+
 
 #########################################################################
 #       Do not edit code below unless you know what you are doing       #
@@ -410,6 +424,13 @@ if vm_exists "${SYS_WHONIX}" ; then
     qvm-shutdown --quiet --wait --force "${SYS_WHONIX}"
     qvm-prefs --default "${SYS_WHONIX}" autostart
 fi
+if [ x"${WHONIX_WORKSTATIONS}" = x"True" ] ; then
+    qvm-ls --raw-data --tags anon-vm --fields NAME,NETVM 2>/dev/null | while IFS='|' read -r WS_VM WS_NETVM ; do
+        [ x"${WS_NETVM}" = x"${SYS_WHONIX}" ] || continue
+        message "SWITCHING ${YELLOW}${WS_VM}${PREFIX} FROM ${YELLOW}${SYS_WHONIX}${PREFIX} TO ${YELLOW}${VM_TOR}"
+        qvm-prefs --quiet --set "${WS_VM}" netvm "${VM_TOR}" || message "COULD NOT SWITCH ${YELLOW}${WS_VM}${PREFIX}, SET ITS NETVM TO ${YELLOW}${VM_TOR}${PREFIX} WHEN IT IS SHUT DOWN"
+    done
+fi
 
 vm_create ${VM_UPDATE} dispvm
 vm_configure ${VM_UPDATE} pvh 4096 ${VM_FW_TOR} ""
@@ -470,6 +491,30 @@ push_command "${VM_TOR}" "rm -rf /rw/QUARANTINE"
 
 qvm-service --enable whonix-workstation-18 skip-torified-updates-proxy-check
 qvm-service --enable whonix-gateway-18 skip-torified-updates-proxy-check
+
+# Here the network is up and debian-core's apt goes through Tor
+if [ x"${WHONIX_WORKSTATIONS}" = x"True" ] ; then
+    message "INSTALLING ${YELLOW}onion-grater${PREFIX} IN ${YELLOW}${VM_CORE}"
+    install_packages "${VM_CORE}" python3-stem python3-psutil python3-yaml
+    # As in Whonix: a system user that may read Tor's control cookie through group debian-tor
+    push_command "${VM_CORE}" "getent passwd onion-grater >/dev/null || useradd --system --user-group --home-dir /run/onion-grater --no-create-home --shell /usr/sbin/nologin onion-grater ; usermod -a -G debian-tor onion-grater ; mkdir -p /etc/onion-grater.d"
+    mkdir -p ./files/onion-grater
+    echo "${ONION_GRATER_FILES}" | while read -r OG_URL OG_SHA256 OG_TARGET OG_MODE ; do
+        [ -n "${OG_URL}" ] || continue
+        OG_FILE="./files/onion-grater/$(basename "${OG_URL}")"
+        if ! echo "${OG_SHA256}  ${OG_FILE}" | sha256sum --check --status 2>/dev/null ; then
+            message "DOWNLOADING ${YELLOW}$(basename "${OG_URL}")"
+            dom0_download "${OG_URL}" "${OG_FILE}"
+            if ! echo "${OG_SHA256}  ${OG_FILE}" | sha256sum --check --status ; then
+                rm -f "${OG_FILE}"
+                message "ERROR: CHECKSUM MISMATCH FOR ${YELLOW}${OG_URL}${PREFIX}, NOT INSTALLING IT"
+                exit 1
+            fi
+        fi
+        file_to_vm "${OG_FILE}" "${VM_CORE}" "${OG_TARGET}"
+        push_command "${VM_CORE}" "chown root:root ${OG_TARGET} ; chmod ${OG_MODE} ${OG_TARGET}"
+    done
+fi
 
 message "CUSTOMISING INSTALLATION"
 if [ -x ./custom/custom.sh ] ; then

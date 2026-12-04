@@ -1,0 +1,106 @@
+# Whonix-Workstation's per-application SocksPorts and HTTPTunnelPorts with Whonix's stream isolation settings,
+# copied mechanically from Whonix's anon-gw-anonymizer-config 22.1-1,
+# usr/share/tor/tor-service-defaults-torrc.anondist.base:
+#   grep -E '^(SocksPort|HTTPTunnelPort) 10\.152\.152\.10:' | grep -v ':9050 ' | sed 's/10\.152\.152\.10/@IP@/'
+# Port 9050 is left out because core-tor's rc.local writes it already. rc.local writes this file to
+# /run/liteqube-tor/ with @IP@ replaced by core-tor's address, and qubes-firewall-user-script takes its port list
+# from here, so both stay in step.
+SocksPort @IP@:9100 IPv6Traffic
+SocksPort @IP@:9101 IPv6Traffic IsolateDestAddr IsolateDestPort
+SocksPort @IP@:9102 IPv6Traffic IsolateDestAddr IsolateDestPort
+SocksPort @IP@:9103 IPv6Traffic IsolateDestAddr IsolateDestPort
+SocksPort @IP@:9104 IPv6Traffic
+SocksPort @IP@:9105 IPv6Traffic IsolateDestAddr IsolateDestPort
+SocksPort @IP@:9106 IPv6Traffic IsolateDestAddr IsolateDestPort
+SocksPort @IP@:9107 IPv6Traffic IsolateDestAddr IsolateDestPort
+SocksPort @IP@:9108 IPv6Traffic IsolateDestAddr IsolateDestPort
+SocksPort @IP@:9109 IPv6Traffic IsolateDestAddr IsolateDestPort
+SocksPort @IP@:9110 IPv6Traffic IsolateDestAddr IsolateDestPort
+SocksPort @IP@:9111 IPv6Traffic
+SocksPort @IP@:9114 IPv6Traffic IsolateDestAddr IsolateDestPort
+SocksPort @IP@:9115 IPv6Traffic IsolateDestAddr IsolateDestPort
+SocksPort @IP@:9117 IPv6Traffic IsolateDestAddr IsolateDestPort
+SocksPort @IP@:9118 IPv6Traffic IsolateDestAddr IsolateDestPort
+SocksPort @IP@:9122 IPv6Traffic
+SocksPort @IP@:9123 IPv6Traffic
+SocksPort @IP@:9124 IPv6Traffic
+SocksPort @IP@:9125 IPv6Traffic
+SocksPort @IP@:9150 IPv6Traffic PreferIPv6 KeepAliveIsolateSOCKSAuth ExtendedErrors
+SocksPort @IP@:9152 IPv6Traffic
+SocksPort @IP@:9153 IPv6Traffic
+SocksPort @IP@:9154 IPv6Traffic
+SocksPort @IP@:9155 IPv6Traffic
+SocksPort @IP@:9156 IPv6Traffic
+SocksPort @IP@:9157 IPv6Traffic
+SocksPort @IP@:9158 IPv6Traffic
+SocksPort @IP@:9159 IPv6Traffic
+SocksPort @IP@:9160 IPv6Traffic IsolateDestAddr
+SocksPort @IP@:9161 IPv6Traffic IsolateDestAddr
+SocksPort @IP@:9162 IPv6Traffic IsolateDestAddr
+SocksPort @IP@:9163 IPv6Traffic IsolateDestAddr
+SocksPort @IP@:9164 IPv6Traffic IsolateDestAddr
+SocksPort @IP@:9165 IPv6Traffic IsolateDestAddr
+SocksPort @IP@:9166 IPv6Traffic IsolateDestAddr
+SocksPort @IP@:9167 IPv6Traffic IsolateDestAddr
+SocksPort @IP@:9168 IPv6Traffic IsolateDestAddr
+SocksPort @IP@:9169 IPv6Traffic IsolateDestAddr
+SocksPort @IP@:9170 IPv6Traffic IsolateDestPort
+SocksPort @IP@:9171 IPv6Traffic IsolateDestPort
+SocksPort @IP@:9172 IPv6Traffic IsolateDestPort
+SocksPort @IP@:9173 IPv6Traffic IsolateDestPort
+SocksPort @IP@:9174 IPv6Traffic IsolateDestPort
+SocksPort @IP@:9175 IPv6Traffic IsolateDestPort
+SocksPort @IP@:9176 IPv6Traffic IsolateDestPort
+SocksPort @IP@:9177 IPv6Traffic IsolateDestPort
+SocksPort @IP@:9178 IPv6Traffic IsolateDestPort
+SocksPort @IP@:9179 IPv6Traffic IsolateDestPort
+SocksPort @IP@:9180 IPv6Traffic IsolateDestAddr IsolateDestPort
+SocksPort @IP@:9181 IPv6Traffic IsolateDestAddr IsolateDestPort
+SocksPort @IP@:9182 IPv6Traffic IsolateDestAddr IsolateDestPort
+SocksPort @IP@:9183 IPv6Traffic IsolateDestAddr IsolateDestPort
+SocksPort @IP@:9184 IPv6Traffic IsolateDestAddr IsolateDestPort
+SocksPort @IP@:9185 IPv6Traffic IsolateDestAddr IsolateDestPort
+SocksPort @IP@:9186 IPv6Traffic IsolateDestAddr IsolateDestPort
+SocksPort @IP@:9187 IPv6Traffic IsolateDestAddr IsolateDestPort
+SocksPort @IP@:9188 IPv6Traffic IsolateDestAddr IsolateDestPort
+SocksPort @IP@:9189 IPv6Traffic IsolateDestAddr IsolateDestPort
+HTTPTunnelPort @IP@:9190
+HTTPTunnelPort @IP@:9191
+HTTPTunnelPort @IP@:9192
+HTTPTunnelPort @IP@:9193
+HTTPTunnelPort @IP@:9194
+HTTPTunnelPort @IP@:9195
+HTTPTunnelPort @IP@:9196
+HTTPTunnelPort @IP@:9197
+HTTPTunnelPort @IP@:9198
+HTTPTunnelPort @IP@:9199
+HTTPTunnelPort @IP@:9200 IsolateDestAddr
+HTTPTunnelPort @IP@:9201 IsolateDestAddr
+HTTPTunnelPort @IP@:9202 IsolateDestAddr
+HTTPTunnelPort @IP@:9203 IsolateDestAddr
+HTTPTunnelPort @IP@:9204 IsolateDestAddr
+HTTPTunnelPort @IP@:9205 IsolateDestAddr
+HTTPTunnelPort @IP@:9206 IsolateDestAddr
+HTTPTunnelPort @IP@:9207 IsolateDestAddr
+HTTPTunnelPort @IP@:9208 IsolateDestAddr
+HTTPTunnelPort @IP@:9209 IsolateDestAddr
+HTTPTunnelPort @IP@:9210 IsolateDestPort
+HTTPTunnelPort @IP@:9211 IsolateDestPort
+HTTPTunnelPort @IP@:9212 IsolateDestPort
+HTTPTunnelPort @IP@:9213 IsolateDestPort
+HTTPTunnelPort @IP@:9214 IsolateDestPort
+HTTPTunnelPort @IP@:9215 IsolateDestPort
+HTTPTunnelPort @IP@:9216 IsolateDestPort
+HTTPTunnelPort @IP@:9217 IsolateDestPort
+HTTPTunnelPort @IP@:9218 IsolateDestPort
+HTTPTunnelPort @IP@:9219 IsolateDestPort
+HTTPTunnelPort @IP@:9220 IsolateDestAddr IsolateDestPort
+HTTPTunnelPort @IP@:9221 IsolateDestAddr IsolateDestPort
+HTTPTunnelPort @IP@:9222 IsolateDestAddr IsolateDestPort
+HTTPTunnelPort @IP@:9223 IsolateDestAddr IsolateDestPort
+HTTPTunnelPort @IP@:9224 IsolateDestAddr IsolateDestPort
+HTTPTunnelPort @IP@:9225 IsolateDestAddr IsolateDestPort
+HTTPTunnelPort @IP@:9226 IsolateDestAddr IsolateDestPort
+HTTPTunnelPort @IP@:9227 IsolateDestAddr IsolateDestPort
+HTTPTunnelPort @IP@:9228 IsolateDestAddr IsolateDestPort
+HTTPTunnelPort @IP@:9229 IsolateDestAddr IsolateDestPort
