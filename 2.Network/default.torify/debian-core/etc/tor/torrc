@@ -1,7 +1,10 @@
 DataDirectory /var/lib/tor
 PidFile /run/tor/tor.pid
 ControlSocket /run/tor/tor.socket RelaxDirModeCheck
-CookieAuthentication 0
+# For onion-grater, the filtered control port that core-tor offers to Whonix-Workstation. It reads the cookie from
+# /run/tor/control.authcookie, which Debian's defaults make readable for group debian-tor.
+ControlPort 127.0.0.1:9052
+CookieAuthentication 1
 RunAsDaemon 1
 User debian-tor
 DisableNetwork 0
