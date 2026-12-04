@@ -11,13 +11,28 @@ echo "nameserver ${NS1}${RETURN}nameserver ${NS2}" > /run/resolv.conf
 
 /sbin/fstrim --quiet /rw
 
+# Tor's ports for downstream qubes listen on this qube's own address. /etc/tor/torrc includes this file, written
+# at every boot so that Tor still starts when the address changes, for example after core-tor is restored.
+IP="$(qubesdb-read /qubes-ip 2>/dev/null)"
+if [ -n "${IP}" ] ; then
+    mkdir -p /run/liteqube-tor
+    cat > /run/liteqube-tor/ports.conf <<EOF
+SocksPort ${IP}:9050 IsolateClientAddr IsolateSOCKSAuth
+TransPort ${IP}:9040 IsolateClientAddr IsolateDestPort
+DnsPort ${IP}:5300
+EOF
+fi
+
 systemctl start qubes-iptables
 systemctl restart qubes-network-uplink@eth0
 systemctl restart tor
 nft flush table qubes
 systemctl restart qubes-firewall
 
-echo 1 >/proc/sys/net/ipv4/ip_forward
+# Forward nothing. Downstream qubes reach Tor only through the redirects in qubes-firewall-user-script; any other
+# traffic from them is dropped here instead of leaving through core-net.
+echo 0 >/proc/sys/net/ipv4/ip_forward
+[ -w /proc/sys/net/ipv6/conf/all/forwarding ] && echo 0 >/proc/sys/net/ipv6/conf/all/forwarding
 /bin/systemctl enable liteqube-tor-monitor
 /bin/systemctl start liteqube-tor-monitor
 
