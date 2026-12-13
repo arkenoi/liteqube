@@ -420,7 +420,9 @@ if [ x"${USE_MIRAGE_TOR}" = x"True" ] ; then  # Tor unikernel instead of core-to
         message "USE_MIRAGE_TOR IS SET BUT ${YELLOW}${MIRAGE_TOR_IMAGE}${PREFIX} IS MISSING, EXITING"
         exit 1
     fi
-    if ! grep Solo5 "${MIRAGE_TOR_IMAGE}" >/dev/null 2>&1 ; then
+    # ELF and a Solo5 unikernel: the same check as upgrade.sh and lq-mirage-tor.sh
+    if [ "$(head -c 4 "${MIRAGE_TOR_IMAGE}" | od -An -tx1 | tr -d ' \n')" != "7f454c46" ] || \
+       ! grep -q -a Solo5 "${MIRAGE_TOR_IMAGE}" ; then
         message "${YELLOW}${MIRAGE_TOR_IMAGE}${PREFIX} IS NOT A SOLO5/XEN UNIKERNEL, EXITING"
         exit 1
     fi
@@ -431,18 +433,20 @@ if [ x"${USE_MIRAGE_TOR}" = x"True" ] ; then  # Tor unikernel instead of core-to
     if ! vm_exists "${VM_TOR_U}" ; then
         message "CREATING ${YELLOW}${VM_TOR_U}"
         qvm-create --quiet --class StandaloneVM --label "${COLOR_WORKERS}" "${VM_TOR_U}"
+        # Only for a new qube: on an existing one, kernelopts may hold the
+        # guard that lq-mirage-tor.sh pin-guard stored there.
+        qvm-prefs --quiet --set "${VM_TOR_U}" kernelopts ""
+        VM_LVM="${VM_TOR_U//-/--}"
+        sudo lvresize -fn "/dev/mapper/qubes_dom0-vm--${VM_LVM}--root" -L 4M || true
+        sudo lvresize -fn "/dev/mapper/qubes_dom0-vm--${VM_LVM}--private" -L 4M || true
     else
-        message "VM ${YELLOW}${VM_TOR_U}${PREFIX} ALREADY EXISTS"
+        message "VM ${YELLOW}${VM_TOR_U}${PREFIX} ALREADY EXISTS, ITS KERNELOPTS (PINNED GUARD) ARE KEPT"
     fi
     vm_configure ${VM_TOR_U} pvh ${MIRAGE_TOR_MEM} ${VM_FW_NET} ""
     qvm-prefs --quiet --set "${VM_TOR_U}" kernel mirage-tor
-    qvm-prefs --quiet --set "${VM_TOR_U}" kernelopts ""
     qvm-prefs --quiet --set "${VM_TOR_U}" provides_network True
     qvm-features "${VM_TOR_U}" no-default-kernelopts 1
     qvm-features "${VM_TOR_U}" skip-update 1
-    VM_LVM="${VM_TOR_U//-/--}"
-    sudo lvresize -fn "/dev/mapper/qubes_dom0-vm--${VM_LVM}--root" -L 4M || true
-    sudo lvresize -fn "/dev/mapper/qubes_dom0-vm--${VM_LVM}--private" -L 4M || true
     qvm-prefs --quiet --set "${VM_FW_TOR}" netvm "${VM_TOR_U}"
     # The unikernel serves SOCKS5 on its own IP:9050, so point the SOCKS users there
     VM_TOR_SOCKS="${VM_TOR_U}"
