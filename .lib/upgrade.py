@@ -2,11 +2,11 @@
 """Engine of Liteqube's upgrade.sh. Runs in dom0 as the normal user.
 
 Upgrade (the release is the directory above this file):
-  detect STATE [--old-tree DIR]
-                    Detect installed modules and variants from dom0 metadata
+  detect STATE      Detect installed modules and variants from dom0 metadata
                     and write STATE (JSON). Changes nothing.
   detect-core STATE Add what only debian-core can tell (it must be running).
-  plan STATE        Work out every change, store it in STATE, print it.
+  plan STATE        Work out every change, store it in STATE, print it, and
+                    write the differences to plan.diff next to STATE.
                     Changes nothing.
   apply STATE       Apply the stored plan.
 
@@ -33,14 +33,15 @@ Rollback (scoped to what the plan writes):
   usb-users VM                 List devices VM passes to other qubes.
 
 The upgrade never runs the module installers: they are not safe to repeat on a
-working system. For every file a module's permissions files list for
-debian-core or dom0 it does a three-way comparison with the old release
-(--old-tree): a file is written when it is missing and the old release does
-not have it (it is new), or when it is still exactly the old release's version.
-A file that differs from both releases is yours or comes from a branch you
-deployed, and one the old release has but you do not was removed on purpose:
-both are kept and listed. Without --old-tree, every file that differs is kept.
-Installation data (checksums of secrets, mail accounts) is never written.
+working system. The installed system is the only reference; no earlier
+release is consulted. For every file a module's permissions files list for
+debian-core or dom0 (there only /etc/qubes-rpc/liteqube.*), the release's
+version is written when the file is missing or differs, except configuration
+you may have tuned (CONFIG_FILES and friends): that is written only when
+missing, and kept and listed when it differs. An existing directory, or a path
+whose type differs from the release's, is left as it is. Installation data
+(checksums of secrets, mail accounts) is never written. The plan saves a
+unified diff of every replaced and every kept file.
 Missing packages are installed, a policy rule is added only for a service no
 policy line anywhere can decide yet (includes followed, and none at all when a
 rule covers every service), and the servicevm and expert-mode features are set.
@@ -48,6 +49,7 @@ Everything debian-core prints is filtered before it reaches the terminal.
 """
 
 import base64
+import difflib
 import grp
 import hashlib
 import json
@@ -83,9 +85,25 @@ MODULES = ('1.Base', '2.Network', '3.USB', '4.VPN', '5.Storage', '6.RDP',
            '7.Audio', '8.Print', '9.Mail')
 HOLDER_TAG = 'liteqube-rollback'
 HOLDER_FEATURE = 'liteqube-rollback-of'
-NET_RC = 'debian-core/etc/protect/template.core-net/config/rc.local'
-NET_VARIANTS = (('default.net-dispvm', 'wifi'), ('default.net-appvm', 'wifi'),
-                ('default.wired-dispvm', 'wired'), ('default.wired-appvm', 'wired'))
+# Payload files that hold your settings rather than Liteqube's code. They are
+# written only when missing; an existing one is never changed, and listed
+# when it differs from the release's default.
+CONFIG_FILES = (
+    '/etc/apt/sources.list', '/etc/protect/settings.debian-core',
+    '/etc/usbguard/rules.conf', '/etc/usbguard/usbguard-daemon.conf',
+    '/etc/redsocks.conf', '/etc/dnscrypt-proxy/dnscrypt-proxy.toml',
+    '/etc/modprobe.d/liteqube-sound.conf',
+    '/root/.bashrc', '/root/.profile', '/root/.aptitude/config',
+)
+CONFIG_PREFIXES = ('/etc/apt/sources.list.d/',)
+CONFIG_SUFFIXES = (
+    '/config/suspend-module-blacklist', '/home/user/.bashrc', '/home/user/.profile',
+    '/home/user/.config/user-dirs.dirs', '/home/user/.config/user-dirs.locale',
+)
+
+
+def is_config(path):
+    return path in CONFIG_FILES or path.startswith(CONFIG_PREFIXES) or path.endswith(CONFIG_SUFFIXES)
 
 # Test hooks: prefixes for paths inside debian-core and in dom0. Always empty
 # in real use; the test harness sets them through a wrapper.
@@ -363,7 +381,7 @@ def print_detection(det):
 
 # ------------------------------------------------------------ detection ---
 
-def cmd_detect(state_path, old_tree):
+def cmd_detect(state_path):
     import qubesadmin
     app = qubesadmin.Qubes()
     qubes = {vm.name: vm for vm in app.domains}
@@ -379,7 +397,7 @@ def cmd_detect(state_path, old_tree):
 
     if not exists('CORE'):
         die('%s not found' % VM['CORE'])
-    det = {'modules': ['1.Base'], 'notes': [], 'old_tree': old_tree}
+    det = {'modules': ['1.Base'], 'notes': []}
     if any(exists(k) for k in ('NET', 'FW_NET', 'TOR', 'UPDATE')):
         det['modules'].append('2.Network')
     for module, keys in (('3.USB', ('USB',)), ('4.VPN', ('VPN',)), ('5.Storage', ('DECRYPT', 'ISCSI')),
@@ -417,44 +435,30 @@ def cmd_detect(state_path, old_tree):
     print_detection(det)
 
 
-def net_variant_hashes(old_tree):
-    """sha256 of core-net's template rc.local in each known variant."""
-    kinds = {}
-    for root in [RELEASE] + ([old_tree] if old_tree else []):
-        for payload, kind in NET_VARIANTS:
-            sha = file_sha(os.path.join(root, '2.Network', payload, NET_RC))
-            if sha:
-                kinds.setdefault(sha, set()).add(kind)
-    return kinds
-
-
 def cmd_detect_core(state_path):
+    """What only debian-core can tell, from its current state alone: WiFi or
+    wired (the network stack the installer put in: network-manager for WiFi,
+    ifupdown2 for wired), torified apt sources, and the VPN type."""
     state = load_state(state_path)
     det = state['detect']
     out = run_in_core('''
-f="$R/etc/protect/template.core-net/config/rc.local"
-if [ -f "$f" ] ; then echo "net_rc=$(sha256sum < "$f" | cut -d' ' -f1)" ; else echo net_rc=none ; fi
+if [ -d "$R/etc/protect/template.core-net" ] ; then echo net_template=1 ; else echo net_template=0 ; fi
 if grep -rqs -e 'tor+' -e '[.]onion' "$R/etc/apt/sources.list" "$R/etc/apt/sources.list.d" ; then echo torified=1 ; else echo torified=0 ; fi
-for p in redsocks openvpn network-manager ; do
+for p in redsocks openvpn network-manager ifupdown2 ; do
     if [ "$(dpkg-query -W -f='${db:Status-Status}' "$p" 2>/dev/null)" = installed ] ; then echo "pkg_$p=1" ; else echo "pkg_$p=0" ; fi
 done
 ''')
     facts = dict(line.split('=', 1) for line in out.split() if '=' in line)
     if '2.Network' in det['modules']:
-        rc = facts.get('net_rc', 'none')
-        kinds = net_variant_hashes(det.get('old_tree')).get(rc, set())
-        if rc == 'none':
+        nm, ifup = facts.get('pkg_network-manager') == '1', facts.get('pkg_ifupdown2') == '1'
+        if facts.get('net_template') != '1':
             det['notes'].append('debian-core has no template for %s; its network files are left alone' % VM['NET'])
-        elif len(kinds) == 1:
-            det['net_wifi'] = kinds == {'wifi'}
-            nm = facts.get('pkg_network-manager') == '1'
-            if det['net_wifi'] != nm:
-                det['net_wifi'] = None
-                det['notes'].append('%s template says %s but network-manager is %sinstalled; network files are left alone'
-                                    % (VM['NET'], 'WiFi' if kinds == {'wifi'} else 'wired', '' if nm else 'not '))
+        elif nm != ifup:
+            det['net_wifi'] = nm
         else:
-            det['notes'].append('the template rc.local of %s matches no known release variant (customised, or from '
-                                'a branch); WiFi/wired files are left alone' % VM['NET'])
+            det['notes'].append('network-manager is %sinstalled and ifupdown2 is %sinstalled in debian-core, so WiFi '
+                                'or wired cannot be told; those files are left alone'
+                                % ('' if nm else 'not ', '' if ifup else 'not '))
         det['torified'] = facts.get('torified') == '1'
         if not det['torified']:
             det['notes'].append('debian-core apt sources do not look torified; Tor sources and torrc are left alone')
@@ -528,10 +532,8 @@ def describe_source(src, path, tor_ip):
 
 def payload_entries(det, mods):
     """Every file the installed modules' payload lists for debian-core and
-    dom0, later modules overriding earlier ones as in an in-order install,
-    each with the old release's version when --old-tree was given."""
+    dom0, later modules overriding earlier ones as in an in-order install."""
     entries, notes = {}, []
-    old_tree = det.get('old_tree')
     for module in MODULES:
         if module not in mods:
             continue
@@ -541,7 +543,6 @@ def payload_entries(det, mods):
             if not perms:
                 notes.append('%s/%s has no permissions file' % (module, payload))
                 continue
-            old_perms = read_permissions(os.path.join(old_tree, module, payload, 'permissions')) if old_tree else {}
             for rel, (mode, owner, group) in sorted(perms.items()):
                 target, _, sub = rel[2:].partition('/')
                 if target not in ('debian-core', 'dom0') or not sub:
@@ -560,16 +561,6 @@ def payload_entries(det, mods):
                              cls=classify(target, path))
                 if new.get('unusable'):
                     entry['cls'] = 'skip:' + new['unusable']
-                if old_tree and rel in old_perms:
-                    old = describe_source(os.path.join(old_tree, module, payload, rel[2:]), path, det.get('tor_ip'))
-                    if old:
-                        entry['old_present'] = True
-                    if old and old['type'] == new['type']:
-                        entry['old_meta'] = list(old_perms[rel])
-                        if 'sha256' in old:
-                            entry['old_sha'] = old['sha256']
-                        if 'link' in old:
-                            entry['old_link'] = old['link']
                 entries[(target, path)] = entry
     return list(entries.values()), notes
 
@@ -604,42 +595,27 @@ def _meta(info):
 
 
 def decide(entry, state):
-    """Three-way decision for one entry. Returns None (nothing to do),
-    'file'/'dir'/'link' (write it), or 'keep:<why>' (leave yours)."""
+    """Decision for one entry against the installed system alone. Returns None
+    (already as the release has it), 'file'/'dir'/'link' (write it), or
+    'keep:<why>' (leave it)."""
     kind, info = state
-    new_meta = [entry['mode'], entry['owner'], entry['group']]
-    old_meta = entry.get('old_meta')
     if kind == 'missing':
-        if entry.get('old_present'):
-            return 'keep:missing here, though the old release has it (removed by you, a branch or an installer step)'
         return entry['type']
     if kind != entry['type']:
         return 'keep:it is a %s here, the release has a %s' % (kind, entry['type'])
+    config = is_config(entry['path'])
     if kind == 'link':
         if info == entry['link']:
             return None
-        if entry.get('old_link') is not None and info == entry['old_link']:
-            return 'link'
-        return 'keep:points elsewhere than either release'
-    cur_meta = _meta(info)
+        return 'keep:your configuration points elsewhere' if config else 'link'
+    same_meta = _meta(info) == [entry['mode'], entry['owner'], entry['group']]
     if kind == 'dir':
-        if cur_meta == new_meta:
+        return None if same_meta else 'keep:owner or mode differs; existing directories are left as they are'
+    if info.split()[-1] == entry['sha256']:
+        if same_meta:
             return None
-        if old_meta and cur_meta == old_meta:
-            return 'dir'
-        return 'keep:owner or mode differs from both releases'
-    cur_sha = info.split()[-1]
-    if cur_sha == entry['sha256']:
-        if cur_meta == new_meta or not (old_meta and cur_meta == old_meta):
-            return None
-        return 'file'
-    if entry.get('old_sha') and cur_sha == entry['old_sha']:
-        if old_meta and cur_meta not in (old_meta, new_meta):
-            return 'keep:the old release\'s content, but owner or mode changed here'
-        return 'file'
-    if entry.get('old_sha'):
-        return 'keep:changed here (by you or a branch you deployed)'
-    return 'keep:differs, and no --old-tree to tell whether it is yours'
+        return 'keep:your configuration has another owner or mode' if config else 'file'
+    return 'keep:your configuration differs from the release default' if config else 'file'
 
 
 # ------------------------------------------------------------- manifest ---
@@ -822,32 +798,28 @@ def manifest(det):
 
 # ---------------------------------------------------------------- plan ----
 
-def plan_bins(mods, old_tree):
-    """~/bin scripts, three-way like the payload: install when missing,
-    replace when still the old release's copy, otherwise keep yours."""
+def plan_bins(mods):
+    """~/bin scripts: installed when missing, replaced when they differ. A
+    symlink or anything else that is not a plain file is left alone."""
     chosen = {}
     for module in MODULES:
         for name in mods.get(module, {}).get('bins', []):
             for sub in ('dom0-scripts', 'files'):
                 src = os.path.join(RELEASE, module, sub, name)
                 if os.path.isfile(src):
-                    chosen[name] = (module, sub, src)
+                    chosen[name] = src
                     break
     actions = []
-    for name, (module, sub, src) in sorted(chosen.items()):
+    for name, src in sorted(chosen.items()):
         dest = os.path.join(home_bin(), name)
-        new, cur = file_sha(src), file_sha(dest)
-        if cur == new:
-            continue
-        old = file_sha(os.path.join(old_tree, module, sub, name)) if old_tree else None
-        if cur is None and not os.path.lexists(dest):
-            # Missing although the old release has it: you removed it.
-            actions.append({'name': name, 'src': src, 'sha256': new, 'action': 'keep' if old else 'install'})
-            continue
-        if old and cur == old and os.path.isfile(dest) and not os.path.islink(dest):
-            actions.append({'name': name, 'src': src, 'sha256': new, 'action': 'replace'})
-        else:
+        new = file_sha(src)
+        if not os.path.lexists(dest):
+            actions.append({'name': name, 'src': src, 'sha256': new, 'action': 'install'})
+        elif os.path.islink(dest) or not os.path.isfile(dest):
             actions.append({'name': name, 'src': src, 'sha256': new, 'action': 'keep'})
+        elif file_sha(dest) != new or not os.stat(dest).st_mode & 0o100:
+            # The installers only made them executable (chmod +x under your umask).
+            actions.append({'name': name, 'src': src, 'sha256': new, 'action': 'replace'})
     return actions
 
 
@@ -981,25 +953,30 @@ def cmd_plan(state_path):
     det = state['detect']
     if not det.get('core_checked'):
         die('run detect-core first')
-    old_tree = det.get('old_tree')
     mods = manifest(det)
     entries, notes = payload_entries(det, mods)
     usable = [e for e in entries if not e['cls'].startswith('skip')]
     cstates = core_states(sorted(e['path'] for e in usable if e['target'] == 'debian-core'))
-    actions, skipped, kept = [], [], []
+    actions, skipped, kept, to_diff = [], [], [], []
     for entry in sorted(entries, key=lambda e: (e['target'], e['path'])):
         if entry['cls'].startswith('skip'):
             skipped.append('%s:%s (%s)' % (entry['target'], entry['path'], entry['cls'][5:]))
             continue
         st = cstates.get(entry['path'], ('missing', '')) if entry['target'] == 'debian-core' else dom0_state(entry['path'])
         act = decide(entry, st)
+        same_content = st[0] == 'file' and entry['type'] == 'file' and st[1].split()[-1] == entry['sha256']
         if act and act.startswith('keep:'):
             kept.append('%s:%s - %s; this release\'s version: %s' % (
                 entry['target'], entry['path'], act[5:], os.path.relpath(entry['src'], RELEASE)))
+            if st[0] == 'file' and entry['type'] == 'file' and not same_content:
+                to_diff.append((entry, 'kept'))
         elif act:
             entry['action'] = act
             entry['state'] = st[0]
+            entry['change'] = 'new' if st[0] == 'missing' else 'mode' if same_content else 'replace'
             actions.append(entry)
+            if entry['change'] == 'replace' and entry['type'] == 'file':
+                to_diff.append((entry, 'replaced'))
 
     app = qubesadmin.Qubes()
     qubes = {vm.name: vm for vm in app.domains}
@@ -1025,33 +1002,90 @@ def cmd_plan(state_path):
     packages, pkg_notes = plan_packages(wanted_pkgs)
     policy = plan_policy(mods)
     post = [step for module in MODULES for step in mods.get(module, {}).get('post', [])]
-    if not old_tree:
-        notes.append('no --old-tree: files that differ from this release are kept, not replaced')
     if policy['note']:
         notes.append(policy['note'])
+    bins = plan_bins(mods)
+    diff_path = os.path.join(os.path.dirname(os.path.abspath(state_path)), 'plan.diff')
+    write_diffs(diff_path, to_diff, [b for b in bins if b['action'] == 'replace'])
     state['plan'] = {
         'files': actions, 'skipped': skipped, 'kept': kept, 'notes': notes + pkg_notes + det['notes'],
-        'bins': plan_bins(mods, old_tree), 'policy': policy, 'features': features, 'prefs': prefs,
-        'packages': packages, 'post': post,
+        'bins': bins, 'policy': policy, 'features': features, 'prefs': prefs,
+        'packages': packages, 'post': post, 'diff': diff_path,
     }
     save_state(state_path, state)
     print_plan(state['plan'])
 
 
+def core_contents(paths):
+    """{path: bytes} of files in debian-core, for the diffs. Unreadable ones are left out."""
+    if not paths:
+        return {}
+    script = r'''
+while IFS= read -r p ; do
+    printf '%s\t' "$p" ; base64 -w0 < "$R$p" 2>/dev/null || true ; echo
+done <<'LQ_PATHS'
+''' + '\n'.join(paths) + '\nLQ_PATHS\n'
+    wanted, out = set(paths), {}
+    for line in run_in_core(script).splitlines():
+        path, _, data = line.partition('\t')
+        if path in wanted:
+            try:
+                out[path] = base64.b64decode(data, validate=True)
+            except ValueError:
+                pass
+    return out
+
+
+def _diff_lines(old, new, label_old, label_new):
+    if b'\0' in old or b'\0' in new:
+        return ['Binary files %s and %s differ\n' % (label_old, label_new)]
+    lines = difflib.unified_diff(old.decode(errors='replace').splitlines(True),
+                                 new.decode(errors='replace').splitlines(True), label_old, label_new)
+    return [clean(line if line.endswith('\n') else line + '\n') for line in lines]
+
+
+def write_diffs(path, entries, bins):
+    """A unified diff of every file the plan replaces or keeps, installed
+    version first, so the plan can be read line by line before it runs."""
+    core = core_contents([e['path'] for e, _ in entries if e['target'] == 'debian-core'])
+    out = ['# Liteqube upgrade plan: installed version (---) against this release (+++).\n',
+           '# Replaced files get the release version; kept ones stay as they are.\n']
+    for entry, what in entries:
+        if entry['target'] == 'debian-core':
+            cur = core.get(entry['path'])
+        else:
+            cur = read_bytes(dom0_path(entry['path']))
+        new = base64.b64decode(entry['data'])
+        out.append('\n# %s %s:%s\n' % (what.upper(), entry['target'], entry['path']))
+        if cur is None:
+            out.append('# (could not read the installed version)\n')
+            continue
+        out += _diff_lines(cur, new, '%s:%s' % (entry['target'], entry['path']),
+                           os.path.relpath(entry['src'], RELEASE))
+    for b in bins:
+        dest = os.path.join(home_bin(), b['name'])
+        cur, new = read_bytes(dest), read_bytes(b['src'])
+        out.append('\n# REPLACED ~/bin/%s\n' % b['name'])
+        if cur is not None and new is not None:
+            out += _diff_lines(cur, new, '~/bin/' + b['name'], os.path.relpath(b['src'], RELEASE))
+    with open(path, 'w') as handle:
+        handle.writelines(out)
+
+
 def print_plan(plan):
-    core = [a for a in plan['files'] if a['target'] == 'debian-core']
-    dom0 = [a for a in plan['files'] if a['target'] == 'dom0']
-    print('debian-core: %d files and directories to write' % len(core))
-    for a in core:
-        print('  %-5s %s%s' % (a['action'], a['path'], '   (new)' if a['state'] == 'missing' else ''))
-    print('dom0: %d files to write' % len(dom0))
-    for a in dom0:
-        print('  %-5s %s%s' % (a['action'], a['path'], '   (new)' if a['state'] == 'missing' else ''))
+    labels = {'new': 'new', 'replace': 'replace', 'mode': 'owner/mode'}
+    for target in ('debian-core', 'dom0'):
+        acts = [a for a in plan['files'] if a['target'] == target]
+        counts = ', '.join('%d %s' % (sum(1 for a in acts if a['change'] == c), labels[c])
+                           for c in ('replace', 'new', 'mode') if any(a['change'] == c for a in acts))
+        print('%s: %d to write%s' % (target, len(acts), ' (%s)' % counts if counts else ''))
+        for a in acts:
+            print('  %-10s %s%s' % (labels[a['change']], a['path'], '/' if a['type'] == 'dir' else ''))
     bins = [b for b in plan['bins'] if b['action'] != 'keep']
     if bins:
         print('~/bin:')
         for b in bins:
-            print('  %-12s %s' % (b['name'], b['action']))
+            print('  %-10s %s' % (b['action'], b['name']))
     pol = plan['policy']
     if pol['text']:
         print('policy %s:%s' % (pol['path'], ' (new file)' if pol['created'] else ''))
@@ -1068,9 +1102,8 @@ def print_plan(plan):
         for line in plan['kept']:
             print('  ' + line)
         for b in kept_bins:
-            why = 'differs' if os.path.lexists(os.path.join(home_bin(), b['name'])) else \
-                'missing here, though the old release has it'
-            print('  ~/bin/%s - %s; this release\'s version: %s' % (b['name'], why, os.path.relpath(b['src'], RELEASE)))
+            print('  ~/bin/%s - not a plain file here; this release\'s version: %s'
+                  % (b['name'], os.path.relpath(b['src'], RELEASE)))
         for line in pol['kept']:
             print('  policy rule kept with your action: ' + line)
         for line in pol['missing']:
@@ -1085,6 +1118,7 @@ def print_plan(plan):
             print('  ' + line)
     for note in plan['notes']:
         print('Note: ' + note)
+    print('Every replaced or kept file, line by line: ' + plan['diff'])
 
 
 # --------------------------------------------------------------- apply ----
@@ -1568,8 +1602,8 @@ def cmd_usb_users(vm_name):
 def main(argv):
     args = argv[1:]
     cmd = args[0] if args else ''
-    if cmd == 'detect' and len(args) in (2, 4) and (len(args) == 2 or args[2] == '--old-tree'):
-        cmd_detect(args[1], os.path.abspath(args[3]) if len(args) == 4 else None)
+    if cmd == 'detect' and len(args) == 2:
+        cmd_detect(args[1])
         return 0
     if cmd == 'detect-core' and len(args) == 2:
         cmd_detect_core(args[1])

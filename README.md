@@ -79,21 +79,21 @@ Here is how this level of efficiency is achieved:
 ### How to upgrade an existing install:
 Do not re-run the `install.sh` scripts over a working install: they reset policies and settings and overwrite keys with placeholders. Use `upgrade.sh` from the new release instead. It needs Qubes OS 4.3, a Debian 13 `debian-core` in an LVM thin or reflink pool, and `qubes-policy-lint` in dom0.
 
- 1. Unpack the new release in dom0, next to the old one. Keep the old release folder (or your git checkout of it): the upgrade compares against it to tell the old release's files from your own changes.
+Your installed system is the only reference: the upgrade detects what is installed from it, compares it with the new release, and the rollback returns to it. No earlier release is needed.
+
+ 1. Unpack the new release in dom0.
  2. Make a backup of the qubes you care about. `upgrade.sh` has its own rollback, but a backup does not depend on it.
- 3. Run `./upgrade.sh --check --old-tree ../old-release`. It prints what it detected (components, firewall type, WiFi or wired, VPN type, iSCSI, smartcard, torified apt sources) and every file, package, policy rule and feature it would change. It starts `debian-core` to read it, then shuts it down, and writes nothing. If the detection is wrong, stop here.
- 4. Run `./upgrade.sh --old-tree ../old-release`. It saves the rollback point, shows the same list again and asks before changing anything.
+ 3. Run `./upgrade.sh --check`. It prints what it detected (components, firewall type, WiFi or wired, VPN type, iSCSI, smartcard, torified apt sources) and every file, package, policy rule and feature it would change. It saves every file it would replace, and every configuration file it keeps, as a diff in `~/.liteqube-upgrade/check.diff`. It starts `debian-core` to read it, then shuts it down, and writes nothing. If the detection is wrong, or a replacement in the diff would lose a change you want to keep, stop here.
+ 4. Run `./upgrade.sh`. It saves the rollback point, shows the same list again and asks before changing anything.
  5. Before you reboot, run `./upgrade.sh --try-usb` in a terminal. It restarts `core-usb` from the upgraded template. If `core-usb` does not start, or you do not press Enter within 90 seconds (because your USB keyboard stopped working), it rolls the upgrade back by itself and restarts `core-usb` again. Restarting `core-usb` drops every USB device, so it refuses to run while other qubes use one: unmount and detach them first.
  6. Restart the other Liteqube qubes one by one (network qubes last), or reboot, and check that everything works.
  7. Run `./upgrade.sh --finalize` to keep the upgrade, or `./upgrade.sh --rollback` to undo it.
 
-How files are chosen. For every file an installed component's `permissions` files list for `debian-core`, and for its dom0 RPC handlers (`/etc/qubes-rpc/liteqube.*`), the upgrade compares three versions: what is installed now, the new release, and the old release from `--old-tree`.
- - A file that is new in this release, or still exactly the old release's version (content, owner and mode), is written.
- - A file that differs from both releases was changed by you or comes from a branch you deployed. It is kept, and the plan lists it with the path of the new release's version, so you can merge the two by hand.
- - A file the old release has but your system does not was removed on purpose. It stays removed and is listed the same way.
- - Without `--old-tree`, every file that differs from the new release is kept.
+How files are chosen. The upgrade compares what is installed now with the new release, for every file an installed component's `permissions` files list for `debian-core`, for its dom0 RPC handlers (`/etc/qubes-rpc/liteqube.*`), and for its `~/bin` scripts.
+ - A file that is missing, or differs in content, owner or mode, gets the release's version. That includes changes you made by hand or deployed from a branch: merge them into the release first, or check the diff.
+ - Configuration you may have tuned is written only when it is missing, and never changed once it exists: apt sources, `/etc/protect/settings.debian-core`, usbguard's `rules.conf` and `usbguard-daemon.conf`, `redsocks.conf`, `dnscrypt-proxy.toml`, `liteqube-sound.conf`, the `suspend-module-blacklist` files, and the dotfiles of `root` and of `template.ALL`. When yours differs from the release default, the plan lists it and the diff shows both.
+ - Existing directories, and paths that are a different type than in the release, are left as they are.
  - Installation data is never written: checksums of your secrets, mail accounts, the policy stub.
- - `~/bin` scripts follow the same rules.
 
 What else the upgrade changes:
  - **Packages:** the ones a component needs that are missing in `debian-core`, installed only if apt can do it without removing any package. Changed configuration files keep your version.
@@ -111,7 +111,7 @@ The rollback point:
  - **Rollback:** copies `debian-core` back from the holder and reverts only what the upgrade changed. Anything you changed again afterwards is reported and left alone. Template updates installed since the upgrade are undone too. The service qubes run the restored template from their next start. If a qube reports quarantined files after that, look in its `/rw/QUARANTINE`: nothing there is deleted.
  - **Interrupted runs:** if the upgrade or the rollback stops halfway, `./upgrade.sh --rollback` finishes the job; it is safe to run again. If the upgrade died without recording its result (power loss), the rollback works from the plan instead: it reverts only what still holds exactly what the upgrade writes, and lists anything else as a conflict.
  - **Before it starts:** the upgrade refuses a `debian-core` left dirty by a crash (start it and shut it down cleanly first), and a pool without room for two copies of `debian-core`.
- - **Finalize:** deletes the holder. The records (plan, logs, saved dom0 files) stay in `~/.liteqube-upgrade`.
+ - **Finalize:** deletes the holder. The records (plan, diff, logs, saved dom0 files) stay in `~/.liteqube-upgrade`.
 
 If you reboot into the upgrade and have no keyboard: in the GRUB menu press `e`, remove `rd.qubes.hide_all_usb` from the dom0 kernel line, add `qubes.skip_autostart`, and boot with Ctrl-X. Log in with a keyboard plugged directly into dom0, then run `./upgrade.sh --rollback --yes` from the new release folder.
 

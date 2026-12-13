@@ -4,10 +4,12 @@
 # place, with a rollback point. Run it in dom0 as your normal user, from the
 # unpacked new release.
 #
-#   ./upgrade.sh --check          Show exactly what the upgrade would change.
-#                                 Starts debian-core to read its files (a start
-#                                 and stop records a new volume revision, as any
-#                                 start does); writes nothing.
+#   ./upgrade.sh --check          Show exactly what the upgrade would change, and
+#                                 save every replaced or kept file as a diff in
+#                                 ~/.liteqube-upgrade/check.diff. Starts
+#                                 debian-core to read its files (a start and stop
+#                                 records a new volume revision, as any start
+#                                 does); changes nothing.
 #   ./upgrade.sh                  Detect, create a rollback point, show the
 #                                 exact changes, ask, then upgrade.
 #   ./upgrade.sh --try-usb        After an upgrade: restart core-usb from the
@@ -20,18 +22,16 @@
 #   ./upgrade.sh --finalize       Keep the upgrade and delete the rollback holder.
 #   ./upgrade.sh --status         Show the current rollback point, if any.
 #
-#   --old-tree DIR                Your previous unpacked release (or checkout).
-#                                 Strongly recommended: a file is only replaced
-#                                 when it is still exactly that release's
-#                                 version. Without it, every file that differs
-#                                 from the new release is kept.
+# The installed system is the only reference: the modules and variants are
+# detected from it, the plan compares it with this release, and the rollback
+# returns to it. No earlier release is needed or consulted.
 #
 # What the upgrade does, per installed module (see .lib/upgrade.py):
 #   - writes the release's files listed in the module's permissions files into
 #     debian-core and dom0 (dom0: only /etc/qubes-rpc/liteqube.*), for the
-#     variant you installed, when they are new in this release or still exactly
-#     the old release's; files changed or removed by you or by a branch you
-#     deployed are kept and listed;
+#     variant you installed, where they are missing or differ; configuration
+#     you may have tuned (apt sources, usbguard, VPN, sound and suspend
+#     settings, dotfiles) is written only when missing, never changed;
 #   - installs packages the module needs that are missing in debian-core,
 #     only if apt can do so without removing anything;
 #   - adds Liteqube's policy rules for services no policy line anywhere can
@@ -40,6 +40,8 @@
 #     only after qubes-policy-lint accepts it;
 #   - updates ~/bin scripts the same way as files, and sets the servicevm and
 #     expert-mode features on Liteqube's qubes.
+# Every file it would replace, and every configuration file it keeps although
+# the release's differs, is saved as a unified diff before anything changes.
 # It never runs the module installers and never creates, removes or
 # reconfigures qubes, global prefs, other templates, keys, passwords, WiFi
 # secrets, mail accounts or policy rules naming your own qubes.
@@ -406,8 +408,6 @@ preflight()
         die "no Liteqube policy found in dom0: Liteqube does not look installed"
     fi
     vm_running "${VM_CORE}" && die "${VM_CORE} is running (maybe updating); let it finish, shut it down and rerun"
-    [ -z "${OLD_TREE}" ] || [ -d "${OLD_TREE}/1.Base" ] || die "--old-tree ${OLD_TREE} does not look like a Liteqube release (no 1.Base)"
-    [ x"${OLD_TREE}" != x"${LQ_DIR}" ] || die "--old-tree must be the release you upgrade from, not this one"
 
     _PF_OS="$(qvm-features "${VM_CORE}" os-distribution 2>/dev/null </dev/null) $(qvm-features "${VM_CORE}" os-version 2>/dev/null </dev/null)"
     case "${_PF_OS}" in
@@ -460,17 +460,16 @@ do_check()
     trap 'rm -rf "${_CK_DIR}" ; vm_running "${VM_CORE}" && qvm-shutdown --quiet --wait --force "${VM_CORE}" </dev/null' EXIT
     # exit from a trap runs the EXIT trap, so Ctrl-C also shuts debian-core down
     trap 'exit 130' INT TERM HUP
-    if [ -n "${OLD_TREE}" ] ; then
-        helper detect "${_CK_DIR}/state.json" --old-tree "${OLD_TREE}" || die "detection failed"
-    else
-        helper detect "${_CK_DIR}/state.json" || die "detection failed"
-    fi
+    helper detect "${_CK_DIR}/state.json" || die "detection failed"
     [ -z "${WARNINGS}" ] || echo "Warnings:${WARNINGS}"
     start_core
     helper detect-core "${_CK_DIR}/state.json" </dev/null || die "could not read ${VM_CORE}"
     echo
     message "WHAT THE UPGRADE WOULD CHANGE"
-    helper plan "${_CK_DIR}/state.json" </dev/null || die "could not work out the plan"
+    # The plan writes its diff next to the state; keep it after the temporary directory goes.
+    helper plan "${_CK_DIR}/state.json" </dev/null | sed "s|${_CK_DIR}/plan.diff|${STATE_ROOT}/check.diff|"
+    [ "${PIPESTATUS[0]}" -eq 0 ] || die "could not work out the plan"
+    cp "${_CK_DIR}/plan.diff" "${STATE_ROOT}/check.diff" || die "could not save ${STATE_ROOT}/check.diff"
     echo
     message "NOTHING WAS CHANGED."
 }
@@ -508,13 +507,8 @@ do_upgrade()
     preflight
     _UP_TMP="$(mktemp -d)" || die "could not create a temporary directory"
     trap 'rm -rf "${_UP_TMP}"' EXIT
-    if [ -n "${OLD_TREE}" ] ; then
-        helper detect "${_UP_TMP}/state.json" --old-tree "${OLD_TREE}" || die "detection failed"
-    else
-        helper detect "${_UP_TMP}/state.json" || die "detection failed"
-    fi
+    helper detect "${_UP_TMP}/state.json" || die "detection failed"
     [ -z "${WARNINGS}" ] || echo "Warnings:${WARNINGS}"
-    [ -n "${OLD_TREE}" ] || echo "WITHOUT --old-tree, NO EXISTING FILE THAT DIFFERS FROM THIS RELEASE IS REPLACED."
     echo
     echo "Next: ${VM_CORE} is cloned into ${HOLDER_PREFIX}${VM_CORE} as the rollback point, then"
     echo "started to work out the exact changes, which you confirm before anything is written."
@@ -525,7 +519,6 @@ do_upgrade()
     mv "${_UP_TMP}/state.json" "${POINT}/state.json" || die "could not move the detection results"
     point_set started "$(date '+%F %T')"
     point_set release "${LQ_DIR}"
-    point_set old_tree "${OLD_TREE}"
     point_set status preparing
     ln -sfn "${POINT}" "${CURRENT}" || die "could not create ${CURRENT}"
 
@@ -568,7 +561,7 @@ do_upgrade()
         exit 1
     fi
     point_set status upgraded
-    message "UPGRADED. The plan is in ${POINT}/plan.txt"
+    message "UPGRADED. The plan is in ${POINT}/plan.txt, the replaced files' diff in ${POINT}/plan.diff"
     cat <<EOF
 Test before you reboot:
   1. ./upgrade.sh --try-usb   restarts ${VM_USB} from the new template and rolls back by
@@ -584,7 +577,6 @@ EOF
 
 ### Main ###
 
-OLD_TREE=""
 ASSUME_YES="false"
 ACTION="upgrade"
 while [ $# -gt 0 ] ; do
@@ -595,9 +587,6 @@ while [ $# -gt 0 ] ; do
         --status)   ACTION="status" ;;
         --try-usb)  ACTION="try-usb" ;;
         --yes)      ASSUME_YES="true" ;;
-        --old-tree) [ $# -ge 2 ] || die "--old-tree needs a directory"
-                    OLD_TREE="$(cd "${2}" 2>/dev/null && pwd)" || die "--old-tree: ${2} is not a directory"
-                    shift ;;
         -h|--help)  sed -n '2,/^$/s/^# \{0,1\}//p' "${0}" ; exit 0 ;;
         *)          die "unknown option: ${1} (see --help)" ;;
     esac
