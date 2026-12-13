@@ -33,7 +33,6 @@ systemctl restart qubes-firewall
 # traffic from them is dropped here instead of leaving through core-net.
 echo 0 >/proc/sys/net/ipv4/ip_forward
 [ -w /proc/sys/net/ipv6/conf/all/forwarding ] && echo 0 >/proc/sys/net/ipv6/conf/all/forwarding
-/bin/systemctl enable liteqube-tor-monitor
 /bin/systemctl start liteqube-tor-monitor
 
 /usr/bin/qrexec-client-vm core-net liteqube.WifiRequestAP
