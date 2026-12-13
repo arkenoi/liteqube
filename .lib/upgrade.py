@@ -1,0 +1,1609 @@
+#!/usr/bin/python3
+"""Engine of Liteqube's upgrade.sh. Runs in dom0 as the normal user.
+
+Upgrade (the release is the directory above this file):
+  detect STATE [--old-tree DIR]
+                    Detect installed modules and variants from dom0 metadata
+                    and write STATE (JSON). Changes nothing.
+  detect-core STATE Add what only debian-core can tell (it must be running).
+  plan STATE        Work out every change, store it in STATE, print it.
+                    Changes nothing.
+  apply STATE       Apply the stored plan.
+
+Rollback (scoped to what the plan writes):
+  snapshot DIR STATE           Record the dom0 files, ~/bin scripts, policy
+                               file and features the plan in STATE touches.
+  expected-snapshot DIR STATE PRE
+                               Write the post-upgrade snapshot from the plan
+                               (what a complete apply leaves) when the real
+                               one is missing.
+  changes PRE POST             List what changed between two snapshots.
+  rollback PRE POST [--apply] [--force]
+                               Revert what changed between PRE and POST and has
+                               not changed again since (three-way). Without
+                               --apply, only print the plan. Items changed
+                               again after POST are conflicts and are never
+                               reverted; with conflicts, --apply changes
+                               nothing unless --force is given.
+  restore-volume HOLDER VM VOLUME [UUID]
+                               Copy VOLUME of rollback holder HOLDER into VM.
+  pool-info VM VOLUME          Print the volume's pool, driver, data and
+                               metadata percent used, free bytes, the
+                               volume's bytes, and whether it is dirty.
+  usb-users VM                 List devices VM passes to other qubes.
+
+The upgrade never runs the module installers: they are not safe to repeat on a
+working system. For every file a module's permissions files list for
+debian-core or dom0 it does a three-way comparison with the old release
+(--old-tree): a file is written when it is missing and the old release does
+not have it (it is new), or when it is still exactly the old release's version.
+A file that differs from both releases is yours or comes from a branch you
+deployed, and one the old release has but you do not was removed on purpose:
+both are kept and listed. Without --old-tree, every file that differs is kept.
+Installation data (checksums of secrets, mail accounts) is never written.
+Missing packages are installed, a policy rule is added only for a service no
+policy line anywhere can decide yet (includes followed, and none at all when a
+rule covers every service), and the servicevm and expert-mode features are set.
+Everything debian-core prints is filtered before it reaches the terminal.
+"""
+
+import base64
+import grp
+import hashlib
+import json
+import os
+import pwd
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+RELEASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+POLICY_FILE = os.environ.get('LQ_POLICYFILE', '/etc/qubes/policy.d/40-config-liteqube.policy')
+POLICY_DIR = '/etc/qubes/policy.d'
+# qrexec also reads this one; a file there shadows one of the same name in POLICY_DIR
+RUNTIME_POLICY_DIR = '/run/qubes/policy.d'
+# per-service files of Qubes 4.0, read through 35-compat.policy's !compat-4.0
+LEGACY_POLICY_DIR = '/etc/qubes-rpc/policy'
+_VM_DEFAULTS = (
+    ('CORE', 'debian-core'), ('DVM', 'core-dvm'), ('XORG', 'core-xorg'),
+    ('KEYS', 'core-keys'), ('USB', 'core-usb'), ('NET', 'core-net'),
+    ('TOR', 'core-tor'), ('VPN', 'core-vpn'), ('ISCSI', 'core-iscsi'),
+    ('DECRYPT', 'core-decrypt'), ('UPDATE', 'core-update'), ('RDP', 'core-rdp'),
+    ('AUDIO', 'core-sound'), ('PRINT', 'core-print'), ('GETMAIL', 'core-getmail'),
+    ('SENDMAIL', 'core-sendmail'), ('FW_BASE', 'fw-base'), ('FW_DVM', 'fw-dvm'),
+    ('FW_NET', 'fw-net'), ('FW_TOR', 'fw-tor'),
+)
+# Names come from .lib/lib.sh, which upgrade.sh exports as VM_*.
+VM = {key: os.environ.get('VM_' + key, default) for key, default in _VM_DEFAULTS}
+MODULES = ('1.Base', '2.Network', '3.USB', '4.VPN', '5.Storage', '6.RDP',
+           '7.Audio', '8.Print', '9.Mail')
+HOLDER_TAG = 'liteqube-rollback'
+HOLDER_FEATURE = 'liteqube-rollback-of'
+NET_RC = 'debian-core/etc/protect/template.core-net/config/rc.local'
+NET_VARIANTS = (('default.net-dispvm', 'wifi'), ('default.net-appvm', 'wifi'),
+                ('default.wired-dispvm', 'wired'), ('default.wired-appvm', 'wired'))
+
+# Test hooks: prefixes for paths inside debian-core and in dom0. Always empty
+# in real use; the test harness sets them through a wrapper.
+CORE_ROOT = ''
+DOM0_ROOT = ''
+
+
+def die(msg, code=1):
+    print('upgrade: ' + msg, file=sys.stderr)
+    sys.exit(code)
+
+
+def dom0_path(path):
+    return DOM0_ROOT + path
+
+
+def home_bin():
+    return os.path.join(os.path.expanduser('~'), 'bin')
+
+
+# ---------------------------------------------------------------- helpers ---
+
+def clean(text):
+    """Text that came from a qube, safe for the dom0 terminal: everything
+    but printable ASCII, tab and newline becomes '_', as qvm-run does."""
+    return ''.join(c if ' ' <= c <= '~' or c in '\t\n' else '_' for c in text)
+
+
+def _feed(pipe, data):
+    try:
+        pipe.write(data)
+        pipe.close()
+    except (BrokenPipeError, OSError):
+        pass
+
+
+def run_in_core(script, stream=False):
+    """Run a bash script as root in debian-core. Returns its stdout; with
+    stream=True, prints its output as it comes instead and returns ''.
+    Whatever the qube prints goes through clean() before it is shown.
+
+    The script sees R, the prefix for every path it touches (empty in real
+    use). It runs with set -e, so the first failing command stops it."""
+    prologue = 'set -e\nR=%s\n' % shlex.quote(CORE_ROOT)
+    cmd = ['qrexec-client', '-d', VM['CORE'], 'root:/bin/bash -s']
+    data = (prologue + script).encode()
+    if stream:
+        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        writer = threading.Thread(target=_feed, args=(proc.stdin, data), daemon=True)
+        writer.start()
+        for line in iter(proc.stdout.readline, b''):
+            sys.stdout.write(clean(line.decode(errors='replace')))
+            sys.stdout.flush()
+        writer.join()
+        returncode, stdout = proc.wait(), b''
+    else:
+        proc = subprocess.run(cmd, input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if proc.stderr:
+            sys.stderr.write(clean(proc.stderr.decode(errors='replace')))
+        returncode, stdout = proc.returncode, proc.stdout
+    if returncode != 0:
+        raise RuntimeError('command in %s failed (exit %d)' % (VM['CORE'], returncode))
+    return stdout.decode(errors='replace')
+
+
+def load_state(path):
+    with open(path) as handle:
+        return json.load(handle)
+
+
+def save_state(path, state):
+    tmp = path + '.tmp'
+    with open(tmp, 'w') as handle:
+        json.dump(state, handle, indent=1, sort_keys=True)
+    os.replace(tmp, path)
+
+
+def mode_from_string(text):
+    """'-rwxr-sr-x' (as in the permissions files) to an int mode."""
+    bits = text[1:10]
+    mode = 0
+    for i, char in enumerate(bits):
+        if char not in '-ST':
+            mode |= 1 << (8 - i)
+    if bits[2] in 'sS':
+        mode |= 0o4000
+    if bits[5] in 'sS':
+        mode |= 0o2000
+    if bits[8] in 'tT':
+        mode |= 0o1000
+    return mode
+
+
+def parse_rules(text):
+    """(service, argument, source, target, action) for each rule line."""
+    rules = []
+    for line in text.splitlines():
+        fields = line.split()
+        if len(fields) >= 5 and not fields[0].startswith(('#', '!')):
+            rules.append((fields[0], fields[1], fields[2], fields[3], ' '.join(fields[4:])))
+    return rules
+
+
+def read_bytes(path):
+    try:
+        with open(path, 'rb') as handle:
+            return handle.read()
+    except FileNotFoundError:
+        return None
+    except PermissionError:
+        proc = subprocess.run(['sudo', 'cat', '--', path], stdout=subprocess.PIPE)
+        return proc.stdout if proc.returncode == 0 else None
+
+
+def read_text(path):
+    data = read_bytes(path)
+    return None if data is None else data.decode(errors='replace')
+
+
+def file_sha(path):
+    try:
+        with open(path, 'rb') as handle:
+            return hashlib.sha256(handle.read()).hexdigest()
+    except OSError:
+        return None
+
+
+def core_states(paths):
+    """type/mode/owner/group/sha256 of paths inside debian-core."""
+    if not paths:
+        return {}
+    script = r'''
+while IFS= read -r p ; do
+    f="$R$p"
+    if [ -L "$f" ] ; then printf '%s\tlink\t%s\n' "$p" "$(readlink "$f")"
+    elif [ -d "$f" ] ; then printf '%s\tdir\t%s\n' "$p" "$(stat -c '%a %U %G' "$f")"
+    elif [ -f "$f" ] ; then printf '%s\tfile\t%s %s\n' "$p" "$(stat -c '%a %U %G' "$f")" "$(sha256sum < "$f" | cut -d' ' -f1)"
+    else printf '%s\tmissing\t\n' "$p" ; fi
+done <<'LQ_PATHS'
+''' + '\n'.join(paths) + '\nLQ_PATHS\n'
+    states = {}
+    for line in run_in_core(script).splitlines():
+        parts = line.split('\t')
+        if len(parts) == 3:
+            states[parts[0]] = (parts[1], parts[2])
+    return states
+
+
+# ---------------------------------------------------- policy rule files ---
+
+def liteqube_policy_files():
+    """Every place a Liteqube release has kept its rules, newest first."""
+    found = []
+    for path in (POLICY_FILE, POLICY_DIR + '/50-config-liteqube.policy', POLICY_DIR + '/50-liteqube.policy'):
+        if os.path.exists(dom0_path(path)):
+            found.append(path)
+    legacy = dom0_path('/etc/qubes-rpc/policy')
+    if os.path.isdir(legacy):
+        for name in sorted(os.listdir(legacy)):
+            if name.startswith('liteqube.'):
+                found.append('/etc/qubes-rpc/policy/' + name)
+    return found
+
+
+def rules_of(path):
+    """Rules of one policy file as 5-tuples. Legacy per-service files have
+    no service column; it is the file name."""
+    data = read_bytes(dom0_path(path))
+    if data is None:
+        die('cannot read %s' % path)
+    text = data.decode(errors='replace')
+    if '/etc/qubes-rpc/policy/' in path:
+        service = os.path.basename(path)
+        rules = []
+        for line in text.splitlines():
+            fields = line.split()
+            if len(fields) >= 3 and not fields[0].startswith('#'):
+                rules.append((service, '*', fields[0], fields[1], ' '.join(fields[2:])))
+        return rules
+    return parse_rules(text)
+
+
+def _policy_files_in(directory):
+    """The files qrexec loads from a policy directory: *.policy, no dot files."""
+    real = dom0_path(directory)
+    if not os.path.isdir(real):
+        return []
+    return [os.path.join(directory, name) for name in sorted(os.listdir(real))
+            if name.endswith('.policy') and not name.startswith('.') and
+            os.path.isfile(os.path.join(real, name))]
+
+
+def all_policy_files():
+    """Every top-level policy file qrexec reads (a file in RUNTIME_POLICY_DIR
+    shadows one of the same name in POLICY_DIR), plus Liteqube's legacy files."""
+    by_name = {}
+    for directory in (POLICY_DIR, RUNTIME_POLICY_DIR):
+        for path in _policy_files_in(directory):
+            by_name[os.path.basename(path)] = path
+    paths = [by_name[name] for name in sorted(by_name)]
+    for path in liteqube_policy_files():
+        if path not in paths:
+            paths.append(path)
+    return paths
+
+
+def services_with_rules(paths):
+    """Services that some policy line can decide: a rule, an !include-service
+    line, a rule in a file pulled in by !include or !include-dir, or a Qubes
+    4.0 per-service file (!compat-4.0). Contains '*' when a rule applies to
+    every service. Include paths are taken relative to the directory of the
+    top-level file, as qrexec does."""
+    services, visited = set(), set()
+
+    def scan(path, base, depth):
+        real = os.path.realpath(dom0_path(path))
+        if real in visited or depth > 10:
+            return
+        visited.add(real)
+        if path.startswith(LEGACY_POLICY_DIR + '/'):
+            services.update(r[0] for r in rules_of(path))
+            return
+        data = read_bytes(real)
+        if data is None:
+            services.add('*')   # unreadable: it might decide anything
+            return
+        for line in data.decode(errors='replace').splitlines():
+            fields = line.split()
+            if not fields or fields[0].startswith('#'):
+                continue
+            if fields[0] == '!include-service' and len(fields) == 4:
+                services.add(fields[1])
+            elif fields[0] == '!include' and len(fields) == 2:
+                scan(os.path.normpath(os.path.join(base, fields[1])), base, depth + 1)
+            elif fields[0] == '!include-dir' and len(fields) == 2:
+                for sub in _policy_files_in(os.path.normpath(os.path.join(base, fields[1]))):
+                    scan(sub, base, depth + 1)
+            elif fields[0] == '!compat-4.0':
+                legacy = dom0_path(LEGACY_POLICY_DIR)
+                if os.path.isdir(legacy):
+                    for name in os.listdir(legacy):
+                        if not name.startswith('.'):
+                            services.add(name.split('+', 1)[0])
+            elif not fields[0].startswith('!') and len(fields) >= 5:
+                services.add(fields[0])
+
+    try:
+        for path in paths:
+            scan(path, os.path.dirname(path), 0)
+    except OSError:
+        services.add('*')   # a directory that cannot be listed: assume the worst
+    return services
+
+
+def print_detection(det):
+    print('Modules found:    ' + ' '.join(det['modules']))
+    if '2.Network' in det['modules']:
+        wifi = {True: 'WiFi', False: 'wired', None: 'WiFi or wired: checked once debian-core runs'}[det['net_wifi']]
+        print('  2.Network:      firewall %s, %s %s, %s%s' % (
+            det['firewall'] or 'none found', det['net_class'] or 'no', VM['NET'], wifi,
+            {True: ', torified', False: ', NOT torified', None: ''}[det['torified']]))
+    if '3.USB' in det['modules']:
+        print('  3.USB:          smartcard support %s' % ('on' if det['smartcard'] else 'off'))
+    if '4.VPN' in det['modules']:
+        kinds = [k for k, on in (('ssh', det['vpn_ssh']), ('openvpn', det['vpn_ovpn'])) if on]
+        print('  4.VPN:          %s' % (' and '.join(kinds) or 'type checked once debian-core runs'))
+    if '5.Storage' in det['modules']:
+        print('  5.Storage:      iSCSI %s' % ('on' if det['iscsi'] else 'off'))
+    old = [p for p in det['policy_files'] if p != POLICY_FILE]
+    if old:
+        print('  Older policy files (left as they are): ' + ', '.join(old))
+    for note in det['notes']:
+        print('  Note: ' + note)
+
+
+# ------------------------------------------------------------ detection ---
+
+def cmd_detect(state_path, old_tree):
+    import qubesadmin
+    app = qubesadmin.Qubes()
+    qubes = {vm.name: vm for vm in app.domains}
+
+    def exists(key):
+        return VM[key] in qubes
+
+    def template_of(key):
+        try:
+            return str(qubes[VM[key]].template)   # str(QubesVM) is its name
+        except Exception:
+            return None
+
+    if not exists('CORE'):
+        die('%s not found' % VM['CORE'])
+    det = {'modules': ['1.Base'], 'notes': [], 'old_tree': old_tree}
+    if any(exists(k) for k in ('NET', 'FW_NET', 'TOR', 'UPDATE')):
+        det['modules'].append('2.Network')
+    for module, keys in (('3.USB', ('USB',)), ('4.VPN', ('VPN',)), ('5.Storage', ('DECRYPT', 'ISCSI')),
+                         ('6.RDP', ('RDP',)), ('7.Audio', ('AUDIO',)), ('8.Print', ('PRINT',)),
+                         ('9.Mail', ('GETMAIL', 'SENDMAIL'))):
+        if any(exists(k) for k in keys):
+            det['modules'].append(module)
+
+    det['firewall'] = None
+    for key in ('FW_NET', 'FW_TOR'):
+        if exists(key):
+            tmpl = template_of(key)
+            if tmpl == VM['FW_DVM']:
+                det['firewall'] = 'mirage'
+            elif tmpl == VM['DVM']:
+                det['firewall'] = 'linux'
+            else:
+                det['notes'].append('%s is based on %s; its firewall files are left alone' % (VM[key], tmpl))
+            break
+    det['net_class'] = qubes[VM['NET']].klass if exists('NET') else None
+    det['smartcard'] = exists('USB') and qubes[VM['USB']].features.get('service.liteqube-pkcs11') == '1'
+    rules = [r for path in liteqube_policy_files() for r in rules_of(path)]
+    det['vpn_ssh'] = any(r[0] == 'liteqube.SplitSSH' and r[2] == VM['VPN'] for r in rules)
+    det['vpn_ovpn'] = any(r[0] == 'liteqube.SplitFile' and r[2] == VM['VPN'] for r in rules)
+    det['iscsi'] = exists('ISCSI')
+    try:
+        det['tor_ip'] = str(qubes[VM['TOR']].ip) if exists('TOR') else None
+    except Exception:
+        det['tor_ip'] = None
+    det['policy_files'] = liteqube_policy_files()
+    det['net_wifi'] = None      # filled in by detect-core
+    det['torified'] = None
+    det['core_checked'] = False
+    save_state(state_path, {'detect': det})
+    print_detection(det)
+
+
+def net_variant_hashes(old_tree):
+    """sha256 of core-net's template rc.local in each known variant."""
+    kinds = {}
+    for root in [RELEASE] + ([old_tree] if old_tree else []):
+        for payload, kind in NET_VARIANTS:
+            sha = file_sha(os.path.join(root, '2.Network', payload, NET_RC))
+            if sha:
+                kinds.setdefault(sha, set()).add(kind)
+    return kinds
+
+
+def cmd_detect_core(state_path):
+    state = load_state(state_path)
+    det = state['detect']
+    out = run_in_core('''
+f="$R/etc/protect/template.core-net/config/rc.local"
+if [ -f "$f" ] ; then echo "net_rc=$(sha256sum < "$f" | cut -d' ' -f1)" ; else echo net_rc=none ; fi
+if grep -rqs -e 'tor+' -e '[.]onion' "$R/etc/apt/sources.list" "$R/etc/apt/sources.list.d" ; then echo torified=1 ; else echo torified=0 ; fi
+for p in redsocks openvpn network-manager ; do
+    if [ "$(dpkg-query -W -f='${db:Status-Status}' "$p" 2>/dev/null)" = installed ] ; then echo "pkg_$p=1" ; else echo "pkg_$p=0" ; fi
+done
+''')
+    facts = dict(line.split('=', 1) for line in out.split() if '=' in line)
+    if '2.Network' in det['modules']:
+        rc = facts.get('net_rc', 'none')
+        kinds = net_variant_hashes(det.get('old_tree')).get(rc, set())
+        if rc == 'none':
+            det['notes'].append('debian-core has no template for %s; its network files are left alone' % VM['NET'])
+        elif len(kinds) == 1:
+            det['net_wifi'] = kinds == {'wifi'}
+            nm = facts.get('pkg_network-manager') == '1'
+            if det['net_wifi'] != nm:
+                det['net_wifi'] = None
+                det['notes'].append('%s template says %s but network-manager is %sinstalled; network files are left alone'
+                                    % (VM['NET'], 'WiFi' if kinds == {'wifi'} else 'wired', '' if nm else 'not '))
+        else:
+            det['notes'].append('the template rc.local of %s matches no known release variant (customised, or from '
+                                'a branch); WiFi/wired files are left alone' % VM['NET'])
+        det['torified'] = facts.get('torified') == '1'
+        if not det['torified']:
+            det['notes'].append('debian-core apt sources do not look torified; Tor sources and torrc are left alone')
+    if '4.VPN' in det['modules'] and not (det['vpn_ssh'] or det['vpn_ovpn']):
+        det['vpn_ssh'] = facts.get('pkg_redsocks') == '1'
+        det['vpn_ovpn'] = facts.get('pkg_openvpn') == '1'
+        if not (det['vpn_ssh'] or det['vpn_ovpn']):
+            det['notes'].append('could not tell the VPN type; only 4.VPN common files are upgraded')
+    det['core_checked'] = True
+    save_state(state_path, state)
+    print_detection(det)
+
+
+# ------------------------------------------------------------- payload ---
+
+def classify(target, path):
+    """'release' or 'skip:<reason>' for one payload entry."""
+    if '/../' in path + '/' or '//' in path:
+        return 'skip:unusual path'
+    if target == 'dom0':
+        name = path[len('/etc/qubes-rpc/'):] if path.startswith('/etc/qubes-rpc/') else ''
+        if name.startswith('liteqube.') and '/' not in name:
+            return 'release'
+        if path.startswith(POLICY_DIR + '/'):
+            return 'skip:policy files are updated rule by rule'
+        if path.startswith('/etc/qubes-rpc/policy/'):
+            return 'skip:legacy policy file'
+        if path.startswith('/var/lib/qubes/vm-kernels/'):
+            return 'skip:the mirage kernel is not upgraded'
+        if path.startswith('/etc/yum.repos.d/'):
+            return 'skip:dom0 repository settings are left as they are'
+        return 'skip:only /etc/qubes-rpc/liteqube.* is written in dom0'
+    if path.startswith('/etc/protect/checksum.'):
+        return 'skip:checksums of installation secrets'
+    if path.endswith('/home/user/.msmtprc'):
+        return 'skip:mail accounts'
+    return 'release'
+
+
+def read_permissions(path):
+    """{'./target/rel': (mode, owner, group)} from a permissions file."""
+    entries = {}
+    try:
+        with open(path) as handle:
+            for line in handle.read().splitlines():
+                fields = line.split('\t')
+                if len(fields) == 4 and fields[3].startswith('./'):
+                    entries[fields[3]] = (mode_from_string(fields[0]), fields[1], fields[2])
+    except OSError:
+        pass
+    return entries
+
+
+def describe_source(src, path, tor_ip):
+    """type, link target, sha256 and base64 data of a release file."""
+    if os.path.islink(src):
+        return {'type': 'link', 'link': os.readlink(src)}
+    if os.path.isdir(src):
+        return {'type': 'dir'}
+    if os.path.isfile(src):
+        with open(src, 'rb') as handle:
+            data = handle.read()
+        if path == '/etc/tor/torrc' and b'512.512.512.512' in data:
+            if not tor_ip:
+                return {'type': 'file', 'unusable': 'core-tor address unknown'}
+            data = data.replace(b'512.512.512.512', tor_ip.encode())
+        return {'type': 'file', 'sha256': hashlib.sha256(data).hexdigest(),
+                'data': base64.b64encode(data).decode()}
+    return None
+
+
+def payload_entries(det, mods):
+    """Every file the installed modules' payload lists for debian-core and
+    dom0, later modules overriding earlier ones as in an in-order install,
+    each with the old release's version when --old-tree was given."""
+    entries, notes = {}, []
+    old_tree = det.get('old_tree')
+    for module in MODULES:
+        if module not in mods:
+            continue
+        for payload in mods[module]['payload']:
+            pdir = os.path.join(RELEASE, module, payload)
+            perms = read_permissions(os.path.join(pdir, 'permissions'))
+            if not perms:
+                notes.append('%s/%s has no permissions file' % (module, payload))
+                continue
+            old_perms = read_permissions(os.path.join(old_tree, module, payload, 'permissions')) if old_tree else {}
+            for rel, (mode, owner, group) in sorted(perms.items()):
+                target, _, sub = rel[2:].partition('/')
+                if target not in ('debian-core', 'dom0') or not sub:
+                    continue
+                path = '/' + sub
+                # 2.Network owns the apt sources (and deletes qubes-r4.list).
+                if (module == '1.Base' and '2.Network' in det['modules'] and target == 'debian-core' and
+                        path in ('/etc/apt/sources.list', '/etc/apt/sources.list.d/qubes-r4.list')):
+                    continue
+                new = describe_source(os.path.join(pdir, rel[2:]), path, det.get('tor_ip'))
+                if new is None:
+                    notes.append('%s lists %s, which the release does not contain' % (module, rel))
+                    continue
+                entry = dict(new, module=module, payload=payload, target=target, path=path,
+                             owner=owner, group=group, mode=mode, src=os.path.join(pdir, rel[2:]),
+                             cls=classify(target, path))
+                if new.get('unusable'):
+                    entry['cls'] = 'skip:' + new['unusable']
+                if old_tree and rel in old_perms:
+                    old = describe_source(os.path.join(old_tree, module, payload, rel[2:]), path, det.get('tor_ip'))
+                    if old:
+                        entry['old_present'] = True
+                    if old and old['type'] == new['type']:
+                        entry['old_meta'] = list(old_perms[rel])
+                        if 'sha256' in old:
+                            entry['old_sha'] = old['sha256']
+                        if 'link' in old:
+                            entry['old_link'] = old['link']
+                entries[(target, path)] = entry
+    return list(entries.values()), notes
+
+
+def dom0_state(path):
+    real = dom0_path(path)
+    if os.path.islink(real):
+        return ('link', os.readlink(real))
+    if not os.path.exists(real):
+        return ('missing', '')
+    st = os.lstat(real)
+    try:
+        owner = pwd.getpwuid(st.st_uid).pw_name
+        group = grp.getgrgid(st.st_gid).gr_name
+    except KeyError:
+        owner, group = str(st.st_uid), str(st.st_gid)
+    meta = '%o %s %s' % (st.st_mode & 0o7777, owner, group)
+    if os.path.isdir(real):
+        return ('dir', meta)
+    if not os.path.isfile(real):
+        return ('other', '')
+    data = read_bytes(real)
+    return ('file', meta + ' ' + (hashlib.sha256(data).hexdigest() if data is not None else '?'))
+
+
+def _meta(info):
+    fields = info.split()
+    try:
+        return [int(fields[0], 8), fields[1], fields[2]]
+    except (IndexError, ValueError):
+        return None
+
+
+def decide(entry, state):
+    """Three-way decision for one entry. Returns None (nothing to do),
+    'file'/'dir'/'link' (write it), or 'keep:<why>' (leave yours)."""
+    kind, info = state
+    new_meta = [entry['mode'], entry['owner'], entry['group']]
+    old_meta = entry.get('old_meta')
+    if kind == 'missing':
+        if entry.get('old_present'):
+            return 'keep:missing here, though the old release has it (removed by you, a branch or an installer step)'
+        return entry['type']
+    if kind != entry['type']:
+        return 'keep:it is a %s here, the release has a %s' % (kind, entry['type'])
+    if kind == 'link':
+        if info == entry['link']:
+            return None
+        if entry.get('old_link') is not None and info == entry['old_link']:
+            return 'link'
+        return 'keep:points elsewhere than either release'
+    cur_meta = _meta(info)
+    if kind == 'dir':
+        if cur_meta == new_meta:
+            return None
+        if old_meta and cur_meta == old_meta:
+            return 'dir'
+        return 'keep:owner or mode differs from both releases'
+    cur_sha = info.split()[-1]
+    if cur_sha == entry['sha256']:
+        if cur_meta == new_meta or not (old_meta and cur_meta == old_meta):
+            return None
+        return 'file'
+    if entry.get('old_sha') and cur_sha == entry['old_sha']:
+        if old_meta and cur_meta not in (old_meta, new_meta):
+            return 'keep:the old release\'s content, but owner or mode changed here'
+        return 'file'
+    if entry.get('old_sha'):
+        return 'keep:changed here (by you or a branch you deployed)'
+    return 'keep:differs, and no --old-tree to tell whether it is yours'
+
+
+# ------------------------------------------------------------- manifest ---
+
+def _setup_permissions(vm, *kinds):
+    """The rules lib.sh's setup_permissions adds, as (service, source, target, action)."""
+    rules = [('liteqube.Message', vm, 'dom0', 'allow'), ('liteqube.Error', vm, 'dom0', 'allow')]
+    keys = VM['KEYS']
+    for kind in kinds:
+        if kind == 'xorg':
+            rules.append(('liteqube.SplitXorg', vm, VM['XORG'], 'allow'))
+        elif kind == 'file':
+            rules.append(('liteqube.SplitFile', vm, keys, 'allow'))
+        elif kind == 'password':
+            rules.append(('liteqube.SplitPassword', vm, 'dom0', 'ask default_target=dom0'))
+            rules.append(('liteqube.SplitPassword', vm, keys, 'ask default_target=' + keys))
+        elif kind == 'ssh':
+            rules.append(('liteqube.SplitSSH', vm, keys, 'ask default_target=' + keys))
+        elif kind == 'gpg':
+            rules.append(('liteqube.SplitGPG', vm, keys, 'ask default_target=' + keys))
+    return rules
+
+
+def manifest(det):
+    """What each installed module of this release consists of, for the
+    detected variant. Mirrors the module installers; keep in step with them.
+
+    payload:  directories whose permissions files list the files to copy
+    bins:     scripts installed into ~/bin (from dom0-scripts/ or files/)
+    packages: packages the module needs in debian-core
+    rules:    policy rules between Liteqube qubes, (service, source, target, action)
+    obsolete: rules older releases wrote by mistake, removed when present
+    features: qubes that get servicevm=1 and expert-mode=1 (lib.sh vm_configure)
+    prefs:    the installers' (virt_mode, memory), only reported
+    post:     steps run in debian-core after the files are copied
+    """
+    mods = {}
+
+    def module(name):
+        mods[name] = {'payload': [], 'bins': [], 'packages': [], 'rules': [], 'obsolete': [],
+                      'features': [], 'prefs': {}, 'post': []}
+        return mods[name]
+
+    m = module('1.Base')
+    m['payload'] = ['default']
+    m['bins'] = ['lq-xterm']
+    m['rules'] = (_setup_permissions(VM['CORE']) + _setup_permissions(VM['XORG']) +
+                  _setup_permissions(VM['KEYS']) + _setup_permissions(VM['DVM'], 'xorg'))
+    m['features'] = [VM['CORE'], VM['DVM'], VM['XORG'], VM['KEYS']]
+    m['prefs'] = {VM['CORE']: ('pvh', 1024), VM['DVM']: ('pvh', 512), VM['XORG']: ('pvh', 512),
+                  VM['KEYS']: ('pvh', 160)}
+
+    if '2.Network' in det['modules']:
+        m = module('2.Network')
+        m['payload'] = ['default.first']
+        if det['firewall'] == 'linux':
+            m['payload'].append('default.fw-linux')
+            m['rules'] += _setup_permissions(VM['FW_NET'], 'xorg') + _setup_permissions(VM['FW_TOR'], 'xorg')
+        if det['net_class'] and det['net_wifi'] is not None:
+            kind = 'net' if det['net_wifi'] else 'wired'
+            disp = 'dispvm' if det['net_class'] == 'DispVM' else 'appvm'
+            m['payload'].append('default.%s-%s' % (kind, disp))
+            if det['net_wifi']:
+                m['packages'] = ['python3-gi', 'python3-dbus', 'network-manager', 'wpasupplicant',
+                                 'qubes-core-agent-dom0-updates', 'tor', 'apt-transport-tor', 'htpdate',
+                                 'tinyproxy', 'qubes-core-agent-networking']
+                m['post'].append('/usr/lib/qubes/qubes-fix-nm-conf.sh')
+            else:
+                m['packages'] = ['iproute2', 'libcap2-bin', 'ifupdown2', 'isc-dhcp-client',
+                                 'qubes-core-agent-networking', 'python3-gi', 'python3-dbus', 'tinyproxy',
+                                 'apt-transport-tor', 'qubes-core-agent-dom0-updates', 'tor', 'htpdate']
+        if det['torified']:
+            m['payload'].append('default.torify')
+        m['bins'] = ['lq-connect', 'lq-update']
+        m['rules'] += (_setup_permissions(VM['NET'], 'xorg', 'file') +
+                       [('liteqube.SignalWifi', VM['NET'], 'dom0', 'allow')] +
+                       _setup_permissions(VM['TOR'], 'xorg') +
+                       [('liteqube.SignalTor', VM['TOR'], 'dom0', 'allow'),
+                        ('liteqube.TorSetAP', VM['NET'], VM['TOR'], 'allow'),
+                        ('liteqube.WifiRequestAP', VM['TOR'], VM['NET'], 'allow')] +
+                       _setup_permissions(VM['UPDATE'], 'xorg'))
+        m['obsolete'] = [('liteqube.WiFiRequesttAP', VM['TOR'], VM['NET'], 'allow')]
+        m['features'] = [VM['NET'], VM['TOR'], VM['UPDATE'], VM['FW_NET'], VM['FW_TOR']]
+        m['prefs'] = {VM['NET']: ('hvm', 384), VM['TOR']: ('pvh', 256), VM['UPDATE']: ('pvh', 4096)}
+        if det['firewall'] == 'mirage':
+            m['features'] += [VM['FW_BASE'], VM['FW_DVM']]
+            m['prefs'].update({VM['FW_NET']: (None, 64), VM['FW_TOR']: (None, 64)})
+        elif det['firewall'] == 'linux':
+            m['prefs'].update({VM['FW_NET']: ('pvh', 184), VM['FW_TOR']: ('pvh', 184)})
+
+    if '3.USB' in det['modules']:
+        m = module('3.USB')
+        m['payload'] = ['default']
+        m['packages'] = ['usbguard', 'qubes-usb-proxy']
+        if det['smartcard']:
+            m['packages'] += ['p11-kit', 'pcscd', 'opensc', 'opensc-pkcs11', 'gnutls-bin',
+                              'python3-fido2', 'qubes-ctap']
+        m['rules'] = _setup_permissions(VM['USB'], 'xorg') + [('liteqube.SignalStorage', VM['USB'], 'dom0', 'allow')]
+        m['features'] = [VM['USB']]
+        m['prefs'] = {VM['USB']: ('hvm', 256)}
+
+    if '4.VPN' in det['modules']:
+        m = module('4.VPN')
+        m['payload'] = ['default']
+        m['bins'] = ['lq-vpn', 'lq-addkey']
+        if det['vpn_ssh']:
+            m['payload'].append('default.ssh')
+            m['packages'] += ['redsocks', 'net-tools', 'dnscrypt-proxy']
+            m['rules'] += _setup_permissions(VM['VPN'], 'xorg', 'ssh')
+        if det['vpn_ovpn']:
+            m['payload'].append('default.ovpn')
+            m['packages'] += ['openvpn']
+            m['rules'] += _setup_permissions(VM['VPN'], 'xorg', 'file', 'password')
+        m['rules'] += [('liteqube.SignalVPN', VM['VPN'], 'dom0', 'allow')]
+        m['features'] = [VM['VPN']]
+        m['prefs'] = {VM['VPN']: ('pvh', 176)}
+
+    if '5.Storage' in det['modules']:
+        m = module('5.Storage')
+        m['payload'] = ['default']
+        m['bins'] = ['lq-storage']
+        m['packages'] = ['lvm2', 'cryptsetup-bin']
+        m['rules'] = _setup_permissions(VM['DECRYPT'], 'xorg', 'password') + [
+            ('liteqube.SignalStorage', VM['DECRYPT'], 'dom0', 'allow')]
+        m['features'] = [VM['DECRYPT']]
+        m['prefs'] = {VM['DECRYPT']: ('pvh', 1024)}
+        if det['iscsi']:
+            m['payload'].append('default.iscsi')
+            m['packages'] += ['open-iscsi', 'ethtool']
+            m['rules'] += _setup_permissions(VM['ISCSI'], 'xorg', 'file') + [
+                ('liteqube.SignalStorage', VM['ISCSI'], 'dom0', 'allow')]
+            m['features'].append(VM['ISCSI'])
+
+    if '6.RDP' in det['modules']:
+        m = module('6.RDP')
+        m['payload'] = ['default']
+        m['bins'] = ['lq-remote']
+        m['packages'] = ['freerdp3-x11', 'xtightvncviewer', 'pipewire-qubes']
+        m['rules'] = _setup_permissions(VM['RDP'], 'xorg', 'password', 'ssh')
+        m['features'] = [VM['RDP']]
+        m['prefs'] = {VM['RDP']: ('pvh', 384)}
+
+    if '7.Audio' in det['modules']:
+        m = module('7.Audio')
+        m['payload'] = ['default']
+        m['bins'] = ['lq-volume', 'lq-mic']
+        m['packages'] = ['pipewire-qubes', 'pulsemixer', 'qubes-gui-daemon-pulseaudio']
+        m['rules'] = _setup_permissions(VM['AUDIO'], 'xorg') + [
+            ('liteqube.SignalSound', VM['AUDIO'], 'dom0', 'allow')] + [
+            (svc, VM['AUDIO'], '@adminvm', 'allow target=@adminvm')
+            for svc in ('admin.Events', 'admin.vm.List', 'admin.vm.property.Get')]
+        m['features'] = [VM['AUDIO']]
+        m['prefs'] = {VM['AUDIO']: ('hvm', 208)}
+
+    if '8.Print' in det['modules']:
+        m = module('8.Print')
+        m['payload'] = ['default']
+        m['bins'] = ['lq-printers']
+        m['packages'] = ['cups', 'qubes-usb-proxy', 'zathura-pdf-poppler']
+        m['rules'] = _setup_permissions(VM['PRINT'], 'xorg')
+        m['features'] = [VM['PRINT']]
+        m['prefs'] = {VM['PRINT']: ('pvh', 1024)}
+
+    if '9.Mail' in det['modules']:
+        m = module('9.Mail')
+        m['payload'] = ['default']
+        m['bins'] = ['lq-mail', 'lq-addkey']
+        m['packages'] = ['getmail6', 'msmtp']
+        m['rules'] = (_setup_permissions(VM['GETMAIL'], 'xorg', 'password') +
+                      [('liteqube.SignalMail', VM['GETMAIL'], 'dom0', 'allow'),
+                       ('liteqube.MailReceive', 'dom0', VM['GETMAIL'], 'allow')] +
+                      _setup_permissions(VM['SENDMAIL'], 'xorg', 'password', 'gpg'))
+        m['features'] = [VM['GETMAIL'], VM['SENDMAIL']]
+        m['prefs'] = {VM['GETMAIL']: ('pvh', 320), VM['SENDMAIL']: ('pvh', 256)}
+    return mods
+
+
+# What the upgrade never copies, and what it only copies when unchanged.
+
+
+# ---------------------------------------------------------------- plan ----
+
+def plan_bins(mods, old_tree):
+    """~/bin scripts, three-way like the payload: install when missing,
+    replace when still the old release's copy, otherwise keep yours."""
+    chosen = {}
+    for module in MODULES:
+        for name in mods.get(module, {}).get('bins', []):
+            for sub in ('dom0-scripts', 'files'):
+                src = os.path.join(RELEASE, module, sub, name)
+                if os.path.isfile(src):
+                    chosen[name] = (module, sub, src)
+                    break
+    actions = []
+    for name, (module, sub, src) in sorted(chosen.items()):
+        dest = os.path.join(home_bin(), name)
+        new, cur = file_sha(src), file_sha(dest)
+        if cur == new:
+            continue
+        old = file_sha(os.path.join(old_tree, module, sub, name)) if old_tree else None
+        if cur is None and not os.path.lexists(dest):
+            # Missing although the old release has it: you removed it.
+            actions.append({'name': name, 'src': src, 'sha256': new, 'action': 'keep' if old else 'install'})
+            continue
+        if old and cur == old and os.path.isfile(dest) and not os.path.islink(dest):
+            actions.append({'name': name, 'src': src, 'sha256': new, 'action': 'replace'})
+        else:
+            actions.append({'name': name, 'src': src, 'sha256': new, 'action': 'keep'})
+    return actions
+
+
+def lint_text(text):
+    """True or False from qubes-policy-lint, None if the tool is missing."""
+    tool = shutil.which('qubes-policy-lint')
+    if not tool:
+        return None
+    with tempfile.NamedTemporaryFile('w', suffix='.policy', delete=False) as tmp:
+        tmp.write(text)
+    try:
+        return subprocess.run([tool, tmp.name], stdout=subprocess.DEVNULL).returncode == 0
+    finally:
+        os.unlink(tmp.name)
+
+
+def plan_policy(mods):
+    """Edit only POLICY_FILE: drop known-bad and dead duplicate Liteqube
+    rules, and add a release rule only when no policy line anywhere can
+    decide its service yet (see services_with_rules), so nothing you
+    restricted elsewhere is overridden. Everything else stays as it is."""
+    real = dom0_path(POLICY_FILE)
+    if os.path.lexists(real):
+        data = read_bytes(real)
+        if data is None:
+            die('cannot read %s' % POLICY_FILE)
+        text, created = data.decode(errors='replace'), False
+    else:
+        text, created = '# Liteqube policy rules. Written by the Liteqube installers and upgrade.sh.\n', True
+    try:
+        services = services_with_rules(all_policy_files())
+    except OSError:
+        services = {'*'}    # a policy directory that cannot be listed: add nothing
+    services.update(r[0] for r in parse_rules(text))
+    every_service = '*' in services
+    wanted, order = {}, []
+    obsolete = set()
+    for module in MODULES:
+        for svc, src, dst, action in mods.get(module, {}).get('rules', []):
+            key = (svc, '*', src, dst)
+            if key not in wanted:
+                order.append(key)
+            wanted[key] = action
+        for svc, src, dst, action in mods.get(module, {}).get('obsolete', []):
+            obsolete.add((svc, '*', src, dst, action))
+    out, seen, changes, kept, missing = [], set(), [], [], []
+    liteqube_keys = set(wanted) | {o[:4] for o in obsolete}
+    for line in text.splitlines():
+        rule = parse_rules(line)
+        if not rule:
+            out.append(line)
+            continue
+        key, action = rule[0][:4], rule[0][4]
+        if rule[0] in obsolete:
+            changes.append('- %s   (known-bad rule from an older release)' % line)
+            continue
+        if key in liteqube_keys and key in seen:
+            changes.append('- %s   (duplicate; the first one already decides)' % line)
+            continue
+        seen.add(key)
+        if key in wanted and action != wanted[key]:
+            kept.append('%s   (this release would use: %s)' % (line, wanted[key]))
+        out.append(line)
+    for key in order:
+        if key in seen:
+            continue
+        line = '\t'.join(key + (wanted[key],))
+        if every_service or key[0] in services:
+            missing.append(line)
+        else:
+            changes.append('+ ' + line)
+            out.append(line)
+    new_text = '\n'.join(out) + '\n'
+    result = {'path': POLICY_FILE, 'created': created, 'changes': changes, 'kept': kept,
+              'missing': missing, 'text': None, 'note': None,
+              'sha_before': None if created else hashlib.sha256(data).hexdigest()}
+    if every_service and missing:
+        result['note'] = ('a policy rule for every service (*) exists, or some policy file could not be read, '
+                          'so no Liteqube rule is added; the ones this release would add are listed above')
+    if changes:
+        verdict = lint_text(new_text)
+        if verdict:
+            result['text'] = new_text
+        else:
+            lint = ('qubes-policy-lint is missing' if verdict is None else
+                    'the edited policy does not pass qubes-policy-lint') + '; the policy is left unchanged'
+            result['note'] = lint if not result['note'] else result['note'] + '. Also: ' + lint
+    return result
+
+
+def plan_packages(packages):
+    """Missing packages that apt can install without removing anything."""
+    if not packages:
+        return [], []
+    quoted = ' '.join(shlex.quote(p) for p in packages)
+    out = run_in_core('''
+missing=""
+for p in %s ; do
+    [ "$(dpkg-query -W -f='${db:Status-Status}' "$p" 2>/dev/null)" = installed ] && continue
+    c="$(apt-cache policy "$p" 2>/dev/null | sed -n 's/^ *Candidate: //p')"
+    if [ -z "$c" ] || [ "$c" = "(none)" ] ; then echo "nocand=$p" ; else missing="$missing $p" ; fi
+done
+echo "missing=$missing"
+if [ -n "$missing" ] ; then
+    if apt-get -s -q --no-remove install $missing > /tmp/liteqube-apt-sim 2>&1 ; then echo sim=ok
+    else echo sim=fail ; tail -n 3 /tmp/liteqube-apt-sim | sed 's/^/simerr=/' ; fi
+    rm -f /tmp/liteqube-apt-sim
+fi
+''' % quoted)
+    # Only names from our own list are taken from the qube's answer.
+    notes, missing, sim, errors = [], [], 'ok', []
+    for line in out.splitlines():
+        if line.startswith('nocand=') and line[7:] in packages:
+            notes.append('package %s has no install candidate in debian-core; skipped' % line[7:])
+        elif line.startswith('missing='):
+            missing = [p for p in line[8:].split() if p in packages]
+        elif line.startswith('sim='):
+            sim = line[4:]
+        elif line.startswith('simerr='):
+            errors.append(clean(line[7:]))
+    if missing and sim != 'ok':
+        notes.append('installing %s would fail or remove packages, so no packages are installed: %s'
+                     % (' '.join(missing), ' / '.join(errors)))
+        missing = []
+    return missing, notes
+
+
+def cmd_plan(state_path):
+    import qubesadmin
+    state = load_state(state_path)
+    det = state['detect']
+    if not det.get('core_checked'):
+        die('run detect-core first')
+    old_tree = det.get('old_tree')
+    mods = manifest(det)
+    entries, notes = payload_entries(det, mods)
+    usable = [e for e in entries if not e['cls'].startswith('skip')]
+    cstates = core_states(sorted(e['path'] for e in usable if e['target'] == 'debian-core'))
+    actions, skipped, kept = [], [], []
+    for entry in sorted(entries, key=lambda e: (e['target'], e['path'])):
+        if entry['cls'].startswith('skip'):
+            skipped.append('%s:%s (%s)' % (entry['target'], entry['path'], entry['cls'][5:]))
+            continue
+        st = cstates.get(entry['path'], ('missing', '')) if entry['target'] == 'debian-core' else dom0_state(entry['path'])
+        act = decide(entry, st)
+        if act and act.startswith('keep:'):
+            kept.append('%s:%s - %s; this release\'s version: %s' % (
+                entry['target'], entry['path'], act[5:], os.path.relpath(entry['src'], RELEASE)))
+        elif act:
+            entry['action'] = act
+            entry['state'] = st[0]
+            actions.append(entry)
+
+    app = qubesadmin.Qubes()
+    qubes = {vm.name: vm for vm in app.domains}
+    features, prefs = [], []
+    for module in MODULES:
+        for name in mods.get(module, {}).get('features', []):
+            if name in qubes and HOLDER_TAG not in qubes[name].tags:
+                for feat in ('servicevm', 'expert-mode'):
+                    if qubes[name].features.get(feat) != '1' and [name, feat] not in features:
+                        features.append([name, feat])
+        for name, (virt, memory) in sorted(mods.get(module, {}).get('prefs', {}).items()):
+            if name in qubes:
+                vm = qubes[name]
+                if memory and getattr(vm, 'memory', None) != memory:
+                    prefs.append('%s memory is %s; this release installs it with %s' % (name, vm.memory, memory))
+                if virt and str(getattr(vm, 'virt_mode', '')) != virt:
+                    prefs.append('%s virt_mode is %s; this release installs it with %s' % (name, vm.virt_mode, virt))
+    wanted_pkgs = []
+    for module in MODULES:
+        for pkg in mods.get(module, {}).get('packages', []):
+            if pkg not in wanted_pkgs:
+                wanted_pkgs.append(pkg)
+    packages, pkg_notes = plan_packages(wanted_pkgs)
+    policy = plan_policy(mods)
+    post = [step for module in MODULES for step in mods.get(module, {}).get('post', [])]
+    if not old_tree:
+        notes.append('no --old-tree: files that differ from this release are kept, not replaced')
+    if policy['note']:
+        notes.append(policy['note'])
+    state['plan'] = {
+        'files': actions, 'skipped': skipped, 'kept': kept, 'notes': notes + pkg_notes + det['notes'],
+        'bins': plan_bins(mods, old_tree), 'policy': policy, 'features': features, 'prefs': prefs,
+        'packages': packages, 'post': post,
+    }
+    save_state(state_path, state)
+    print_plan(state['plan'])
+
+
+def print_plan(plan):
+    core = [a for a in plan['files'] if a['target'] == 'debian-core']
+    dom0 = [a for a in plan['files'] if a['target'] == 'dom0']
+    print('debian-core: %d files and directories to write' % len(core))
+    for a in core:
+        print('  %-5s %s%s' % (a['action'], a['path'], '   (new)' if a['state'] == 'missing' else ''))
+    print('dom0: %d files to write' % len(dom0))
+    for a in dom0:
+        print('  %-5s %s%s' % (a['action'], a['path'], '   (new)' if a['state'] == 'missing' else ''))
+    bins = [b for b in plan['bins'] if b['action'] != 'keep']
+    if bins:
+        print('~/bin:')
+        for b in bins:
+            print('  %-12s %s' % (b['name'], b['action']))
+    pol = plan['policy']
+    if pol['text']:
+        print('policy %s:%s' % (pol['path'], ' (new file)' if pol['created'] else ''))
+        for change in pol['changes']:
+            print('  ' + change)
+    if plan['packages']:
+        print('packages to install in debian-core: ' + ' '.join(plan['packages']))
+    if plan['features']:
+        print('features to set: ' + ', '.join('%s %s=1' % tuple(f) for f in plan['features']))
+    print('then run in debian-core: ' + ', '.join(plan['post'] + ['/root/post-install.sh']))
+    kept_bins = [b for b in plan['bins'] if b['action'] == 'keep']
+    if plan['kept'] or kept_bins or pol['kept'] or pol['missing']:
+        print('KEPT AS THEY ARE (compare with the release yourself if you want its changes):')
+        for line in plan['kept']:
+            print('  ' + line)
+        for b in kept_bins:
+            why = 'differs' if os.path.lexists(os.path.join(home_bin(), b['name'])) else \
+                'missing here, though the old release has it'
+            print('  ~/bin/%s - %s; this release\'s version: %s' % (b['name'], why, os.path.relpath(b['src'], RELEASE)))
+        for line in pol['kept']:
+            print('  policy rule kept with your action: ' + line)
+        for line in pol['missing']:
+            print('  policy rule not added, its service already has rules: ' + line)
+    if plan['prefs']:
+        print('Not changed, for your information:')
+        for line in plan['prefs']:
+            print('  ' + line)
+    if plan['skipped']:
+        print('Never written by the upgrade:')
+        for line in plan['skipped']:
+            print('  ' + line)
+    for note in plan['notes']:
+        print('Note: ' + note)
+
+
+# --------------------------------------------------------------- apply ----
+
+def _core_write_script(actions):
+    lines = []
+    for a in actions:
+        dest = '"$R"' + shlex.quote(a['path'])
+        owner = shlex.quote('%s:%s' % (a['owner'], a['group']))
+        mode = '%04o' % a['mode']
+        if a['action'] == 'dir':
+            lines.append('mkdir -p %s ; chown %s %s ; chmod %s %s' % (dest, owner, dest, mode, dest))
+        elif a['action'] == 'link':
+            lines.append('mkdir -p "$(dirname %s)" ; rm -f %s ; ln -s %s %s'
+                         % (dest, dest, shlex.quote(a['link']), dest))
+        elif a['action'] == 'file':
+            lines.append('mkdir -p "$(dirname %s)" ; rm -f %s ; base64 -d > %s <<\'LQ_DATA\'\n%s\nLQ_DATA\n'
+                         'chown %s %s ; chmod %s %s' % (dest, dest, dest, a['data'], owner, dest, mode, dest))
+    return '\n'.join(lines) + '\n'
+
+
+def _sudo(*args):
+    subprocess.run(('sudo',) + args, check=True)
+
+
+def install_file(src, dest, mode, owner, group):
+    """Install SRC as DEST with sudo, in one rename: the new file is first
+    written as a dot file next to DEST (qrexec skips dot files, both as
+    policy and as services), so nothing ever reads a half-written DEST."""
+    staging = os.path.join(os.path.dirname(dest), '.' + os.path.basename(dest) + '.lq-new')
+    _sudo('install', '-T', '-m', mode, '-o', str(owner), '-g', str(group), '--', src, staging)
+    try:
+        _sudo('mv', '-f', '-T', '--', staging, dest)
+    except subprocess.CalledProcessError:
+        subprocess.run(['sudo', 'rm', '-f', '--', staging])
+        raise
+
+
+def apply_dom0_files(actions):
+    for a in actions:
+        # Re-check the allow-list right before writing as root.
+        if classify('dom0', a['path']) != 'release' or a['action'] != 'file':
+            raise RuntimeError('refusing to write dom0 path %s' % a['path'])
+        dest = dom0_path(a['path'])
+        if os.path.lexists(dest) and not os.path.isfile(dest):
+            raise RuntimeError('%s exists and is not a regular file' % a['path'])
+        with tempfile.NamedTemporaryFile(delete=False) as tmp:
+            tmp.write(base64.b64decode(a['data']))
+        try:
+            install_file(tmp.name, dest, '%04o' % a['mode'], a['owner'], a['group'])
+        finally:
+            os.unlink(tmp.name)
+        print('  dom0 %s' % a['path'])
+
+
+def apply_bins(actions):
+    os.makedirs(home_bin(), exist_ok=True)
+    for b in actions:
+        if b['action'] == 'keep':
+            continue
+        dest = os.path.join(home_bin(), b['name'])
+        shutil.copyfile(b['src'], dest + '.lq-tmp')
+        os.chmod(dest + '.lq-tmp', 0o755)
+        os.replace(dest + '.lq-tmp', dest)
+        print('  ~/bin/%s: %s' % (b['name'], b['action']))
+
+
+def apply_policy(pol):
+    if not pol['text']:
+        return
+    real = dom0_path(pol['path'])
+    current = read_bytes(real) if os.path.lexists(real) else None
+    now = None if current is None else hashlib.sha256(current).hexdigest()
+    if now != pol['sha_before']:
+        print('  policy %s changed since the plan; left as it is' % pol['path'])
+        return
+    if not lint_text(pol['text']):
+        raise RuntimeError('the edited policy no longer passes qubes-policy-lint')
+    owner, group, mode = 0, 0, '0644'
+    if current is not None:
+        st = os.stat(real)
+        owner, group, mode = st.st_uid, st.st_gid, '%04o' % (st.st_mode & 0o7777)
+    with tempfile.NamedTemporaryFile('w', delete=False) as tmp:
+        tmp.write(pol['text'])
+    try:
+        install_file(tmp.name, real, mode, owner, group)
+    finally:
+        os.unlink(tmp.name)
+    print('  policy %s updated' % pol['path'])
+
+
+def cmd_apply(state_path):
+    import qubesadmin
+    state = load_state(state_path)
+    plan = state.get('plan') or die('no plan stored; run plan first')
+    step = 'start'
+    try:
+        step = 'remounting the debian-core root read-write'
+        run_in_core('mount -o rw,remount /\n', stream=True)
+        if plan['packages']:
+            step = 'installing packages in debian-core'
+            print('Installing in debian-core: ' + ' '.join(plan['packages']))
+            run_in_core('export DEBIAN_FRONTEND=noninteractive\napt-get -q update\n'
+                        'apt-get -q -y --no-remove -o Dpkg::Options::=--force-confdef '
+                        '-o Dpkg::Options::=--force-confold install %s\n'
+                        % ' '.join(shlex.quote(p) for p in plan['packages']), stream=True)
+        core = [a for a in plan['files'] if a['target'] == 'debian-core']
+        if core:
+            step = 'writing files in debian-core'
+            print('Writing %d entries in debian-core' % len(core))
+            run_in_core(_core_write_script(sorted(core, key=lambda a: (a['action'] != 'dir', a['path']))),
+                        stream=True)
+        step = 'post-install steps in debian-core'
+        script = ''.join('if [ -x "$R%s" ] ; then "$R%s" ; fi\n' % (p, p) for p in plan['post'])
+        script += 'if [ -x "$R/root/post-install.sh" ] ; then "$R/root/post-install.sh" ; fi\n'
+        run_in_core(script, stream=True)
+        dom0 = [a for a in plan['files'] if a['target'] == 'dom0']
+        if dom0:
+            step = 'writing dom0 files'
+            apply_dom0_files(dom0)
+        if plan['bins']:
+            step = 'updating ~/bin scripts'
+            apply_bins(plan['bins'])
+        step = 'updating the policy'
+        apply_policy(plan['policy'])
+        if plan['features']:
+            step = 'setting features'
+            app = qubesadmin.Qubes()
+            for name, feat in plan['features']:
+                app.domains[name].features[feat] = '1'
+                print('  %s %s=1' % (name, feat))
+    except Exception as err:
+        die('failed while %s: %s' % (step, err), 5)
+    print('Applied.')
+    return 0
+
+
+# ----------------------------------------------- rollback (plan-scoped) ---
+
+def scope_of(state):
+    """The dom0 files and features the plan in STATE may change."""
+    plan = state.get('plan') or {}
+    files = [dom0_path(a['path']) for a in plan.get('files', []) if a['target'] == 'dom0']
+    if (plan.get('policy') or {}).get('text'):
+        files.append(dom0_path(plan['policy']['path']))
+    files += [os.path.join(home_bin(), b['name']) for b in plan.get('bins', []) if b['action'] != 'keep']
+    return {'files': sorted(set(files)), 'features': [list(f) for f in plan.get('features', [])]}
+
+
+def _file_record(path, copy_root=None):
+    st = os.lstat(path)
+    rec = {'mode': '%04o' % (st.st_mode & 0o7777), 'uid': st.st_uid, 'gid': st.st_gid}
+    if os.path.islink(path):
+        rec.update(type='link', target=os.readlink(path))
+        return rec
+    if not os.path.isfile(path):
+        rec['type'] = 'other'
+        return rec
+    data = read_bytes(path)
+    if data is None:
+        raise RuntimeError('cannot read %s' % path)
+    rec.update(type='file', sha256=hashlib.sha256(data).hexdigest())
+    if copy_root is not None:
+        dest = os.path.join(copy_root, path.lstrip('/'))
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        with open(dest, 'wb') as handle:
+            handle.write(data)
+    return rec
+
+
+def _features_now(pairs):
+    import qubesadmin
+    app = qubesadmin.Qubes()
+    names = {vm.name for vm in app.domains}
+    out = {}
+    for name, feat in pairs:
+        if name in names:
+            out.setdefault(name, {})[feat] = app.domains[name].features.get(feat)
+    return out
+
+
+def cmd_snapshot(directory, state_path):
+    """Write the snapshot to DIR.tmp, then rename: a snapshot either exists
+    completely or not at all."""
+    scope = scope_of(load_state(state_path))
+    tmp = directory.rstrip('/') + '.tmp'
+    shutil.rmtree(tmp, ignore_errors=True)
+    os.makedirs(tmp)
+    files = {}
+    for path in scope['files']:
+        if os.path.lexists(path):
+            files[path] = _file_record(path, os.path.join(tmp, 'files'))
+    for name, data in (('scope.json', scope), ('files.json', files),
+                       ('features.json', _features_now(scope['features']))):
+        with open(os.path.join(tmp, name), 'w') as handle:
+            json.dump(data, handle, indent=1, sort_keys=True)
+    os.rename(tmp, directory)
+
+
+# -1 for a name dom0 does not know: the apply could not have installed such a
+# file, so its record must never match.
+def _uid(name):
+    try:
+        return pwd.getpwnam(name).pw_uid
+    except KeyError:
+        return -1
+
+
+def _gid(name):
+    try:
+        return grp.getgrnam(name).gr_gid
+    except KeyError:
+        return -1
+
+
+def cmd_expected_snapshot(directory, state_path, pre_dir):
+    """Write a post-upgrade snapshot from the plan instead of from the
+    system: each item in scope as a complete apply leaves it. For when the
+    real one is missing (power loss, a killed run). Taken from the system
+    later, it would hold your own edits made since, and a rollback would
+    revert them; this way only items that still hold exactly what the
+    upgrade writes are reverted, and anything else is a conflict."""
+    state = load_state(state_path)
+    plan = state.get('plan') or {}
+    pre = _load_snapshot(pre_dir)
+    files = {}
+    for a in plan.get('files', []):
+        if a['target'] == 'dom0':
+            files[dom0_path(a['path'])] = {'type': 'file', 'mode': '%04o' % a['mode'], 'uid': _uid(a['owner']),
+                                           'gid': _gid(a['group']), 'sha256': a['sha256']}
+    pol = plan.get('policy') or {}
+    if pol.get('text'):
+        path = dom0_path(pol['path'])
+        before = pre['files'].get(path) or {'mode': '0644', 'uid': 0, 'gid': 0}
+        files[path] = {'type': 'file', 'mode': before['mode'], 'uid': before['uid'], 'gid': before['gid'],
+                       'sha256': hashlib.sha256(pol['text'].encode()).hexdigest()}
+    for b in plan.get('bins', []):
+        if b['action'] != 'keep':
+            files[os.path.join(home_bin(), b['name'])] = {'type': 'file', 'mode': '0755', 'uid': os.getuid(),
+                                                          'gid': os.getgid(), 'sha256': b['sha256']}
+    features = {}
+    for name, feat in plan.get('features', []):
+        features.setdefault(name, {})[feat] = '1'
+    tmp = directory.rstrip('/') + '.tmp'
+    shutil.rmtree(tmp, ignore_errors=True)
+    os.makedirs(tmp)
+    for name, data in (('scope.json', scope_of(state)), ('files.json', files), ('features.json', features),
+                       ('expected', {'from': 'plan'})):
+        with open(os.path.join(tmp, name), 'w') as handle:
+            json.dump(data, handle, indent=1, sort_keys=True)
+    os.rename(tmp, directory)
+
+
+def _load_snapshot(directory):
+    out = {}
+    for name in ('scope', 'files', 'features'):
+        with open(os.path.join(directory, name + '.json')) as handle:
+            out[name] = json.load(handle)
+    out['expected'] = os.path.exists(os.path.join(directory, 'expected'))
+    return out
+
+
+def _same(a, b):
+    if a is None or b is None:
+        return a is b
+    return all(a.get(k) == b.get(k) for k in ('type', 'mode', 'uid', 'gid', 'target', 'sha256'))
+
+
+def _verdict(pre, post, cur, same):
+    """None: nothing to do (unchanged by the upgrade, or already reverted).
+    'conflict': changed again after the upgrade. 'revert': undo it."""
+    if same(pre, post) or same(cur, pre):
+        return None
+    if not same(cur, post):
+        return 'conflict'
+    return 'revert'
+
+
+def plan_rollback(pre, post):
+    paths = sorted(set(pre['scope']['files']) | set(post['scope']['files']))
+    cur_files = {}
+    for path in paths:
+        if os.path.lexists(path):
+            cur_files[path] = _file_record(path)
+    pairs = {tuple(p) for p in pre['scope']['features']} | {tuple(p) for p in post['scope']['features']}
+    cur_feats = _features_now(sorted(pairs))
+    actions, conflicts = [], []
+    why = ('differs from both its state before the upgrade and what the upgrade writes' if post['expected']
+           else 'changed again after the upgrade')
+    for path in paths:
+        p, q, c = pre['files'].get(path), post['files'].get(path), cur_files.get(path)
+        verdict = _verdict(p, q, c, _same)
+        if verdict == 'conflict' or (verdict == 'revert' and ((p or {}).get('type') == 'other' or
+                                                            (c or {}).get('type') == 'other')):
+            conflicts.append('%s: %s' % (path, why))
+        elif verdict == 'revert':
+            actions.append(('file', path, p, ('restore %s' % path) if p else ('delete %s (added by the upgrade)' % path)))
+    for name, feat in sorted(pairs):
+        p = pre['features'].get(name, {}).get(feat)
+        q = post['features'].get(name, {}).get(feat)
+        c = cur_feats.get(name, {}).get(feat)
+        if name not in cur_feats:
+            continue
+        verdict = _verdict(p, q, c, lambda a, b: a == b)
+        if verdict == 'conflict':
+            conflicts.append('%s feature %s: %s' % (name, feat, why))
+        elif verdict == 'revert':
+            actions.append(('feature', name, feat, p, 'revert %s feature %s: %r -> %s' % (name, feat, c, 'unset' if p is None else repr(p))))
+    return actions, conflicts
+
+
+def apply_rollback(actions, copy_root):
+    import qubesadmin
+    failed = []
+    app = None
+    for act in actions:
+        try:
+            if act[0] == 'file':
+                _, path, rec, text = act
+                if rec is None:
+                    if os.path.lexists(path) and (os.path.islink(path) or os.path.isfile(path)):
+                        _sudo('rm', '-f', '--', path)
+                elif rec['type'] == 'link':
+                    _sudo('ln', '-sfnT', '--', rec['target'], path)
+                else:
+                    src = os.path.join(copy_root, path.lstrip('/'))
+                    if not os.path.isfile(src):
+                        raise RuntimeError('saved copy missing: ' + src)
+                    install_file(src, path, rec['mode'], rec['uid'], rec['gid'])
+            else:
+                _, name, feat, value, text = act
+                app = app or qubesadmin.Qubes()
+                feats = app.domains[name].features
+                if value is None:
+                    del feats[feat]
+                else:
+                    feats[feat] = value
+            print('  done: ' + act[-1])
+        except Exception as err:
+            failed.append('%s (%s)' % (act[-1], err))
+    return failed
+
+
+def cmd_changes(pre_dir, post_dir):
+    pre, post = _load_snapshot(pre_dir), _load_snapshot(post_dir)
+    for path in sorted(set(pre['files']) | set(post['files'])):
+        p, q = pre['files'].get(path), post['files'].get(path)
+        if not _same(p, q):
+            print('%s %s' % ('added' if p is None else 'removed' if q is None else 'changed', path))
+    for name in sorted(set(pre['features']) | set(post['features'])):
+        for feat in sorted(set(pre['features'].get(name, {})) | set(post['features'].get(name, {}))):
+            p, q = pre['features'].get(name, {}).get(feat), post['features'].get(name, {}).get(feat)
+            if p != q:
+                print('%s feature %s: %s -> %s' % (name, feat, 'unset' if p is None else repr(p),
+                                                   'unset' if q is None else repr(q)))
+
+
+def cmd_rollback(pre_dir, post_dir, apply, force):
+    pre, post = _load_snapshot(pre_dir), _load_snapshot(post_dir)
+    actions, conflicts = plan_rollback(pre, post)
+    for text in conflicts:
+        print('conflict: ' + text)
+    for act in actions:
+        print('will ' + act[-1])
+    if not apply:
+        return 3 if conflicts else 0
+    if conflicts and not force:
+        die('conflicts found; nothing changed (rerun with --force to apply the rest)', 3)
+    failed = apply_rollback(actions, os.path.join(pre_dir, 'files'))
+    for text in failed:
+        print('FAILED: ' + text)
+    return 4 if failed else 0
+
+
+# --------------------------------------------------------------- volumes --
+
+def cmd_restore_volume(holder_name, vm_name, volume, expected_uuid=None):
+    """Copy VOLUME of rollback holder HOLDER back into qube VM.
+
+    The direction is the dangerous part: the other way round would overwrite
+    the only pre-upgrade copy. So the source must be a tagged holder recorded
+    as belonging to VM, the destination must not be a holder, both must be
+    halted, VM must still be the qube the holder was made from, and a volume
+    left dirty by a crash must not be restored over (on file-reflink the
+    next start would bring the crashed image back)."""
+    import qubesadmin
+    app = qubesadmin.Qubes()
+    holder, vm = app.domains[holder_name], app.domains[vm_name]
+    if HOLDER_TAG not in holder.tags:
+        die('%s is not a rollback holder (no %s tag)' % (holder_name, HOLDER_TAG))
+    if holder.features.get(HOLDER_FEATURE) != vm_name:
+        die('%s holds a copy of %r, not of %s' % (holder_name, holder.features.get(HOLDER_FEATURE), vm_name))
+    if HOLDER_TAG in vm.tags:
+        die('refusing to overwrite %s: it is a rollback holder itself' % vm_name)
+    if expected_uuid and str(getattr(vm, 'uuid', '')) != expected_uuid:
+        die('%s is not the qube the rollback point was made from (uuid changed)' % vm_name)
+    if holder.is_running() or vm.is_running():
+        die('%s and %s must both be halted' % (holder_name, vm_name))
+    target = vm.volumes[volume]
+    pool = app.pools[target.pool]
+    if volume_dirty(pool, target) == 'yes':
+        die('%s:%s was left dirty by a crash. Start %s and shut it down cleanly, then rerun --rollback.'
+            % (vm_name, volume, vm_name))
+    try:
+        target.clone(holder.volumes[volume])
+    except Exception as err:   # qubesadmin.exc.QubesException and friends
+        die('qubesd did not restore %s:%s: %s\nIf it says the volume is dirty, start %s, shut it down '
+            'cleanly, and rerun --rollback.' % (vm_name, volume, clean(str(err)), vm_name))
+
+
+def volume_dirty(pool, volume):
+    """'yes' if a crashed session of the volume is pending (qubesd would
+    resume it at the next start), 'no', or '?' when that cannot be told."""
+    try:
+        if pool.driver == 'lvm_thin':
+            # qubes/storage/lvm.py: is_dirty() is "vid-snap exists"
+            proc = subprocess.run(['sudo', 'lvs', '--noheadings', '-o', 'lv_name', volume.vid + '-snap'],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if proc.returncode == 0:
+                return 'yes'
+            # lvs exits 5 for a missing volume; check the volume itself is found
+            proc = subprocess.run(['sudo', 'lvs', '--noheadings', '-o', 'lv_name', volume.vid],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return 'no' if proc.returncode == 0 else '?'
+        if pool.driver == 'file-reflink':
+            # qubes/storage/reflink.py: is_dirty() is "<dir_path>/<vid>-dirty.img exists"
+            path = os.path.join(pool.config['dir_path'], volume.vid + '-dirty.img')
+            return 'yes' if subprocess.run(['sudo', 'test', '-e', path]).returncode == 0 else 'no'
+    except Exception:
+        pass
+    return '?'
+
+
+def cmd_pool_info(vm_name, volume):
+    """Pool, driver, data percent used, metadata percent used, free bytes,
+    bytes the volume uses, and whether the volume is dirty ('?' for what
+    the pool does not say)."""
+    import qubesadmin
+    app = qubesadmin.Qubes()
+    vol = app.domains[vm_name].volumes[volume]
+    pool = app.pools[vol.pool]
+    data = meta = free = used = '?'
+    try:
+        if int(pool.size):
+            data = '%d' % (int(pool.usage) * 100 // int(pool.size))
+            free = '%d' % (int(pool.size) - int(pool.usage))
+    except Exception:
+        pass
+    try:
+        details = pool.usage_details
+        if int(details.get('metadata_size', 0)):
+            meta = '%d' % (int(details['metadata_usage']) * 100 // int(details['metadata_size']))
+    except Exception:
+        pass
+    try:
+        used = '%d' % int(vol.usage)
+    except Exception:
+        pass
+    print(pool.name, pool.driver, data, meta, free, used, volume_dirty(pool, vol))
+
+
+def cmd_usb_users(vm_name):
+    """Devices that VM passes to other qubes, one 'class:port -> qube' per
+    line. Exit 3 when the devices cannot be listed."""
+    import qubesadmin
+    try:
+        vm = qubesadmin.Qubes().domains[vm_name]
+        found = []
+        for devclass in ('usb', 'block'):
+            for dev in vm.devices[devclass].get_exposed_devices():
+                if dev.attachment is not None:
+                    found.append('%s:%s -> %s' % (devclass, clean(str(dev.port_id)), dev.attachment.name))
+    except Exception as err:
+        print('cannot list the devices of %s: %s' % (vm_name, clean(str(err))), file=sys.stderr)
+        return 3
+    for line in found:
+        print(line)
+    return 0
+
+
+def main(argv):
+    args = argv[1:]
+    cmd = args[0] if args else ''
+    if cmd == 'detect' and len(args) in (2, 4) and (len(args) == 2 or args[2] == '--old-tree'):
+        cmd_detect(args[1], os.path.abspath(args[3]) if len(args) == 4 else None)
+        return 0
+    if cmd == 'detect-core' and len(args) == 2:
+        cmd_detect_core(args[1])
+        return 0
+    if cmd == 'plan' and len(args) == 2:
+        cmd_plan(args[1])
+        return 0
+    if cmd == 'apply' and len(args) == 2:
+        return cmd_apply(args[1])
+    if cmd == 'snapshot' and len(args) == 3:
+        cmd_snapshot(args[1], args[2])
+        return 0
+    if cmd == 'expected-snapshot' and len(args) == 4:
+        cmd_expected_snapshot(args[1], args[2], args[3])
+        return 0
+    if cmd == 'changes' and len(args) == 3:
+        cmd_changes(args[1], args[2])
+        return 0
+    if cmd == 'rollback' and len(args) >= 3:
+        extra = set(args[3:])
+        if not extra <= {'--apply', '--force'}:
+            die('unknown option: ' + ' '.join(sorted(extra - {'--apply', '--force'})))
+        return cmd_rollback(args[1], args[2], '--apply' in extra, '--force' in extra)
+    if cmd == 'restore-volume' and len(args) in (4, 5):
+        cmd_restore_volume(args[1], args[2], args[3], args[4] if len(args) == 5 else None)
+        return 0
+    if cmd == 'pool-info' and len(args) == 3:
+        cmd_pool_info(args[1], args[2])
+        return 0
+    if cmd == 'usb-users' and len(args) == 2:
+        return cmd_usb_users(args[1])
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))
