@@ -569,8 +569,8 @@ do_upgrade()
     if python3 -I -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))["plan"].get("tor_kernel") else 1)' \
             "${POINT}/state.json" 2>/dev/null ; then
         _UP_TOR_NOTE="
-     The Tor unikernel image was replaced: its qube runs it only after a restart, with
-     ${VM_FW_TOR} shut down first (see the note above)."
+     The Tor unikernel image was replaced: its qube runs it only after a restart
+     (the note above says how)."
     fi
     message "UPGRADED. The plan is in ${POINT}/plan.txt, the replaced files' diff in ${POINT}/plan.diff"
     cat <<EOF
