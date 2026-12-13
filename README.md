@@ -89,7 +89,7 @@ Your installed system is the only reference: the upgrade detects what is install
  6. Restart the other Liteqube qubes one by one (network qubes last), or reboot, and check that everything works.
  7. Run `./upgrade.sh --finalize` to keep the upgrade, or `./upgrade.sh --rollback` to undo it.
 
-How files are chosen. The upgrade compares what is installed now with the new release, for every file an installed component's `permissions` files list for `debian-core`, for its dom0 RPC handlers (`/etc/qubes-rpc/liteqube.*`), and for its `~/bin` scripts.
+How files are chosen. The upgrade compares what is installed now with the new release, for every file an installed component's `permissions` files list for `debian-core`, for its dom0 RPC handlers (`/etc/qubes-rpc/liteqube.*`), and for its `~/bin` scripts. In dom0 it writes nothing else, apart from the Tor unikernel image described below.
  - A file that is missing, or differs in content, owner or mode, gets the release's version. That includes changes you made by hand or deployed from a branch: merge them into the release first, or check the diff.
  - Configuration you may have tuned is written only when it is missing, and never changed once it exists: apt sources, `/etc/protect/settings.debian-core`, usbguard's `rules.conf` and `usbguard-daemon.conf`, `redsocks.conf`, `dnscrypt-proxy.toml`, `liteqube-sound.conf`, the `suspend-module-blacklist` files, and the dotfiles of `root` and of `template.ALL`. When yours differs from the release default, the plan lists it and the diff shows both.
  - Existing directories, and paths that are a different type than in the release, are left as they are.
@@ -99,6 +99,7 @@ What else the upgrade changes:
  - **Packages:** the ones a component needs that are missing in `debian-core`, installed only if apt can do it without removing any package. Changed configuration files keep your version.
  - **Policy:** only `/etc/qubes/policy.d/40-config-liteqube.policy`. A Liteqube rule is added only when no policy line anywhere can decide its service yet: rules in any policy file or in files they include, and `!include-service` lines, all count. If some rule applies to every service (`*`), no rule is added at all. So nothing you restricted elsewhere is overridden, and rules the upgrade does not add are listed for you to add by hand. Known-bad rules from older releases and duplicates that can never match are removed. A rule whose action you changed is kept and listed. The file is replaced only if `qubes-policy-lint` accepts it.
  - **Features:** `servicevm` and `expert-mode` on Liteqube's qubes.
+ - **Tor unikernel image:** only if the experimental Tor unikernel is installed already (dom0 kernel `mirage-tor`, used by `core-tor-u`). Its image, `/var/lib/qubes/vm-kernels/mirage-tor/vmlinuz`, is replaced by the release's `2.Network/files/qubes-tor.xen` when that file exists, is a Solo5/Xen image and differs. Any build that differs replaces it, an older one too: the plan shows both sha256 sums, so compare them with the build qube's. The upgrade never installs the unikernel and never touches the mirage firewall's kernel. `core-tor-u` runs the new image only after a restart, and `fw-tor` has to be shut down first.
 
 What it never touches:
  - qube settings, global settings, other templates (memory and virtualization mode that differ from the release's defaults are only reported);
@@ -107,7 +108,7 @@ What it never touches:
 
 The rollback point:
  - **debian-core:** cloned into a halted qube, `lq-rollback-debian-core`. It is tagged `liteqube-rollback`, cannot be started, and is excluded from updates and backups.
- - **dom0:** the RPC handlers, `~/bin` scripts, policy file and features the plan touches are recorded before and after the upgrade.
+ - **dom0:** the RPC handlers, the Tor unikernel image, `~/bin` scripts, policy file and features the plan touches are recorded before and after the upgrade.
  - **Rollback:** copies `debian-core` back from the holder and reverts only what the upgrade changed. Anything you changed again afterwards is reported and left alone. Template updates installed since the upgrade are undone too. The service qubes run the restored template from their next start. If a qube reports quarantined files after that, look in its `/rw/QUARANTINE`: nothing there is deleted.
  - **Interrupted runs:** if the upgrade or the rollback stops halfway, `./upgrade.sh --rollback` finishes the job; it is safe to run again. If the upgrade died without recording its result (power loss), the rollback works from the plan instead: it reverts only what still holds exactly what the upgrade writes, and lists anything else as a conflict.
  - **Before it starts:** the upgrade refuses a `debian-core` left dirty by a crash (start it and shut it down cleanly first), and a pool without room for two copies of `debian-core`.

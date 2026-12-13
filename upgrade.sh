@@ -32,6 +32,10 @@
 #     variant you installed, where they are missing or differ; configuration
 #     you may have tuned (apt sources, usbguard, VPN, sound and suspend
 #     settings, dotfiles) is written only when missing, never changed;
+#   - replaces the Tor unikernel's image (kernel mirage-tor, from
+#     2.Network/files/qubes-tor.xen) when it is installed already and the
+#     release's build differs; it never installs the unikernel, and never
+#     touches the mirage firewall kernel;
 #   - installs packages the module needs that are missing in debian-core,
 #     only if apt can do so without removing anything;
 #   - adds Liteqube's policy rules for services no policy line anywhere can
@@ -561,12 +565,19 @@ do_upgrade()
         exit 1
     fi
     point_set status upgraded
+    _UP_TOR_NOTE=""
+    if python3 -I -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))["plan"].get("tor_kernel") else 1)' \
+            "${POINT}/state.json" 2>/dev/null ; then
+        _UP_TOR_NOTE="
+     The Tor unikernel image was replaced: its qube runs it only after a restart, with
+     ${VM_FW_TOR} shut down first (see the note above)."
+    fi
     message "UPGRADED. The plan is in ${POINT}/plan.txt, the replaced files' diff in ${POINT}/plan.diff"
     cat <<EOF
 Test before you reboot:
   1. ./upgrade.sh --try-usb   restarts ${VM_USB} from the new template and rolls back by
                               itself if you lose USB keyboard and mouse.
-  2. Restart the other Liteqube qubes one by one (network qubes last), or reboot.
+  2. Restart the other Liteqube qubes one by one (network qubes last), or reboot.${_UP_TOR_NOTE}
   3. ./upgrade.sh --finalize to keep the upgrade, or ./upgrade.sh --rollback to undo it.
 If you reboot and have no keyboard: in the GRUB menu press e, remove rd.qubes.hide_all_usb
 from the dom0 kernel line and add qubes.skip_autostart, boot with Ctrl-X, log in, and run

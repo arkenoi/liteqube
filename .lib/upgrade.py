@@ -42,6 +42,10 @@ missing, and kept and listed when it differs. An existing directory, or a path
 whose type differs from the release's, is left as it is. Installation data
 (checksums of secrets, mail accounts) is never written. The plan saves a
 unified diff of every replaced and every kept file.
+The Tor unikernel's image in dom0 (TOR_KERNEL_IMAGE, from 2.Network's
+USE_MIRAGE_TOR) is replaced by the release's build when it is installed
+already and differs; the upgrade never adds it, and never touches the mirage
+firewall kernel.
 Missing packages are installed, a policy rule is added only for a service no
 policy line anywhere can decide yet (includes followed, and none at all when a
 rule covers every service), and the servicevm and expert-mode features are set.
@@ -104,6 +108,13 @@ CONFIG_SUFFIXES = (
 
 def is_config(path):
     return path in CONFIG_FILES or path.startswith(CONFIG_PREFIXES) or path.endswith(CONFIG_SUFFIXES)
+
+# The Tor unikernel (qubes-mirage-tor; 2.Network's USE_MIRAGE_TOR installs it
+# as this dom0 kernel, for core-tor-u). Its image is the one dom0 file outside
+# /etc/qubes-rpc the upgrade may write, and only when it is installed already.
+TOR_KERNEL = 'mirage-tor'
+TOR_KERNEL_IMAGE = '/var/lib/qubes/vm-kernels/%s/vmlinuz' % TOR_KERNEL
+TOR_KERNEL_SOURCE = '2.Network/files/qubes-tor.xen'   # install.sh's MIRAGE_TOR_IMAGE
 
 # Test hooks: prefixes for paths inside debian-core and in dom0. Always empty
 # in real use; the test harness sets them through a wrapper.
@@ -372,6 +383,11 @@ def print_detection(det):
         print('  4.VPN:          %s' % (' and '.join(kinds) or 'type checked once debian-core runs'))
     if '5.Storage' in det['modules']:
         print('  5.Storage:      iSCSI %s' % ('on' if det['iscsi'] else 'off'))
+    if det.get('tor_kernel'):
+        print('  Tor unikernel:  kernel %s, used by %s; %s' % (
+            TOR_KERNEL, ', '.join(det['tor_kernel_qubes']) or 'no qube',
+            ('netvm of %s: %s' % (VM['FW_TOR'], det['fw_tor_netvm'])) if det.get('fw_tor_netvm')
+            else '%s has no netvm or does not exist' % VM['FW_TOR']))
     old = [p for p in det['policy_files'] if p != POLICY_FILE]
     if old:
         print('  Older policy files (left as they are): ' + ', '.join(old))
@@ -428,6 +444,19 @@ def cmd_detect(state_path):
     except Exception:
         det['tor_ip'] = None
     det['policy_files'] = liteqube_policy_files()
+    # The Tor unikernel counts as installed when its image is in dom0; the
+    # qubes using it are found by their kernel, whatever their names.
+    image = dom0_path(TOR_KERNEL_IMAGE)
+    det['tor_kernel'] = os.path.isfile(image) and not os.path.islink(image)
+    det['tor_kernel_qubes'], det['fw_tor_netvm'] = [], None
+    if det['tor_kernel']:
+        det['tor_kernel_qubes'] = tor_kernel_users(qubes.values())
+        if exists('FW_TOR'):
+            try:
+                netvm = qubes[VM['FW_TOR']].netvm
+                det['fw_tor_netvm'] = str(netvm) if netvm else None
+            except Exception:
+                pass
     det['net_wifi'] = None      # filled in by detect-core
     det['torified'] = None
     det['core_checked'] = False
@@ -486,11 +515,13 @@ def classify(target, path):
             return 'skip:policy files are updated rule by rule'
         if path.startswith('/etc/qubes-rpc/policy/'):
             return 'skip:legacy policy file'
+        if path == TOR_KERNEL_IMAGE:
+            return 'release'
         if path.startswith('/var/lib/qubes/vm-kernels/'):
-            return 'skip:the mirage kernel is not upgraded'
+            return 'skip:only the Tor unikernel image is upgraded in vm-kernels'
         if path.startswith('/etc/yum.repos.d/'):
             return 'skip:dom0 repository settings are left as they are'
-        return 'skip:only /etc/qubes-rpc/liteqube.* is written in dom0'
+        return 'skip:in dom0 only /etc/qubes-rpc/liteqube.* and the Tor unikernel image are written'
     if path.startswith('/etc/protect/checksum.'):
         return 'skip:checksums of installation secrets'
     if path.endswith('/home/user/.msmtprc'):
@@ -592,6 +623,72 @@ def _meta(info):
         return [int(fields[0], 8), fields[1], fields[2]]
     except (IndexError, ValueError):
         return None
+
+
+def tor_kernel_entry(det):
+    """(entry, note) for the Tor unikernel's image. Only an image that is
+    installed already is replaced, never added, and only by a release build
+    that passes install.sh's checks. The new image keeps the installed one's
+    owner and mode, so only a different build counts as a change."""
+    if not det.get('tor_kernel'):
+        return None, None
+    src = os.path.join(RELEASE, TOR_KERNEL_SOURCE)
+    data = read_bytes(src) if os.path.isfile(src) else None
+    if not data:
+        return None, ('the Tor unikernel is installed, but this release has no %s; its image is left as it is'
+                      % TOR_KERNEL_SOURCE)
+    if not data.startswith(b'\x7fELF') or b'Solo5' not in data:
+        return None, ('%s is not a Solo5/Xen unikernel; the installed Tor unikernel image is left as it is'
+                      % TOR_KERNEL_SOURCE)
+    kind, info = dom0_state(TOR_KERNEL_IMAGE)
+    meta = _meta(info) if kind == 'file' else None
+    if meta is None:
+        return None, '%s is not a regular file now; it is left as it is' % TOR_KERNEL_IMAGE
+    return {'type': 'file', 'sha256': hashlib.sha256(data).hexdigest(), 'size': len(data),
+            'data': base64.b64encode(data).decode(), 'module': '2.Network', 'payload': 'files',
+            'target': 'dom0', 'path': TOR_KERNEL_IMAGE, 'mode': meta[0], 'owner': meta[1], 'group': meta[2],
+            'src': src, 'cls': classify('dom0', TOR_KERNEL_IMAGE),
+            'installed_sha256': info.split()[-1], 'installed_size': os.path.getsize(dom0_path(TOR_KERNEL_IMAGE))}, None
+
+
+def tor_kernel_users(domains):
+    """Names of the qubes whose kernel is the Tor unikernel."""
+    out = []
+    for vm in domains:
+        try:
+            if str(vm.kernel) == TOR_KERNEL and HOLDER_TAG not in vm.tags:
+                out.append(vm.name)
+        except Exception:   # dom0 has no kernel property
+            pass
+    return sorted(out)
+
+
+def tor_kernel_restart_note(qubes_using, fw_tor_netvm):
+    """How to start the qubes that use the Tor unikernel on a new image."""
+    if not qubes_using:
+        return 'No qube uses kernel %s now; a qube that does gets the new image when it starts.' % TOR_KERNEL
+    names = ' '.join(qubes_using)
+    note = 'A running %s keeps the image it started with until it restarts. ' % names
+    if fw_tor_netvm in qubes_using:
+        return note + ('%s, its downstream, has to go down first, and torified qubes have no network until it is '
+                       'back: qvm-shutdown --wait --force %s %s && qvm-start %s. Or reboot.'
+                       % (VM['FW_TOR'], VM['FW_TOR'], names, VM['FW_TOR']))
+    return note + 'Shut down the qubes that use it as their netvm first, or reboot.'
+
+
+def tor_kernel_now():
+    """(qubes using the Tor unikernel, fw-tor's netvm), read from qubesd now."""
+    try:
+        import qubesadmin
+        app = qubesadmin.Qubes()
+        users = tor_kernel_users(app.domains)
+        try:
+            netvm = app.domains[VM['FW_TOR']].netvm
+        except Exception:
+            netvm = None
+        return users, str(netvm) if netvm else None
+    except Exception:
+        return [], None
 
 
 def decide(entry, state):
@@ -955,6 +1052,11 @@ def cmd_plan(state_path):
         die('run detect-core first')
     mods = manifest(det)
     entries, notes = payload_entries(det, mods)
+    kernel, note = tor_kernel_entry(det)
+    if kernel:
+        entries.append(kernel)
+    if note:
+        notes.append(note)
     usable = [e for e in entries if not e['cls'].startswith('skip')]
     cstates = core_states(sorted(e['path'] for e in usable if e['target'] == 'debian-core'))
     actions, skipped, kept, to_diff = [], [], [], []
@@ -1007,10 +1109,15 @@ def cmd_plan(state_path):
     bins = plan_bins(mods)
     diff_path = os.path.join(os.path.dirname(os.path.abspath(state_path)), 'plan.diff')
     write_diffs(diff_path, to_diff, [b for b in bins if b['action'] == 'replace'])
+    tor_kernel = None
+    if kernel and any(a is kernel for a in actions):
+        tor_kernel = {'qubes': det['tor_kernel_qubes'], 'src': TOR_KERNEL_SOURCE,
+                      'old_sha256': kernel['installed_sha256'], 'old_size': kernel['installed_size'],
+                      'new_sha256': kernel['sha256'], 'new_size': kernel['size']}
     state['plan'] = {
         'files': actions, 'skipped': skipped, 'kept': kept, 'notes': notes + pkg_notes + det['notes'],
         'bins': bins, 'policy': policy, 'features': features, 'prefs': prefs,
-        'packages': packages, 'post': post, 'diff': diff_path,
+        'packages': packages, 'post': post, 'diff': diff_path, 'tor_kernel': tor_kernel,
     }
     save_state(state_path, state)
     print_plan(state['plan'])
@@ -1038,7 +1145,9 @@ done <<'LQ_PATHS'
 
 def _diff_lines(old, new, label_old, label_new):
     if b'\0' in old or b'\0' in new:
-        return ['Binary files %s and %s differ\n' % (label_old, label_new)]
+        return ['Binary files %s and %s differ\n' % (label_old, label_new)] + [
+            '# %s: sha256 %s, %d bytes\n' % (label, hashlib.sha256(data).hexdigest(), len(data))
+            for label, data in ((label_old, old), (label_new, new))]
     lines = difflib.unified_diff(old.decode(errors='replace').splitlines(True),
                                  new.decode(errors='replace').splitlines(True), label_old, label_new)
     return [clean(line if line.endswith('\n') else line + '\n') for line in lines]
@@ -1095,6 +1204,12 @@ def print_plan(plan):
         print('packages to install in debian-core: ' + ' '.join(plan['packages']))
     if plan['features']:
         print('features to set: ' + ', '.join('%s %s=1' % tuple(f) for f in plan['features']))
+    tk = plan.get('tor_kernel')
+    if tk:
+        print('Tor unikernel image %s, the kernel of %s:' % (TOR_KERNEL_IMAGE, ', '.join(tk['qubes']) or 'no qube'))
+        print('  installed  sha256 %s  %d bytes' % (tk['old_sha256'], tk['old_size']))
+        print('  release    sha256 %s  %d bytes  (%s)' % (tk['new_sha256'], tk['new_size'], tk['src']))
+        print('  Any build that differs replaces it, an older one too: compare with sha256sum in the build qube.')
     print('then run in debian-core: ' + ', '.join(plan['post'] + ['/root/post-install.sh']))
     kept_bins = [b for b in plan['bins'] if b['action'] == 'keep']
     if plan['kept'] or kept_bins or pol['kept'] or pol['missing']:
@@ -1253,6 +1368,8 @@ def cmd_apply(state_path):
     except Exception as err:
         die('failed while %s: %s' % (step, err), 5)
     print('Applied.')
+    if plan.get('tor_kernel'):
+        print('Note: the Tor unikernel image is replaced. ' + tor_kernel_restart_note(*tor_kernel_now()))
     return 0
 
 
@@ -1322,14 +1439,14 @@ def cmd_snapshot(directory, state_path):
 # file, so its record must never match.
 def _uid(name):
     try:
-        return pwd.getpwnam(name).pw_uid
+        return int(name) if str(name).isdigit() else pwd.getpwnam(name).pw_uid
     except KeyError:
         return -1
 
 
 def _gid(name):
     try:
-        return grp.getgrnam(name).gr_gid
+        return int(name) if str(name).isdigit() else grp.getgrnam(name).gr_gid
     except KeyError:
         return -1
 
@@ -1490,6 +1607,10 @@ def cmd_rollback(pre_dir, post_dir, apply, force):
     failed = apply_rollback(actions, os.path.join(pre_dir, 'files'))
     for text in failed:
         print('FAILED: ' + text)
+    image = dom0_path(TOR_KERNEL_IMAGE)
+    if any(act[0] == 'file' and act[1] == image and not any(f.startswith(act[-1] + ' (') for f in failed)
+           for act in actions):
+        print('Note: the Tor unikernel image is restored. ' + tor_kernel_restart_note(*tor_kernel_now()))
     return 4 if failed else 0
 
 
