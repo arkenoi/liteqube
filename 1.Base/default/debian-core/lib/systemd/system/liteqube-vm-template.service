@@ -1,7 +1,10 @@
 [Unit]
 Description=Protect Qubes VM execution environment at startup
 After=qubes-sysinit.service
-Before=qubes-mount-dirs.service
+# Clean /rw before anything mounts or reads it: bind-dirs runs the .conf files in
+# /rw/config/qubes-bind-dirs.d. qubes-mount-dirs.service orders the mounts after itself
+# too; listing them here keeps this true if Qubes changes that unit.
+Before=qubes-mount-dirs.service rw.mount home.mount usr-local.mount qubes-bind-dirs.service
 DefaultDependencies=false
 
 [Service]
