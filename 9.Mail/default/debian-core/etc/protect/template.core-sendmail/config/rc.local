@@ -6,10 +6,8 @@ NS2="10.139.1.2"
 echo "nameserver ${NS1}
 nameserver ${NS2}" > /run/resolv.conf
 
-/bin/systemctl enable qubes-iptables
 /bin/systemctl start qubes-iptables
 
-/bin/systemctl enable qubes-network
 /bin/systemctl start qubes-network
 
 /sbin/shutdown +10

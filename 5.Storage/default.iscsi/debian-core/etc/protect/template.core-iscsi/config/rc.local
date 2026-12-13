@@ -21,10 +21,8 @@ if [ -L "${ISCSI_DEFAULTS}" ] ; then
     chmod 660 "/run/liteqube/iscsi-default"
 fi
 
-/bin/systemctl enable liteqube-at-shutdown
 /bin/systemctl start liteqube-at-shutdown
 
-/bin/systemctl enable open-iscsi
 /bin/systemctl start open-iscsi
 
 while ! ls /sys/class/net | grep eth >/dev/null 2>&1 ; do
