@@ -59,6 +59,7 @@ import hashlib
 import json
 import os
 import pwd
+import re
 import shlex
 import shutil
 import subprocess
@@ -115,6 +116,7 @@ def is_config(path):
 TOR_KERNEL = 'mirage-tor'
 TOR_KERNEL_IMAGE = '/var/lib/qubes/vm-kernels/%s/vmlinuz' % TOR_KERNEL
 TOR_KERNEL_SOURCE = '2.Network/files/qubes-tor.xen'   # install.sh's MIRAGE_TOR_IMAGE
+TOR_KERNEL_SETTINGS = '2.Network/install.sh'           # its MIRAGE_TOR_SHA256 names the build to install
 
 # Test hooks: prefixes for paths inside debian-core and in dom0. Always empty
 # in real use; the test harness sets them through a wrapper.
@@ -625,11 +627,23 @@ def _meta(info):
         return None
 
 
+def tor_kernel_sha256():
+    """MIRAGE_TOR_SHA256 from the release's 2.Network/install.sh, lower case,
+    or None when it is not set to a sha256."""
+    try:
+        text = open(os.path.join(RELEASE, TOR_KERNEL_SETTINGS), encoding='utf-8', errors='replace').read()
+    except OSError:
+        return None
+    m = re.search(r'^MIRAGE_TOR_SHA256="([0-9A-Fa-f]{64})"[ \t]*(#.*)?$', text, re.M)
+    return m.group(1).lower() if m else None
+
+
 def tor_kernel_entry(det):
     """(entry, note) for the Tor unikernel's image. Only an image that is
     installed already is replaced, never added, and only by a release build
-    that passes install.sh's checks. The new image keeps the installed one's
-    owner and mode, so only a different build counts as a change."""
+    that passes install.sh's checks, its sha256 included (MIRAGE_TOR_SHA256).
+    The new image keeps the installed one's owner and mode, so only a
+    different build counts as a change."""
     if not det.get('tor_kernel'):
         return None, None
     src = os.path.join(RELEASE, TOR_KERNEL_SOURCE)
@@ -644,7 +658,17 @@ def tor_kernel_entry(det):
     meta = _meta(info) if kind == 'file' else None
     if meta is None:
         return None, '%s is not a regular file now; it is left as it is' % TOR_KERNEL_IMAGE
-    return {'type': 'file', 'sha256': hashlib.sha256(data).hexdigest(), 'size': len(data),
+    got = hashlib.sha256(data).hexdigest()
+    if got != info.split()[-1]:
+        # a different build: only the one install.sh's settings name
+        want = tor_kernel_sha256()
+        if want is None:
+            return None, ('MIRAGE_TOR_SHA256 is not set in %s; the installed Tor unikernel image is left as it is'
+                          % TOR_KERNEL_SETTINGS)
+        if got != want:
+            return None, ('%s has sha256 %s, not MIRAGE_TOR_SHA256 from %s; the installed Tor unikernel image '
+                          'is left as it is' % (TOR_KERNEL_SOURCE, got, TOR_KERNEL_SETTINGS))
+    return {'type': 'file', 'sha256': got, 'size': len(data),
             'data': base64.b64encode(data).decode(), 'module': '2.Network', 'payload': 'files',
             'target': 'dom0', 'path': TOR_KERNEL_IMAGE, 'mode': meta[0], 'owner': meta[1], 'group': meta[2],
             'src': src, 'cls': classify('dom0', TOR_KERNEL_IMAGE),
