@@ -21,4 +21,7 @@ drwxr-xr-x	root	root	./debian-core/etc/protect/whitelist.core-tor/config/tor
 drwxrwxr-x	root	root	./debian-core/etc/protect/whitelist.core-tor/config/tor/var-lib
 -rw-r--r--	root	root	./debian-core/etc/protect/whitelist.core-tor/config/tor/var-lib/.any_dir
 -rw-r--r--	root	root	./debian-core/etc/tor/torrc
+-rw-r--r--	root	root	./debian-core/etc/tor/whonix-workstation-ports
+drwxr-xr-x	root	root	./debian-core/lib/systemd/system/onion-grater.service.d
+-rw-r--r--	root	root	./debian-core/lib/systemd/system/onion-grater.service.d/30-liteqube.conf
 -rw-r--r--	root	root	./dom0/etc/yum.repos.d/qubes-dom0.repo

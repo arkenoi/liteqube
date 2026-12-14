@@ -25,8 +25,23 @@ insert_rule_if_not_exists() {
   nft list chain ip qubes "$chain" | grep -qF "$rule" || nft insert rule ip qubes "$chain" "$rule"
 }
 
+# Tor ports that downstream qubes connect to by address: SocksPort 9050, onion-grater's filtered control port 9051,
+# and Whonix-Workstation's per-application ports from the file rc.local also builds Tor's configuration from
+TOR_CLIENT_PORTS="9050, 9051"
+if [[ -r /etc/tor/whonix-workstation-ports ]]; then
+    while read -r directive address flags; do
+        if [[ "$directive" == SocksPort || "$directive" == HTTPTunnelPort ]]; then
+            TOR_CLIENT_PORTS+=", ${address##*:}"
+        fi
+    done < /etc/tor/whonix-workstation-ports
+fi
+
 # Create client-dnat chain if not exists
 nft list chain ip qubes client-dnat >/dev/null 2>&1 || nft add chain ip qubes client-dnat { type nat hook prerouting priority -150 \; policy accept \; }
+
+# Whonix-Workstation expects its gateway at the hardcoded 10.152.152.10; serve those ports here, before the TransPort
+# catch-all below would send them to Tor as ordinary connections
+add_rule_if_not_exists client-dnat "iifname \"vif*\" ip daddr 10.152.152.10 tcp dport { ${TOR_CLIENT_PORTS} } redirect"
 
 # Add redirect rules with dynamic IP address and DNS port 5300
 add_rule_if_not_exists client-dnat "iifname \"vif*\" meta l4proto 6 ip daddr != { 127.0.0.0/8, ${CORE_TOR_IP}/32, 10.138.0.0/16 } redirect to :9040"
@@ -36,7 +51,7 @@ add_rule_if_not_exists client-dnat "iifname \"vif*\" meta l4proto 17 udp dport 5
 insert_rule_if_not_exists input 'ct state { established, related } counter accept'
 insert_rule_if_not_exists input "iifname \"vif*\" udp dport 5300 counter accept"
 insert_rule_if_not_exists input "iifname \"vif*\" tcp dport 9040 counter accept"
-insert_rule_if_not_exists input "iifname \"vif*\" tcp dport 9050 counter accept"
+insert_rule_if_not_exists input "iifname \"vif*\" tcp dport { ${TOR_CLIENT_PORTS} } counter accept"
 insert_rule_if_not_exists input "iifname \"lo\" counter accept"
 # Qubes' own rules drop packets that conntrack cannot match, but rc.local flushes them; inserted last to come first
 insert_rule_if_not_exists input 'ct state invalid counter drop'

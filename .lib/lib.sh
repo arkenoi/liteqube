@@ -447,16 +447,23 @@ install_settings()
     push_command "${VM_CORE}" "chmod 755 ${_INSTS_TARGET}"
 }
 
-# Point every qube that uses $1 as its netvm back to the default netvm, so $1 can be removed
+# Point every qube that uses $1 as its netvm elsewhere, so $1 can be removed: to the default netvm, or to $2 if
+# given ('' for no network, which is what qubes behind a Tor qube need rather than a clearnet default)
 vm_release_netvm()
 {
     _VRN_NETVM="${1}"
+    _VRN_FALLBACK="${2-default}"
 
     vm_exists "${_VRN_NETVM}" || return 0
     qvm-ls --raw-data --fields NAME,NETVM 2>/dev/null | while IFS='|' read -r _VRN_VM _VRN_VM_NETVM ; do
         [ x"${_VRN_VM_NETVM}" = x"${_VRN_NETVM}" ] || continue
         [ x"${_VRN_VM}" = x"${_VRN_NETVM}" ] && continue
-        message "RESETTING NETVM OF ${YELLOW}${_VRN_VM}${PREFIX} TO DEFAULT"
-        qvm-prefs --quiet --default "${_VRN_VM}" netvm 2>/dev/null || qvm-prefs --quiet --set "${_VRN_VM}" netvm '' 2>/dev/null || true
+        if [ x"${_VRN_FALLBACK}" = x"default" ] ; then
+            message "RESETTING NETVM OF ${YELLOW}${_VRN_VM}${PREFIX} TO DEFAULT"
+            qvm-prefs --quiet --default "${_VRN_VM}" netvm 2>/dev/null || qvm-prefs --quiet --set "${_VRN_VM}" netvm '' 2>/dev/null || true
+        else
+            message "SETTING NETVM OF ${YELLOW}${_VRN_VM}${PREFIX} TO ${YELLOW}${_VRN_FALLBACK:-none}"
+            qvm-prefs --quiet --set "${_VRN_VM}" netvm "${_VRN_FALLBACK}" 2>/dev/null || true
+        fi
     done
 }
