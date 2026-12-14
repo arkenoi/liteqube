@@ -452,7 +452,6 @@ sleep 3
 push_command "${VM_CORE}" "rm /etc/apt/sources.list.d/qubes-r4.list"
 push_from_dir "./default.torify" "${VM_CORE}"
 IP="$(qvm-prefs ${VM_TOR} | grep '^ip ' | cut -c26-)"
-replace_text "${VM_CORE}" "/etc/tor/torrc" "512.512.512.512" "${IP}"
 #add_line ${VM_CORE} "/etc/tinyproxy/tinyproxy-updates.conf" "Upstream socks5 ${IP}:9050"
 add_line dom0 "/etc/dnf/dnf.conf" "proxy=socks5h://${IP}:9050"
 qvm-shutdown --quiet --wait --force --timeout 60 "${VM_CORE}"
