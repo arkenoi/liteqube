@@ -1,6 +1,8 @@
 #!/bin/sh
 
 MIC="dom0:mic"
+# 7.Audio writes an admin.Events rule from core-sound for every qube it serves sound to
+POLICY="/etc/qubes/policy.d/40-config-liteqube.policy"
 RETURN="
 "
 
@@ -9,7 +11,7 @@ SHARED_WITH="$(qvm-device mic | grep "${MIC}" | cut -c23-255)"
 if [ -n "${SHARED_WITH}" ] ; then
     dialog --keep-tite --title "Microphone" --yesno "${RETURN}Stop sharing with ${SHARED_WITH}?" 7 40 && qvm-device mic d "${SHARED_WITH}" "${MIC}"
 else
-    for QUBE in $(cat /etc/qubes-rpc/policy/admin.Events | grep "core-sound" | cut -d' ' -f2) ; do
+    for QUBE in $(awk '$1 == "admin.Events" && $3 == "core-sound" && $4 !~ /^@/ { print $4 }' "${POLICY}" 2>/dev/null | sort -u) ; do
         if [ -e "/run/qubes/qubesdb.${QUBE}.pid" ] ; then
             ITEMS="${ITEMS} ${QUBE} >"
         fi
