@@ -21,6 +21,8 @@ if [ -d /tmp/liteqube-rollback.3 ] ; then
 else
     message "ROLLBACK DIRECTORY NOT FOUND"
 fi
+# Includes the liteqube.pkcs11 rules of the smartcard clients, whose target is core-usb
+remove_permissions_of "${VM_USB}"
 
 for POLICY in /etc/qubes/policy.d/50-config-input.policy /etc/qubes/policy.d/50-config-u2f.policy ; do
     [ ! -e "${POLICY}" ] || sudo sed -i "s/${VM_USB}/${SYS_USB}/g" "${POLICY}"

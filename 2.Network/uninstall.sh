@@ -37,6 +37,7 @@ if [ -d /tmp/liteqube-rollback.2 ] ; then
 else
     message "ROLLBACK DIRECTORY NOT FOUND"
 fi
+remove_permissions_of "${VM_NET}" "${VM_TOR}" "${VM_UPDATE}" "${VM_FW_NET}" "${VM_FW_TOR}" "${VM_FW_DVM}" "${VM_FW_BASE}"
 
 message "MOVING WHONIX WORKSTATIONS BACK TO ${YELLOW}${SYS_WHONIX}"
 qvm-ls --raw-data --tags anon-vm --fields NAME,NETVM 2>/dev/null | while IFS='|' read -r VM NETVM ; do

@@ -16,4 +16,3 @@ drwxr-x---	user	user	./debian-core/etc/protect/template.core-print/home/user/Qub
 drwxrwsr-x	root	root	./debian-core/etc/protect/template.core-print/usrlocal
 drwxrwsr-x	root	root	./debian-core/etc/protect/template.core-print/usrlocal/bin
 -rwxr-xr-x	root	root	./debian-core/etc/protect/template.core-print/usrlocal/bin/liteqube-print-monitor
--rw-r--r--	root	root	./dom0/etc/qubes-rpc/policy/liteqube.PrintFile

@@ -12,6 +12,10 @@ if [ -d /tmp/liteqube-rollback.8 ] ; then
 else
     message "ROLLBACK DIRECTORY NOT FOUND"
 fi
+# Includes the liteqube.PrintFile rules of the qubes that print, whose target is core-print
+remove_permissions_of "${VM_PRINT}"
+# Older releases put an empty legacy policy file here
+[ -s /etc/qubes-rpc/policy/liteqube.PrintFile ] || sudo rm -f /etc/qubes-rpc/policy/liteqube.PrintFile
 
 qvm-shutdown --quiet --wait --force "${VM_PRINT}"
 qvm-remove --force "${VM_PRINT}"

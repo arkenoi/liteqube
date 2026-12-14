@@ -12,6 +12,7 @@ if [ -d /tmp/liteqube-rollback.6 ] ; then
 else
     message "ROLLBACK DIRECTORY NOT FOUND"
 fi
+remove_permissions_of "${VM_RDP}"
 
 qvm-shutdown --quiet --wait --force "${VM_RDP}"
 qvm-remove --force "${VM_RDP}"

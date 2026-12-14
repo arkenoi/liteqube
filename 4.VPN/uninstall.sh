@@ -7,26 +7,13 @@
 
 
 message "UNSET ${YELLOW}${VM_VPN}${PREFIX} AS NETVM"
-if vm_exists "${VM_VPN}" ; then
-    qvm-shutdown --quiet --wait --force "${VM_VPN}" 2>/dev/null
-    for VM in /var/lib/qubes/appvms/* ; do
-        VM="$(basename ${VM})"
-        [ x"$(qvm-prefs ${VM} netvm)" = x"${VM_VPN}" ] && qvm-prefs --default "${VM}" netvm
-    done
-    for VM in /var/lib/qubes/vm-templates/* ; do
-        VM="$(basename ${VM})"
-        [ x"$(qvm-prefs ${VM} netvm)" = x"${VM_VPN}" ] && qvm-prefs --default "${VM}" netvm
-    done
-fi
-if vm_exists "${VM_VPN}-ssh" ; then
-    qvm-shutdown --quiet --wait --force "${VM_VPN}-ssh" 2>/dev/null
-    for VM in /var/lib/qubes/appvm/* ; do
-        [ x"$(qvm-prefs ${VM} netvm)" = x"${VM_VPN}-ssh" ] && qvm-prefs --default "${VM}" netvm
-    done
-    for VM in /var/lib/qubes/vm-templates/* ; do
-        [ x"$(qvm-prefs ${VM} netvm)" = x"${VM_VPN}-ssh" ] && qvm-prefs --default "${VM}" netvm
-    done
-fi
+# Every qube using it, disposables included, gets the default netvm back. ${VM_VPN}-ssh is the
+# SSH VPN qube of older releases.
+for VPN in "${VM_VPN}" "${VM_VPN}-ssh" ; do
+    vm_exists "${VPN}" || continue
+    qvm-shutdown --quiet --wait --force "${VPN}" 2>/dev/null
+    vm_release_netvm "${VPN}"
+done
 
 message "DELETE ${YELLOW}${VM_VPN}"
 vm_exists "${VM_VPN}" && qvm-remove --force "${VM_VPN}" 2>/dev/null
@@ -44,7 +31,7 @@ qvm-shutdown --quiet --wait --force "${VM_CORE}" 2>/dev/null
 message "CLEANUP ${YELLOW}dom0"
 sudo rm -f /etc/qubes-rpc/liteqube.SignalVPN 2>/dev/null
 rm -f ~/bin/lq-vpn 2>/dev/null
-[ -z "$(ls -A "${HOME}/bin")" ] && rm "${HOME}/bin"
+[ ! -d ~/bin ] || rmdir ~/bin 2>/dev/null || true
 
 # Redundant
 #
@@ -56,6 +43,7 @@ if [ -d /tmp/liteqube-rollback.4 ] ; then
 else
     message "ROLLBACK DIRECTORY NOT FOUND"
 fi
+remove_permissions_of "${VM_VPN}" "${VM_VPN}-ssh"
 
 message "DONE"
 exit 0

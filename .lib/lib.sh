@@ -439,6 +439,41 @@ cleanup_file()
     fi
 }
 
+# Remove from ${LQ_POLICYFILE} every rule whose source or target is one of the given qubes: the rules
+# the installers wrote for the qubes an uninstaller removes. Names are compared as whole fields, so
+# core-tor does not match core-tor-u, and a name that appears only in a rule's parameters (target=,
+# default_target=) does not count. Comments, blank lines and !include lines stay. The new file
+# replaces the old one in a single rename, with the same owner and mode, once qubes-policy-lint
+# accepts it.
+remove_permissions_of()
+{
+    [ $# -gt 0 ] && [ -f "${LQ_POLICYFILE}" ] || return 0
+    _RPO_OLD="$(mktemp)" || return 1
+    _RPO_NEW="$(mktemp --suffix=.policy)" || { rm -f "${_RPO_OLD}" ; return 1 ; }
+    _RPO_STAGE="$(dirname "${LQ_POLICYFILE}")/.$(basename "${LQ_POLICYFILE}").lq-new"
+    if ! sudo cat "${LQ_POLICYFILE}" > "${_RPO_OLD}" ; then
+        message "ERROR: COULD NOT READ ${YELLOW}${LQ_POLICYFILE}${PREFIX}, ITS RULES FOR ${YELLOW}$*${PREFIX} STAY"
+    elif ! awk -v qubes=" $* " '
+            /^[ \t]*$/ || /^[ \t]*[#!]/ { print ; next }
+            index(qubes, " " $3 " ") || index(qubes, " " $4 " ") { next }
+            { print }' "${_RPO_OLD}" > "${_RPO_NEW}" ; then
+        message "ERROR: COULD NOT FILTER ${YELLOW}${LQ_POLICYFILE}${PREFIX}, ITS RULES FOR ${YELLOW}$*${PREFIX} STAY"
+    elif cmp -s "${_RPO_OLD}" "${_RPO_NEW}" ; then
+        :
+    elif command -v qubes-policy-lint >/dev/null 2>&1 && ! qubes-policy-lint "${_RPO_NEW}" >/dev/null 2>&1 ; then
+        message "ERROR: ${YELLOW}${LQ_POLICYFILE}${PREFIX} WOULD NOT PASS qubes-policy-lint, ITS RULES FOR ${YELLOW}$*${PREFIX} STAY"
+    elif sudo install -T -m "$(sudo stat -c %a "${LQ_POLICYFILE}")" -o "$(sudo stat -c %u "${LQ_POLICYFILE}")" \
+                -g "$(sudo stat -c %g "${LQ_POLICYFILE}")" "${_RPO_NEW}" "${_RPO_STAGE}" && \
+         sudo mv -f -T "${_RPO_STAGE}" "${LQ_POLICYFILE}" ; then
+        message "REMOVED THE POLICY RULES OF ${YELLOW}$*"
+    else
+        sudo rm -f "${_RPO_STAGE}"
+        message "ERROR: COULD NOT UPDATE ${YELLOW}${LQ_POLICYFILE}${PREFIX}, ITS RULES FOR ${YELLOW}$*${PREFIX} STAY"
+    fi
+    rm -f "${_RPO_OLD}" "${_RPO_NEW}"
+    return 0
+}
+
 install_settings()
 {
     _INSTS_VM="${1}"

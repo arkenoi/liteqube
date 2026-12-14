@@ -23,23 +23,10 @@ push_command "${MAIL_QUBE}" "rm -r /home/user/.mail 2>/dev/null" || true
 qvm-shutdown --quiet --wait --force "${MAIL_QUBE}" 2>/dev/null
 
 message "CLEANUP ${YELLOW}dom0"
-cleanup_file "/etc/qubes-rpc/policy/liteqube.Message" "${VM_GETMAIL}"
-cleanup_file "/etc/qubes-rpc/policy/liteqube.Error" "${VM_GETMAIL}"
-cleanup_file "/etc/qubes-rpc/policy/liteqube.SplitXorg" "${VM_GETMAIL}"
-cleanup_file "/etc/qubes-rpc/policy/liteqube.SplitPassword" "${VM_GETMAIL}"
-cleanup_file "/etc/qubes-rpc/policy/liteqube.SignalMail" "${VM_GETMAIL}"
-cleanup_file "/etc/qubes-rpc/policy/liteqube.MailReceive" "dom0" "${VM_GETMAIL}"
-cleanup_file "/etc/qubes-rpc/policy/liteqube.MailDownload" "${MAIL_QUBE}"
-cleanup_file "/etc/qubes-rpc/policy/liteqube.Message" "${VM_SENDMAIL}"
-cleanup_file "/etc/qubes-rpc/policy/liteqube.Error" "${VM_SENDMAIL}"
-cleanup_file "/etc/qubes-rpc/policy/liteqube.SplitXorg" "${VM_SENDMAIL}"
-cleanup_file "/etc/qubes-rpc/policy/liteqube.SplitPassword" "${VM_SENDMAIL}"
-cleanup_file "/etc/qubes-rpc/policy/liteqube.MailSend" "${MAIL_QUBE}"
-cleanup_file "/etc/qubes-rpc/policy/liteqube.SplitGPG" "${MAIL_QUBE}"
 rm -f ~/bin/lq-mail 2>/dev/null
 systemctl --user stop liteqube-checkmail 2>/dev/null
 systemctl --user disable liteqube-checkmail 2>/dev/null
-sudo rm /lib/systemd/user/liteqube-checkmail.service
+sudo rm -f /lib/systemd/user/liteqube-checkmail.service
 sudo rm -f /etc/qubes-rpc/liteqube.SignalMail 2>/dev/null
 
 if [ -d /tmp/liteqube-rollback.9 ] ; then
@@ -51,6 +38,8 @@ if [ -d /tmp/liteqube-rollback.9 ] ; then
 else
     message "ROLLBACK DIRECTORY NOT FOUND"
 fi
+# The rules 9.Mail wrote all name core-getmail or core-sendmail, also those of your mail qube and dom0
+remove_permissions_of "${VM_GETMAIL}" "${VM_SENDMAIL}"
 
 
 message "DONE"
