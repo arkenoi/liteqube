@@ -4,21 +4,35 @@ NEWLINE="
 "
 OLD_IFS="${IFS}"
 IFS="${NEWLINE}"
-for FILE in $(find /etc/systemd/system -mindepth 2 | grep -v -e qubes-sync-time.timer -e xendriverdomain.service -e qubes-mount-dirs.service -e qubes-misc-post.service -e qubes-qrexec-agent.service -e systemd-pstore.service -e liteqube-vm-template.service -e qubes-sysinit.service -e qubes-db.service -e getty@tty1.service) ; do
+# Remove every unit link in /etc/systemd/system except the ones listed here. Among them:
+# - qubes-bind-dirs.service: since Qubes 4.3 it runs bind-dirs and is the only unit that mounts
+#   /home and /usr/local from /rw
+# - qubes-firewall.service: applies the qvm-firewall rules in qubes that provide network; the
+#   ones whose rc.local doesn't start it would otherwise forward without them
+# - pcscd.service: 3.USB hooks it to smartcard.target
+for FILE in $(find /etc/systemd/system -mindepth 2 | grep -v -e qubes-sync-time.timer -e xendriverdomain.service -e qubes-mount-dirs.service -e qubes-bind-dirs.service -e qubes-firewall.service -e pcscd.service -e qubes-misc-post.service -e qubes-qrexec-agent.service -e systemd-pstore.service -e liteqube-vm-template.service -e qubes-sysinit.service -e qubes-db.service -e getty@tty1.service) ; do
     IFS="${OLD_IFS}"
     SERVICE="$(basename ${FILE})"
     rm -f "${FILE}"
-    if [ "${SERVICE}" = "cron.service" ] || [ "${SERVICE}" = "qubes-meminfo-writer.service" ] || [ "${SERVICE}" = "remote-fs.service" ] || [ "${SERVICE}" = "systemd-timesyncd.service" ] || [ "${SERVICE}" = "systemd-fsck-root.service" ] || [ "${SERVICE}" = "systemd-jornal-flush.service" ] || [ "${SERVICE}" = "systemd-update-umtp.service" ] || [ "${SERVICE}" = "systemd-tmpfiles-clean.service" ] || [ "${SERVICE}" = "dev-xvdc1-swap.service" ] || [ "${SERVICE}" = "systemd-update-umtp-runlevel.service" ] || [ "${SERVICE}" = "systemd.rfkill.service" ] ; then
+    if [ "${SERVICE}" = "cron.service" ] || [ "${SERVICE}" = "qubes-meminfo-writer.service" ] || [ "${SERVICE}" = "remote-fs.target" ] || [ "${SERVICE}" = "systemd-timesyncd.service" ] || [ "${SERVICE}" = "systemd-fsck-root.service" ] || [ "${SERVICE}" = "systemd-journal-flush.service" ] || [ "${SERVICE}" = "systemd-update-utmp.service" ] || [ "${SERVICE}" = "systemd-tmpfiles-clean.service" ] || [ "${SERVICE}" = "dev-xvdc1-swap.service" ] || [ "${SERVICE}" = "systemd-update-utmp-runlevel.service" ] || [ "${SERVICE}" = "systemd-rfkill.service" ] ; then
         systemctl mask "${SERVICE}" 2>/dev/null
     fi
     IFS="${NEWLINE}"
 done
 
 IFS="${OLD_IFS}"
-for SERVICE in "cron.service" "qubes-mminfo-writer.service" "remote-fs.service" "systemd-timesyncd.service" "systemd-fsck-root.service" "systemd-jornal-flush.service" "systemd-update-umtp.service" "systemd-tmpfiles-clean.service" "dev-xvdc1-swap.service" "systemd-update-umtp-runlevel.service" "systemd-rfkill.service" "htpdate.service" ; do
+for SERVICE in "cron.service" "qubes-meminfo-writer.service" "remote-fs.target" "systemd-timesyncd.service" "systemd-fsck-root.service" "systemd-journal-flush.service" "systemd-update-utmp.service" "systemd-tmpfiles-clean.service" "dev-xvdc1-swap.service" "systemd-update-utmp-runlevel.service" "systemd-rfkill.service" "htpdate.service" ; do
     [ -e "/etc/systemd/system/${SERVICE}" ] || systemctl mask "${SERVICE}" 2>/dev/null
 done
+# Remove the masks that earlier versions of this script created under misspelled names
+for SERVICE in "qubes-mminfo-writer.service" "remote-fs.service" "systemd-jornal-flush.service" "systemd-update-umtp.service" "systemd-update-umtp-runlevel.service" ; do
+    [ "$(readlink "/etc/systemd/system/${SERVICE}")" = "/dev/null" ] && rm -f "/etc/systemd/system/${SERVICE}"
+done
+# Restore links that earlier versions of this script removed. Each is a no-op once the link
+# exists, or when the unit isn't installed.
 systemctl enable qubes-bind-dirs 2>/dev/null
+systemctl enable qubes-firewall 2>/dev/null
+systemctl add-wants smartcard.target pcscd.service 2>/dev/null
 
 IFS="${NEWLINE}"
 for TIMER in $(systemctl list-units | grep '\.timer' | cut -d' ' -f3 | grep -v "qubes-sync-time.timer") ; do
