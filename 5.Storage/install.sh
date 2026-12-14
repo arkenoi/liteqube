@@ -61,7 +61,7 @@ if [ x"${ISCSI_VM}" = x"True" ] ; then
         exit 1
     fi
     vm_create "${VM_ISCSI}" "dispvm"
-    vm_configure "${VM_DECRYPT}" "pvh" "256" "${VM_FW_NET}" 
+    vm_configure "${VM_ISCSI}" "pvh" "256" "${VM_FW_NET}"
 
     message "CONFIGURING ${YELLOW}${VM_CORE}"
     push_command "${VM_CORE}" "apt-get -q -y install open-iscsi ethtool"
