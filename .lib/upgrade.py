@@ -832,8 +832,8 @@ def manifest(det):
         m['payload'] = ['default']
         m['packages'] = ['usbguard', 'qubes-usb-proxy']
         if det['smartcard']:
-            m['packages'] += ['p11-kit', 'pcscd', 'opensc', 'opensc-pkcs11', 'gnutls-bin',
-                              'python3-fido2', 'qubes-ctap']
+            # opensc and gnutls-bin only with USB_DEBUG, as the installer
+            m['packages'] += ['p11-kit', 'pcscd', 'opensc-pkcs11', 'python3-fido2', 'qubes-ctap']
         m['rules'] = _setup_permissions(VM['USB'], 'xorg') + [('liteqube.SignalStorage', VM['USB'], 'dom0', 'allow')]
         m['features'] = [VM['USB']]
         m['prefs'] = {VM['USB']: ('hvm', 256)}
@@ -844,7 +844,7 @@ def manifest(det):
         m['bins'] = ['lq-vpn', 'lq-addkey']
         if det['vpn_ssh']:
             m['payload'].append('default.ssh')
-            m['packages'] += ['redsocks', 'net-tools', 'dnscrypt-proxy']
+            m['packages'] += ['redsocks', 'dnscrypt-proxy']
             m['rules'] += _setup_permissions(VM['VPN'], 'xorg', 'ssh')
         if det['vpn_ovpn']:
             m['payload'].append('default.ovpn')
@@ -874,7 +874,8 @@ def manifest(det):
         m = module('6.RDP')
         m['payload'] = ['default']
         m['bins'] = ['lq-remote']
-        m['packages'] = ['freerdp3-x11', 'xtightvncviewer', 'pipewire-qubes']
+        m['packages'] = ['freerdp3-x11', 'xtightvncviewer', 'pipewire', 'pipewire-pulse', 'wireplumber',
+                         'pipewire-qubes']
         m['rules'] = _setup_permissions(VM['RDP'], 'xorg', 'password', 'ssh')
         m['features'] = [VM['RDP']]
         m['prefs'] = {VM['RDP']: ('pvh', 384)}
@@ -883,7 +884,11 @@ def manifest(det):
         m = module('7.Audio')
         m['payload'] = ['default']
         m['bins'] = ['lq-volume', 'lq-mic']
-        m['packages'] = ['pipewire-qubes', 'pulsemixer', 'qubes-gui-daemon-pulseaudio']
+        # PipeWire. An older release's pulseaudio stays installed (nothing is
+        # removed): pipewire-pulse's socket and service conflict with
+        # pulseaudio's, so starting PipeWire stops it. AUDIO_FIRMWARE_PACKAGES
+        # is not read, as PRINTER_DRIVERS is not.
+        m['packages'] = ['pipewire', 'pipewire-pulse', 'wireplumber', 'pulsemixer', 'qubes-audio-daemon']
         m['rules'] = _setup_permissions(VM['AUDIO'], 'xorg') + [
             ('liteqube.SignalSound', VM['AUDIO'], 'dom0', 'allow')] + [
             (svc, VM['AUDIO'], '@adminvm', 'allow target=@adminvm')
@@ -895,7 +900,7 @@ def manifest(det):
         m = module('8.Print')
         m['payload'] = ['default']
         m['bins'] = ['lq-printers']
-        m['packages'] = ['cups', 'qubes-usb-proxy', 'zathura-pdf-poppler']
+        m['packages'] = ['cups', 'qubes-usb-proxy', 'whiptail', 'zathura-pdf-poppler']
         m['rules'] = _setup_permissions(VM['PRINT'], 'xorg')
         m['features'] = [VM['PRINT']]
         m['prefs'] = {VM['PRINT']: ('pvh', 1024)}
