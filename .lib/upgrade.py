@@ -5,9 +5,12 @@ Upgrade (the release is the directory above this file):
   detect STATE      Detect installed modules and variants from dom0 metadata
                     and write STATE (JSON). Changes nothing.
   detect-core STATE Add what only debian-core can tell (it must be running).
-  plan STATE        Work out every change, store it in STATE, print it, and
+  plan STATE [--fetch]
+                    Work out every change, store it in STATE, print it, and
                     write the differences to plan.diff next to STATE.
-                    Changes nothing.
+                    Changes nothing. With --fetch, files the installers pin
+                    by sha256 and the release's download cache lacks are
+                    downloaded through core-update into that cache first.
   apply STATE       Apply the stored plan.
 
 Rollback (scoped to what the plan writes):
@@ -49,6 +52,12 @@ firewall kernel.
 Missing packages are installed, a policy rule is added only for a service no
 policy line anywhere can decide yet (includes followed, and none at all when a
 rule covers every service), and the servicevm and expert-mode features are set.
+Two installer steps fetch files pinned by sha256 instead of shipping them:
+3.USB's extra p11-kit server build and 2.Network's onion-grater. The upgrade
+does their debian-core half for what is installed, with the pins and switches
+read from this release's installers (PKCS11_EXTRA_SERVER_VERSION and _DEBS,
+WHONIX_WORKSTATIONS and ONION_GRATER_FILES). It never moves Whonix workstations
+or touches smartcard client templates; it prints those steps.
 Everything debian-core prints is filtered before it reaches the terminal.
 """
 
@@ -100,7 +109,7 @@ CONFIG_FILES = (
     '/etc/modprobe.d/liteqube-sound.conf',
     '/root/.bashrc', '/root/.profile', '/root/.aptitude/config',
 )
-CONFIG_PREFIXES = ('/etc/apt/sources.list.d/',)
+CONFIG_PREFIXES = ('/etc/apt/sources.list.d/', '/etc/onion-grater.d/')
 CONFIG_SUFFIXES = (
     '/config/suspend-module-blacklist', '/home/user/.bashrc', '/home/user/.profile',
     '/home/user/.config/user-dirs.dirs', '/home/user/.config/user-dirs.locale',
@@ -715,6 +724,335 @@ def tor_kernel_now():
         return [], None
 
 
+# ----------------------------------------------------- pinned downloads ---
+#
+# 3.USB's extra p11-kit server build and 2.Network's onion-grater are not in
+# the release: the installers download them, pinned by sha256, into a cache in
+# the release (files/p11-kit, files/onion-grater). The upgrade reads the pins
+# and switches from this release's installers, as it reads MIRAGE_TOR_SHA256,
+# and does the debian-core half of those steps for what is installed. A pinned
+# file comes from the cache when it holds that build, else it is downloaded
+# through core-update when the plan is made (never with --check, never during
+# apply), and dom0 uses it only when its sha256 matches. A step is done
+# completely or, with a note, not at all.
+
+P11KIT_SETTINGS = '3.USB/install.sh'
+P11KIT_CACHE = '3.USB/files/p11-kit'
+P11KIT_ROOT = '/opt/liteqube'
+OG_SETTINGS = '2.Network/install.sh'
+OG_CACHE = '2.Network/files/onion-grater'
+OG_PACKAGES = ('python3-stem', 'python3-psutil', 'python3-yaml')
+FETCH_MAX_BYTES = 32 * 1024 * 1024
+FETCH_SECONDS = 300
+_PIN_URL = re.compile(r'https://[A-Za-z0-9.-]+(/[A-Za-z0-9._~%+:@-]+)+')
+_PIN_SHA256 = re.compile(r'[0-9a-f]{64}')
+_PIN_PATH = re.compile(r'(/[A-Za-z0-9_@+-][A-Za-z0-9._@+-]*)+')
+_QUBE_NAME = re.compile(r'[A-Za-z][A-Za-z0-9_.-]{0,30}')
+
+
+def _release_setting(rel, name):
+    """NAME's value in the release's file REL (NAME="..." at the start of a
+    line, possibly over several lines), or None when REL does not set it.
+    Raises ValueError when REL cannot be read."""
+    try:
+        with open(os.path.join(RELEASE, rel), encoding='utf-8', errors='replace') as handle:
+            text = handle.read()
+    except OSError as err:
+        raise ValueError('cannot read %s: %s' % (rel, err.strerror or err))
+    m = re.search(r'^%s="([^"]*)"' % re.escape(name), text, re.M)
+    return m.group(1) if m else None
+
+
+def _pin_name(url):
+    return url.rsplit('/', 1)[1]
+
+
+def _unusable_line(setting, rel, line, shape):
+    return ValueError('%s in %s has a line other than "%s": %s' % (setting, rel, shape, clean(line.strip())[:120]))
+
+
+def p11kit_pins():
+    """(version, pins) of the extra p11-kit server build 3.USB/install.sh
+    unpacks into debian-core, or ('', []) when PKCS11_EXTRA_SERVER_VERSION is
+    empty there. Raises ValueError saying why the settings cannot be used."""
+    version = _release_setting(P11KIT_SETTINGS, 'PKCS11_EXTRA_SERVER_VERSION')
+    if version is None:
+        raise ValueError('%s does not set PKCS11_EXTRA_SERVER_VERSION' % P11KIT_SETTINGS)
+    if not version:
+        return '', []
+    if not re.fullmatch(r'[0-9]+(\.[0-9]+)*', version):
+        raise ValueError('PKCS11_EXTRA_SERVER_VERSION in %s is not a version number' % P11KIT_SETTINGS)
+    pins = []
+    for line in (_release_setting(P11KIT_SETTINGS, 'PKCS11_EXTRA_SERVER_DEBS') or '').splitlines():
+        fields = line.split()
+        if not fields:
+            continue
+        if (len(fields) != 2 or not _PIN_URL.fullmatch(fields[0]) or not fields[0].endswith('.deb')
+                or not _PIN_SHA256.fullmatch(fields[1].lower())):
+            raise _unusable_line('PKCS11_EXTRA_SERVER_DEBS', P11KIT_SETTINGS, line, 'URL sha256')
+        pins.append({'url': fields[0], 'sha256': fields[1].lower(),
+                     'cache': os.path.join(P11KIT_CACHE, _pin_name(fields[0]))})
+    if not pins:
+        raise ValueError('PKCS11_EXTRA_SERVER_DEBS in %s lists no .deb' % P11KIT_SETTINGS)
+    if len({p['cache'] for p in pins}) != len(pins):
+        raise ValueError('PKCS11_EXTRA_SERVER_DEBS in %s lists two files of the same name' % P11KIT_SETTINGS)
+    return version, pins
+
+
+def onion_grater_pins():
+    """(on, pins, sys_whonix) from 2.Network/install.sh: whether
+    WHONIX_WORKSTATIONS is "True", the ONION_GRATER_FILES it puts into
+    debian-core (URL, sha256, path, mode) and its SYS_WHONIX. Raises
+    ValueError saying why the settings cannot be used."""
+    on = _release_setting(OG_SETTINGS, 'WHONIX_WORKSTATIONS')
+    if on is None:
+        raise ValueError('%s does not set WHONIX_WORKSTATIONS' % OG_SETTINGS)
+    sys_whonix = _release_setting(OG_SETTINGS, 'SYS_WHONIX') or 'sys-whonix'
+    if not _QUBE_NAME.fullmatch(sys_whonix):
+        raise ValueError('SYS_WHONIX in %s is not a qube name' % OG_SETTINGS)
+    if on != 'True':
+        return False, [], sys_whonix
+    pins = []
+    for line in (_release_setting(OG_SETTINGS, 'ONION_GRATER_FILES') or '').splitlines():
+        fields = line.split()
+        if not fields:
+            continue
+        if (len(fields) != 4 or not _PIN_URL.fullmatch(fields[0]) or not _PIN_SHA256.fullmatch(fields[1].lower())
+                or not _PIN_PATH.fullmatch(fields[2]) or not re.fullmatch(r'0?[0-7]{3}', fields[3])):
+            raise _unusable_line('ONION_GRATER_FILES', OG_SETTINGS, line, 'URL sha256 path mode')
+        pins.append({'url': fields[0], 'sha256': fields[1].lower(), 'path': fields[2],
+                     'mode': int(fields[3], 8), 'cache': os.path.join(OG_CACHE, _pin_name(fields[0]))})
+    if not pins:
+        raise ValueError('ONION_GRATER_FILES in %s lists no file' % OG_SETTINGS)
+    if len({p['cache'] for p in pins}) != len(pins) or len({p['path'] for p in pins}) != len(pins):
+        raise ValueError('ONION_GRATER_FILES in %s lists a file name or a path twice' % OG_SETTINGS)
+    return True, pins, sys_whonix
+
+
+def cached_pin(pin):
+    """The pinned file's bytes from the release's download cache, when the
+    cache holds exactly the pinned build; else None."""
+    path = os.path.join(RELEASE, pin['cache'])
+    if os.path.islink(path) or not os.path.isfile(path):
+        return None
+    data = read_bytes(path)
+    if data is None or hashlib.sha256(data).hexdigest() != pin['sha256']:
+        return None
+    return data
+
+
+def download_pin(pin):
+    """(bytes, None) of a pinned file downloaded through core-update, as the
+    installers' dom0_download does, or (None, why). Only https, at most
+    FETCH_MAX_BYTES, within FETCH_SECONDS. dom0 checks the sha256 and only
+    then keeps the file in the release's download cache."""
+    curl = ('curl --fail --silent --show-error --location --proto =https --proto-redir =https '
+            '--max-time %d --max-filesize %d -- %s' % (FETCH_SECONDS, FETCH_MAX_BYTES, shlex.quote(pin['url'])))
+    try:
+        subprocess.run(['qvm-start', '--quiet', '--skip-if-running', VM['UPDATE']], check=True, timeout=180,
+                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return None, '%s could not be started' % VM['UPDATE']
+    chunks, size, why, killed = [], 0, None, []
+    with tempfile.TemporaryFile() as errors:
+        proc = subprocess.Popen(['qrexec-client', '-d', VM['UPDATE'], 'user:' + curl],
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors)
+
+        def stop():
+            killed.append(True)
+            proc.kill()
+        timer = threading.Timer(FETCH_SECONDS + 60, stop)
+        timer.start()
+        try:
+            while True:
+                chunk = proc.stdout.read(65536)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > FETCH_MAX_BYTES:
+                    why = 'it is larger than %d bytes' % FETCH_MAX_BYTES
+                    proc.kill()
+                    break
+                chunks.append(chunk)
+        finally:
+            timer.cancel()
+            proc.stdout.close()
+            code = proc.wait()
+        if why is None and killed:
+            why = 'the download took longer than %d seconds' % (FETCH_SECONDS + 60)
+        elif why is None and code != 0:
+            errors.seek(0)
+            lines = clean(errors.read(4000).decode(errors='replace')).strip().splitlines()
+            why = 'the download failed: %s' % (lines[-1].strip()[:200] if lines else 'exit %d' % code)
+    if why:
+        return None, why
+    data = b''.join(chunks)
+    got = hashlib.sha256(data).hexdigest()
+    if got != pin['sha256']:
+        return None, 'what was downloaded has sha256 %s, not the pinned %s' % (got, pin['sha256'])
+    cache = os.path.join(RELEASE, pin['cache'])
+    try:
+        os.makedirs(os.path.dirname(cache), exist_ok=True)
+        with open(cache + '.lq-tmp', 'wb') as handle:
+            handle.write(data)
+        os.replace(cache + '.lq-tmp', cache)
+    except OSError:
+        pass    # the plan carries the bytes; only the cache copy is lost
+    return data, None
+
+
+def pinned_files(pins, what, fetch, can_fetch):
+    """([bytes, ...], None) for every pin, from the cache or, with FETCH,
+    downloaded; else (None, (kind, text)) with kind 'pending' (--check: they
+    would be downloaded) or 'notes' (they cannot be had, so WHAT is left out)."""
+    datas = [cached_pin(pin) for pin in pins]
+    missing = [pin for pin, data in zip(pins, datas) if data is None]
+    if not missing:
+        return datas, None
+    if not fetch:
+        return None, ('pending', '%s: %s, through %s' % (what, ' '.join(p['url'] for p in missing), VM['UPDATE']))
+    if not can_fetch:
+        return None, ('notes', '%s is left as it is: %s does not exist to download %s'
+                      % (what, VM['UPDATE'], ' '.join(p['url'] for p in missing)))
+    for i, pin in enumerate(pins):
+        if datas[i] is None:
+            print('Downloading %s through %s' % (pin['url'], VM['UPDATE']), flush=True)
+            datas[i], why = download_pin(pin)
+            if datas[i] is None:
+                return None, ('notes', '%s is left as it is: %s: %s' % (what, pin['url'], why))
+    return datas, None
+
+
+def _pinned_in_place(state, pin):
+    """True when debian-core has the pinned file, root-owned with the pinned mode."""
+    if not state or state[0] != 'file':
+        return False
+    return state[1].split()[-1] == pin['sha256'] and _meta(state[1]) == [pin['mode'], 'root', 'root']
+
+
+def plan_extras(det, qubes, fetch):
+    """The debian-core half of the installers' pinned-download steps for what
+    is installed: 3.USB's extra p11-kit server build (with smartcard support)
+    and 2.Network's onion-grater (torified, WHONIX_WORKSTATIONS "True").
+    Returns entries (onion-grater's files, ordinary plan entries), packages,
+    p11kit (the build to unpack, or None), og_user (create onion-grater's user
+    and directory), pending (downloads --check leaves out) and notes."""
+    out = {'entries': [], 'packages': [], 'p11kit': None, 'og_user': False, 'pending': [], 'notes': []}
+    p11 = og = None
+    if '3.USB' in det['modules'] and det.get('smartcard'):
+        try:
+            version, pins = p11kit_pins()
+        except ValueError as err:
+            out['notes'].append('%s; the extra p11-kit server build is left as it is' % err)
+        else:
+            if version:
+                p11 = (version, pins)
+    if '2.Network' in det['modules'] and det.get('torified') and VM['TOR'] in qubes:
+        try:
+            on, pins, sys_whonix = onion_grater_pins()
+        except ValueError as err:
+            out['notes'].append('%s; onion-grater is left as it is' % err)
+        else:
+            if on:
+                og = (pins, sys_whonix)
+            else:
+                out['notes'].append('WHONIX_WORKSTATIONS is not "True" in %s, so onion-grater is neither '
+                                    'installed nor updated in %s' % (OG_SETTINGS, VM['CORE']))
+    if not p11 and not og:
+        return out
+    script = ''
+    if p11:
+        script += ('if [ -x "$R%s/p11-kit-%s/usr/libexec/p11-kit/p11-kit-remote" ] ; then echo p11kit=1 ; '
+                   'else echo p11kit=0 ; fi\n' % (P11KIT_ROOT, p11[0]))
+    if og:
+        script += r'''if grep -qs '^onion-grater:' "$R/etc/passwd" ; then echo og_user=1 ; else echo og_user=0 ; fi
+if grep -qs '^debian-tor:' "$R/etc/group" ; then echo og_group=1 ; else echo og_group=0 ; fi
+if grep -qsE '^debian-tor:[^:]*:[^:]*:(.*,)?onion-grater(,|$)' "$R/etc/group" ; then echo og_member=1 ; else echo og_member=0 ; fi
+if [ -d "$R/etc/onion-grater.d" ] ; then echo og_dir=1 ; else echo og_dir=0 ; fi
+'''
+    facts = dict(line.split('=', 1) for line in run_in_core(script).split() if '=' in line)
+    can_fetch = fetch and VM['UPDATE'] in qubes
+
+    if p11 and facts.get('p11kit') != '1':
+        version, pins = p11
+        datas, problem = pinned_files(pins, 'the p11-kit %s server build' % version, fetch, can_fetch)
+        if datas:
+            out['p11kit'] = {'version': version, 'debs': [
+                {'name': _pin_name(pin['url']), 'sha256': pin['sha256'], 'data': base64.b64encode(data).decode()}
+                for pin, data in zip(pins, datas)]}
+            out['notes'].append('smartcard client templates keep the remote-pkcs11.module they have, which works '
+                                'with this build; the one 3.USB/install.sh writes also sends the program name as '
+                                'the liteqube.pkcs11 argument (see the README)')
+        else:
+            out[problem[0]].append(problem[1])
+
+    if og:
+        pins, sys_whonix = og
+        if facts.get('og_group') != '1':
+            out['notes'].append('%s has no debian-tor group (is tor installed?), so onion-grater is left out'
+                                % VM['CORE'])
+            return out
+        # its Python packages first: without them its files are no use
+        _, pkg_notes = plan_packages(list(OG_PACKAGES))
+        if pkg_notes:
+            out['notes'].append('onion-grater is left as it is: %s' % '; '.join(pkg_notes))
+            return out
+        states = core_states([pin['path'] for pin in pins])
+        need = [pin for pin in pins if not _pinned_in_place(states.get(pin['path']), pin)]
+        if need:
+            datas, problem = pinned_files(need, 'onion-grater', fetch, can_fetch)
+            if not datas:
+                out[problem[0]].append(problem[1])
+                return out
+            for pin, data in zip(need, datas):
+                out['entries'].append({
+                    'type': 'file', 'sha256': pin['sha256'], 'data': base64.b64encode(data).decode(),
+                    'module': '2.Network', 'payload': 'onion-grater', 'target': 'debian-core',
+                    'path': pin['path'], 'mode': pin['mode'], 'owner': 'root', 'group': 'root',
+                    'src': os.path.join(RELEASE, pin['cache']), 'cls': 'release'})
+        out['packages'] = list(OG_PACKAGES)
+        out['og_user'] = not all(facts.get(k) == '1' for k in ('og_user', 'og_member', 'og_dir'))
+        if all(states.get(pin['path'], ('missing', ''))[0] == 'missing' for pin in pins):
+            out['notes'].append('onion-grater gets installed: %s then runs it, a filtered Tor control port on its '
+                                'own address that every qube attached to %s can use, as the installer sets up with '
+                                'WHONIX_WORKSTATIONS="True". To leave it out, set WHONIX_WORKSTATIONS="False" in %s '
+                                'of this release and run the upgrade again' % (VM['TOR'], VM['TOR'], OG_SETTINGS))
+        stay = sorted(name for name, vm in qubes.items()
+                      if 'anon-vm' in vm.tags and HOLDER_TAG not in vm.tags
+                      and str(getattr(vm, 'netvm', None) or '') == sys_whonix)
+        if stay:
+            out['notes'].append('Whonix workstations still use %s: %s. The upgrade does not move qubes. To serve '
+                                'them from %s (directly, not through %s): %s'
+                                % (sys_whonix, ', '.join(stay), VM['TOR'], VM['FW_TOR'],
+                                   ' ; '.join('qvm-prefs %s netvm %s' % (n, VM['TOR']) for n in stay)))
+    return out
+
+
+def _extras_script(extras):
+    """The debian-core commands of the pinned-download steps, as 3.USB's and
+    2.Network's installers run them."""
+    lines = []
+    build = extras.get('p11kit')
+    if build:
+        target = '"$R"' + shlex.quote('%s/p11-kit-%s' % (P11KIT_ROOT, build['version']))
+        lines.append('echo "Unpacking the p11-kit %s server build"' % build['version'])
+        lines.append('rm -rf %s ; mkdir -p %s' % (target, target))
+        for deb in build['debs']:
+            lines.append('base64 -d > "$R/tmp/liteqube-p11-kit.deb" <<\'LQ_DATA\'\n%s\nLQ_DATA' % deb['data'])
+            lines.append('dpkg -x "$R/tmp/liteqube-p11-kit.deb" %s ; rm -f "$R/tmp/liteqube-p11-kit.deb"' % target)
+        # only the remote helper and its library are used, see liteqube.pkcs11
+        lines.append('rm -rf %s/usr/share %s/usr/bin %s/usr/libexec/p11-kit/p11-kit-server' % (target, target, target))
+        lines.append('[ -x %s/usr/libexec/p11-kit/p11-kit-remote ]' % target)
+    if extras.get('og_user'):
+        lines.append('echo "Adding the onion-grater user"')
+        # As in Whonix: a system user that may read Tor's control cookie through group debian-tor
+        lines.append("grep -qs '^onion-grater:' \"$R/etc/passwd\" || useradd --system --user-group "
+                     "--home-dir /run/onion-grater --no-create-home --shell /usr/sbin/nologin onion-grater")
+        lines.append('usermod -a -G debian-tor onion-grater')
+        lines.append('mkdir -p "$R/etc/onion-grater.d"')
+    return '\n'.join(lines) + '\n'
+
+
 def decide(entry, state):
     """Decision for one entry against the installed system alone. Returns None
     (already as the release has it), 'file'/'dir'/'link' (write it), or
@@ -1074,7 +1412,7 @@ fi
     return missing, notes
 
 
-def cmd_plan(state_path):
+def cmd_plan(state_path, fetch=False):
     import qubesadmin
     state = load_state(state_path)
     det = state['detect']
@@ -1087,6 +1425,10 @@ def cmd_plan(state_path):
         entries.append(kernel)
     if note:
         notes.append(note)
+    app = qubesadmin.Qubes()
+    qubes = {vm.name: vm for vm in app.domains}
+    extras = plan_extras(det, qubes, fetch)
+    entries += extras['entries']
     usable = [e for e in entries if not e['cls'].startswith('skip')]
     cstates = core_states(sorted(e['path'] for e in usable if e['target'] == 'debian-core'))
     actions, skipped, kept, to_diff = [], [], [], []
@@ -1110,8 +1452,6 @@ def cmd_plan(state_path):
             if entry['change'] == 'replace' and entry['type'] == 'file':
                 to_diff.append((entry, 'replaced'))
 
-    app = qubesadmin.Qubes()
-    qubes = {vm.name: vm for vm in app.domains}
     features, prefs = [], []
     for module in MODULES:
         for name in mods.get(module, {}).get('features', []):
@@ -1145,9 +1485,11 @@ def cmd_plan(state_path):
                       'old_sha256': kernel['installed_sha256'], 'old_size': kernel['installed_size'],
                       'new_sha256': kernel['sha256'], 'new_size': kernel['size']}
     state['plan'] = {
-        'files': actions, 'skipped': skipped, 'kept': kept, 'notes': notes + pkg_notes + det['notes'],
+        'files': actions, 'skipped': skipped, 'kept': kept,
+        'notes': notes + extras['notes'] + pkg_notes + det['notes'],
         'bins': bins, 'policy': policy, 'features': features, 'prefs': prefs,
         'packages': packages, 'post': post, 'diff': diff_path, 'tor_kernel': tor_kernel,
+        'extras': {'p11kit': extras['p11kit'], 'og_user': extras['og_user'], 'pending': extras['pending']},
     }
     save_state(state_path, state)
     print_plan(state['plan'])
@@ -1232,6 +1574,15 @@ def print_plan(plan):
             print('  ' + change)
     if plan['packages']:
         print('packages to install in debian-core: ' + ' '.join(plan['packages']))
+    extras = plan.get('extras') or {}
+    if extras.get('p11kit'):
+        build = extras['p11kit']
+        print('p11-kit %s server build to unpack into %s/p11-kit-%s in debian-core: %s (sha256 checked)'
+              % (build['version'], P11KIT_ROOT, build['version'], ', '.join(d['name'] for d in build['debs'])))
+    if extras.get('og_user'):
+        print('debian-core: the onion-grater system user (in group debian-tor) and /etc/onion-grater.d to add')
+    for line in extras.get('pending', []):
+        print('to download when the upgrade runs (not with --check): ' + line)
     if plan['features']:
         print('features to set: ' + ', '.join('%s %s=1' % tuple(f) for f in plan['features']))
     tk = plan.get('tor_kernel')
@@ -1376,6 +1727,10 @@ def cmd_apply(state_path):
             print('Writing %d entries in debian-core' % len(core))
             run_in_core(_core_write_script(sorted(core, key=lambda a: (a['action'] != 'dir', a['path']))),
                         stream=True)
+        extras = plan.get('extras') or {}
+        if extras.get('p11kit') or extras.get('og_user'):
+            step = 'unpacking and adding what the installers download, in debian-core'
+            run_in_core(_extras_script(extras), stream=True)
         step = 'post-install steps in debian-core'
         script = ''.join('if [ -x "$R%s" ] ; then "$R%s" ; fi\n' % (p, p) for p in plan['post'])
         script += 'if [ -x "$R/root/post-install.sh" ] ; then "$R/root/post-install.sh" ; fi\n'
@@ -1759,8 +2114,8 @@ def main(argv):
     if cmd == 'detect-core' and len(args) == 2:
         cmd_detect_core(args[1])
         return 0
-    if cmd == 'plan' and len(args) == 2:
-        cmd_plan(args[1])
+    if cmd == 'plan' and len(args) in (2, 3) and args[2:] in ([], ['--fetch']):
+        cmd_plan(args[1], fetch=args[2:] == ['--fetch'])
         return 0
     if cmd == 'apply' and len(args) == 2:
         return cmd_apply(args[1])
