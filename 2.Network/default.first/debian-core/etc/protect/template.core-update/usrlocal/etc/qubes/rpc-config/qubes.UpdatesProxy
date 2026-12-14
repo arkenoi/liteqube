@@ -1,0 +1,3 @@
+# Empty on purpose. This shadows /etc/qubes/rpc-config/qubes.UpdatesProxy, whose two settings apply only to
+# socket services. For the executable in /usr/local/etc/qubes-rpc, qrexec ignores them and logs a warning for
+# each on every call.

@@ -1,0 +1,8 @@
+#!/bin/sh
+
+# Replaces the stock service, a symlink to /dev/tcp/127.0.0.1/8082. core-update starts tinyproxy from rc.local,
+# and nothing makes qrexec wait for that, so a template's first request can arrive before anything listens on
+# port 8082. The stock service then fails at once and APT reports "Reading from proxy failed". Keep retrying the
+# connection for up to 30 seconds instead. socat is a dependency of qubes-core-agent-networking, which ships the
+# stock service.
+exec /usr/bin/socat STDIO TCP:127.0.0.1:8082,retry=60,interval=0.5
