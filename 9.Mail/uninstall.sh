@@ -8,7 +8,7 @@
 message "DELETE ${YELLOW}MAIL QUBES"
 qvm-shutdown --quiet --wait --force "${VM_GETMAIL}" "${VM_SENDMAIL}" 2>/dev/null
 vm_exists "${VM_GETMAIL}" && qvm-remove --force "${VM_GETMAIL}" 2>/dev/null
-vm_exists "${VM_SENDMAIL}-ssh" && qvm-remove --force "${VM_SENDMAIL}" 2>/dev/null
+vm_exists "${VM_SENDMAIL}" && qvm-remove --force "${VM_SENDMAIL}" 2>/dev/null
 
 message "CLEANUP ${YELLOW}${VM_CORE}"
 push_command "${VM_CORE}" "rm -rf /etc/protect/template.${VM_GETMAIL} 2>/dev/null 1>&2"
@@ -20,7 +20,7 @@ qvm-shutdown --quiet --wait --force "${VM_CORE}" 2>/dev/null
 
 message "CLEANUP ${YELLOW}${MAIL_QUBE}"
 push_command "${MAIL_QUBE}" "rm -r /home/user/.mail 2>/dev/null" || true
-qvm-shutdown --quiet --wait --force "${MAiL_QUBE}" 2>/dev/null
+qvm-shutdown --quiet --wait --force "${MAIL_QUBE}" 2>/dev/null
 
 message "CLEANUP ${YELLOW}dom0"
 cleanup_file "/etc/qubes-rpc/policy/liteqube.Message" "${VM_GETMAIL}"
