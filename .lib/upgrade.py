@@ -1466,11 +1466,19 @@ def cmd_plan(state_path, fetch=False):
                     prefs.append('%s memory is %s; this release installs it with %s' % (name, vm.memory, memory))
                 if virt and str(getattr(vm, 'virt_mode', '')) != virt:
                     prefs.append('%s virt_mode is %s; this release installs it with %s' % (name, vm.virt_mode, virt))
+    # Older 5.Storage installers with iSCSI configured core-decrypt instead of core-iscsi, putting it on fw-net
+    if '5.Storage' in det['modules'] and VM['DECRYPT'] in qubes and HOLDER_TAG not in qubes[VM['DECRYPT']].tags:
+        netvm = getattr(qubes[VM['DECRYPT']], 'netvm', None)
+        if netvm:
+            prefs.append('%s has netvm %s, but it decrypts your volumes and this release installs it with none (older '
+                         'installers with iSCSI set it by mistake). To take it off the network: qvm-prefs %s netvm ""'
+                         % (VM['DECRYPT'], netvm, VM['DECRYPT']))
     wanted_pkgs = []
     for module in MODULES:
         for pkg in mods.get(module, {}).get('packages', []):
             if pkg not in wanted_pkgs:
                 wanted_pkgs.append(pkg)
+    wanted_pkgs += [pkg for pkg in extras['packages'] if pkg not in wanted_pkgs]
     packages, pkg_notes = plan_packages(wanted_pkgs)
     policy = plan_policy(mods)
     post = [step for module in MODULES for step in mods.get(module, {}).get('post', [])]
