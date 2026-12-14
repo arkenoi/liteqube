@@ -76,6 +76,46 @@ Here is how this level of efficiency is achieved:
  5. All components have `uninstall.sh` script to remove all the qubes created. The uninstall scripts are to be run in the reverse order with base uninstall to be run last, it will remove any remmants of Liteqube.
  6. All components have `custom` folder that allows you to automate installation customisation. There is a `README.md` file is these folders helping you to create a custom install overlay.
 
+### How to upgrade an existing install:
+Do not re-run the `install.sh` scripts over a working install: they reset policies and settings and overwrite keys with placeholders. Use `upgrade.sh` from the new release instead. It needs Qubes OS 4.3, a Debian 13 `debian-core` in an LVM thin or reflink pool, and `qubes-policy-lint` in dom0.
+
+Your installed system is the only reference: the upgrade detects what is installed from it, compares it with the new release, and the rollback returns to it. No earlier release is needed.
+
+ 1. Unpack the new release in dom0.
+ 2. Make a backup of the qubes you care about. `upgrade.sh` has its own rollback, but a backup does not depend on it.
+ 3. Run `./upgrade.sh --check`. It prints what it detected (components, firewall type, WiFi or wired, VPN type, iSCSI, smartcard, torified apt sources) and every file, package, policy rule and feature it would change. It saves every file it would replace, and every configuration file it keeps, as a diff in `~/.liteqube-upgrade/check.diff`. It starts `debian-core` to read it, then shuts it down, and writes nothing. If the detection is wrong, or a replacement in the diff would lose a change you want to keep, stop here.
+ 4. Run `./upgrade.sh`. It saves the rollback point, shows the same list again and asks before changing anything.
+ 5. Before you reboot, run `./upgrade.sh --try-usb` in a terminal. It restarts `core-usb` from the upgraded template. If `core-usb` does not start, or you do not press Enter within 90 seconds (because your USB keyboard stopped working), it rolls the upgrade back by itself and restarts `core-usb` again. Restarting `core-usb` drops every USB device, so it refuses to run while other qubes use one: unmount and detach them first.
+ 6. Restart the other Liteqube qubes one by one (network qubes last), or reboot, and check that everything works.
+ 7. Run `./upgrade.sh --finalize` to keep the upgrade, or `./upgrade.sh --rollback` to undo it.
+
+How files are chosen. The upgrade compares what is installed now with the new release, for every file an installed component's `permissions` files list for `debian-core`, for its dom0 RPC handlers (`/etc/qubes-rpc/liteqube.*`), and for its `~/bin` scripts. In dom0 it writes nothing else, apart from the Tor unikernel image described below.
+ - A file that is missing, or differs in content, owner or mode, gets the release's version. That includes changes you made by hand or deployed from a branch: merge them into the release first, or check the diff.
+ - Configuration you may have tuned is written only when it is missing, and never changed once it exists: apt sources, `/etc/protect/settings.debian-core`, usbguard's `rules.conf` and `usbguard-daemon.conf`, `redsocks.conf`, `dnscrypt-proxy.toml`, `liteqube-sound.conf`, the `suspend-module-blacklist` files, and the dotfiles of `root` and of `template.ALL`. When yours differs from the release default, the plan lists it and the diff shows both.
+ - Existing directories, and paths that are a different type than in the release, are left as they are.
+ - Installation data is never written: checksums of your secrets, mail accounts, the policy stub.
+
+What else the upgrade changes:
+ - **Packages:** the ones a component needs that are missing in `debian-core`, installed only if apt can do it without removing any package. Changed configuration files keep your version.
+ - **Policy:** only `/etc/qubes/policy.d/40-config-liteqube.policy`. A Liteqube rule is added only when no policy line anywhere can decide its service yet: rules in any policy file or in files they include, and `!include-service` lines, all count. If some rule applies to every service (`*`), no rule is added at all. So nothing you restricted elsewhere is overridden, and rules the upgrade does not add are listed for you to add by hand. Known-bad rules from older releases and duplicates that can never match are removed. A rule whose action you changed is kept and listed. The file is replaced only if `qubes-policy-lint` accepts it.
+ - **Features:** `servicevm` and `expert-mode` on Liteqube's qubes.
+ - **Tor unikernel image:** only if the experimental Tor unikernel is installed already (dom0 kernel `mirage-tor`, used by `core-tor-u`). Its image, `/var/lib/qubes/vm-kernels/mirage-tor/vmlinuz`, is replaced by the release's `2.Network/files/qubes-tor.xen` when that file exists, is a Solo5/Xen image and differs. Any build that differs replaces it, an older one too: the plan shows both sha256 sums, so compare them with the build qube's. The upgrade never installs the unikernel and never touches the mirage firewall's kernel. `core-tor-u` runs the new image only after a restart; when it is `fw-tor`'s netvm, shut down `fw-tor` first.
+
+What it never touches:
+ - qube settings, global settings, other templates (memory and virtualization mode that differ from the release's defaults are only reported);
+ - keys, passwords, WiFi secrets, mail accounts;
+ - policy files other than Liteqube's own, and lines in it that are not Liteqube's rules.
+
+The rollback point:
+ - **debian-core:** cloned into a halted qube, `lq-rollback-debian-core`. It is tagged `liteqube-rollback`, cannot be started, and is excluded from updates and backups.
+ - **dom0:** the RPC handlers, the Tor unikernel image, `~/bin` scripts, policy file and features the plan touches are recorded before and after the upgrade.
+ - **Rollback:** copies `debian-core` back from the holder and reverts only what the upgrade changed. Anything you changed again afterwards is reported and left alone. Template updates installed since the upgrade are undone too. The service qubes run the restored template from their next start. If a qube reports quarantined files after that, look in its `/rw/QUARANTINE`: nothing there is deleted.
+ - **Interrupted runs:** if the upgrade or the rollback stops halfway, `./upgrade.sh --rollback` finishes the job; it is safe to run again. If the upgrade died without recording its result (power loss), the rollback works from the plan instead: it reverts only what still holds exactly what the upgrade writes, and lists anything else as a conflict.
+ - **Before it starts:** the upgrade refuses a `debian-core` left dirty by a crash (start it and shut it down cleanly first), and a pool without room for two copies of `debian-core`.
+ - **Finalize:** deletes the holder. The records (plan, diff, logs, saved dom0 files) stay in `~/.liteqube-upgrade`.
+
+If you reboot into the upgrade and have no keyboard: in the GRUB menu press `e`, remove `rd.qubes.hide_all_usb` from the dom0 kernel line, add `qubes.skip_autostart`, and boot with Ctrl-X. Log in with a keyboard plugged directly into dom0, then run `./upgrade.sh --rollback --yes` from the new release folder.
+
 Here is a detailed description of the installation process (if needed) and qubes installed by each of the components.
 
 ### Base
