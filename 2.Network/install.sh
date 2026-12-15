@@ -14,12 +14,13 @@ MIRAGE_MEM=64
 # created (clockvm, Tor Browser control port, obfs4 bridges) but fw-tor no longer
 # uses it. The image has never booted on Xen.
 USE_MIRAGE_TOR="False"
-# The image: MIRAGE_TOR_IMAGE when it is there, else qubes-tor.xen of the
-# qubes-mirage-tor release MIRAGE_TOR_RELEASE, downloaded into
-# MIRAGE_TOR_IMAGE. Either way it is installed only if its sha256 is
-# MIRAGE_TOR_SHA256 (the release notes give it); upgrade.sh checks a new image
-# against it too. For a build of your own, put it at MIRAGE_TOR_IMAGE and set
-# MIRAGE_TOR_SHA256 to its sha256.
+# The image: your own at MIRAGE_TOR_IMAGE when it is there, else qubes-tor.xen
+# of the qubes-mirage-tor release MIRAGE_TOR_RELEASE, kept in
+# files/qubes-tor-<release>.xen (downloaded unless it is there already; without
+# network, put it there by hand). Either way it is installed only if its sha256
+# is MIRAGE_TOR_SHA256 (the release notes give it); upgrade.sh checks a new
+# image against it too. For a build of your own, put it at MIRAGE_TOR_IMAGE and
+# set MIRAGE_TOR_SHA256 to its sha256.
 MIRAGE_TOR_URL="https://github.com/arkenoi/qubes-mirage-tor/releases/download"
 MIRAGE_TOR_RELEASE="v0.1.0"
 MIRAGE_TOR_IMAGE="./files/qubes-tor.xen"
@@ -83,39 +84,48 @@ vm_fail_if_missing "${VM_DVM}"
 vm_fail_if_missing "${VM_XORG}"
 vm_fail_if_missing "${VM_KEYS}"
 
-# The Tor unikernel's image: present, ELF and Solo5 (the same check as
-# upgrade.sh and lq-mirage-tor.sh), and the build MIRAGE_TOR_SHA256 names
+# The Tor unikernel's image, in MIRAGE_TOR_FILE: present, ELF and Solo5 (the
+# same check as upgrade.sh and lq-mirage-tor.sh), and the build
+# MIRAGE_TOR_SHA256 names
 check_mirage_tor_image()
 {
-    # Not there: the pinned release's image, downloaded through core-update (as
-    # mirage-firewall is), kept only with the pinned sha256. An image that is
-    # there is never replaced: it has to pass the checks below as it is.
+    MIRAGE_TOR_FILE="${MIRAGE_TOR_IMAGE}"
+    # An image of your own at MIRAGE_TOR_IMAGE is used as it is (it must pass
+    # the checks below). Otherwise the pinned release's: from files/ when an
+    # earlier run kept it there under its release's name, else downloaded
+    # through core-update (as mirage-firewall is). It is moved into place only
+    # with the pinned sha256, so nothing half-downloaded is ever used.
     if ! [ -e "${MIRAGE_TOR_IMAGE}" ] && [ -n "${MIRAGE_TOR_SHA256}" ] ; then
-        _MT_URL="${MIRAGE_TOR_URL%/}/${MIRAGE_TOR_RELEASE}/qubes-tor.xen"
-        message "DOWNLOADING THE TOR UNIKERNEL ${YELLOW}${MIRAGE_TOR_RELEASE}"
-        dom0_download "${_MT_URL}" "${MIRAGE_TOR_IMAGE}"
-        if ! echo "${MIRAGE_TOR_SHA256}  ${MIRAGE_TOR_IMAGE}" | sha256sum --check --status ; then
-            rm -f "${MIRAGE_TOR_IMAGE}"
-            message "ERROR: ${YELLOW}${_MT_URL}${PREFIX} IS MISSING OR NOT THE BUILD MIRAGE_TOR_SHA256 NAMES, EXITING"
-            exit 1
+        MIRAGE_TOR_FILE="./files/qubes-tor-${MIRAGE_TOR_RELEASE}.xen"
+        if ! echo "${MIRAGE_TOR_SHA256}  ${MIRAGE_TOR_FILE}" | sha256sum --check --status 2>/dev/null ; then
+            _MT_URL="${MIRAGE_TOR_URL%/}/${MIRAGE_TOR_RELEASE}/qubes-tor.xen"
+            message "DOWNLOADING THE TOR UNIKERNEL ${YELLOW}${MIRAGE_TOR_RELEASE}"
+            rm -f "${MIRAGE_TOR_FILE}.lq-tmp"
+            dom0_download "${_MT_URL}" "${MIRAGE_TOR_FILE}.lq-tmp" || true
+            if ! echo "${MIRAGE_TOR_SHA256}  ${MIRAGE_TOR_FILE}.lq-tmp" | sha256sum --check --status 2>/dev/null ; then
+                rm -f "${MIRAGE_TOR_FILE}.lq-tmp"
+                message "ERROR: ${YELLOW}${_MT_URL}${PREFIX} COULD NOT BE DOWNLOADED OR IS NOT THE BUILD MIRAGE_TOR_SHA256 NAMES. PUT IT AT ${YELLOW}${MIRAGE_TOR_FILE}${PREFIX} BY HAND, OR RETRY. EXITING"
+                exit 1
+            fi
+            mv -f "${MIRAGE_TOR_FILE}.lq-tmp" "${MIRAGE_TOR_FILE}"
         fi
     fi
-    if ! [ -s "${MIRAGE_TOR_IMAGE}" ] ; then
-        message "USE_MIRAGE_TOR IS SET BUT ${YELLOW}${MIRAGE_TOR_IMAGE}${PREFIX} IS MISSING, EXITING"
+    if ! [ -s "${MIRAGE_TOR_FILE}" ] ; then
+        message "USE_MIRAGE_TOR IS SET BUT ${YELLOW}${MIRAGE_TOR_FILE}${PREFIX} IS MISSING, EXITING"
         exit 1
     fi
-    if [ "$(head -c 4 "${MIRAGE_TOR_IMAGE}" | od -An -tx1 | tr -d ' \n')" != "7f454c46" ] || \
-       ! grep -q -a Solo5 "${MIRAGE_TOR_IMAGE}" ; then
-        message "${YELLOW}${MIRAGE_TOR_IMAGE}${PREFIX} IS NOT A SOLO5/XEN UNIKERNEL, EXITING"
+    if [ "$(head -c 4 "${MIRAGE_TOR_FILE}" | od -An -tx1 | tr -d ' \n')" != "7f454c46" ] || \
+       ! grep -q -a Solo5 "${MIRAGE_TOR_FILE}" ; then
+        message "${YELLOW}${MIRAGE_TOR_FILE}${PREFIX} IS NOT A SOLO5/XEN UNIKERNEL, EXITING"
         exit 1
     fi
     if [ -z "${MIRAGE_TOR_SHA256}" ] ; then
-        message "SET ${YELLOW}MIRAGE_TOR_SHA256${PREFIX} TO THE SHA256 OF ${YELLOW}${MIRAGE_TOR_IMAGE}${PREFIX}, EXITING"
+        message "SET ${YELLOW}MIRAGE_TOR_SHA256${PREFIX} TO THE SHA256 OF ${YELLOW}${MIRAGE_TOR_FILE}${PREFIX}, EXITING"
         exit 1
     fi
-    _MT_GOT="$(sha256sum < "${MIRAGE_TOR_IMAGE}" | cut -d' ' -f1)"
+    _MT_GOT="$(sha256sum < "${MIRAGE_TOR_FILE}" | cut -d' ' -f1)"
     if [ "${_MT_GOT}" != "$(printf '%s' "${MIRAGE_TOR_SHA256}" | tr 'A-F' 'a-f')" ] ; then
-        message "${YELLOW}${MIRAGE_TOR_IMAGE}${PREFIX} HAS SHA256 ${_MT_GOT}, NOT MIRAGE_TOR_SHA256, EXITING"
+        message "${YELLOW}${MIRAGE_TOR_FILE}${PREFIX} HAS SHA256 ${_MT_GOT}, NOT MIRAGE_TOR_SHA256, EXITING"
         exit 1
     fi
 }
@@ -483,7 +493,7 @@ if [ x"${USE_MIRAGE_TOR}" = x"True" ] ; then  # Tor unikernel instead of core-to
 
     check_mirage_tor_image
     message "INSTALLING MIRAGE-TOR TO ${YELLOW}dom0"
-    cp "${MIRAGE_TOR_IMAGE}" "./default.tor-mirage/dom0/var/lib/qubes/vm-kernels/mirage-tor/vmlinuz"
+    cp "${MIRAGE_TOR_FILE}" "./default.tor-mirage/dom0/var/lib/qubes/vm-kernels/mirage-tor/vmlinuz"
     push_from_dir "./default.tor-mirage" "dom0"
 
     if ! vm_exists "${VM_TOR_U}" ; then
@@ -561,6 +571,8 @@ push_command "${VM_CORE}" "rm /etc/apt/sources.list.d/qubes-r4.list"
 push_from_dir "./default.torify" "${VM_CORE}"
 IP="$(qvm-prefs ${VM_TOR} | grep '^ip ' | cut -c26-)"
 #add_line ${VM_CORE} "/etc/tinyproxy/tinyproxy-updates.conf" "Upstream socks5 ${IP}:9050"
+# one Tor proxy line, for the qube that serves SOCKS now (a re-run may switch between core-tor and core-tor-u)
+sudo sed -i -E '/^proxy=socks5h:\/\/[0-9.]+:9050$/d' /etc/dnf/dnf.conf
 add_line dom0 "/etc/dnf/dnf.conf" "proxy=socks5h://$(qvm-prefs ${VM_TOR_SOCKS} | grep '^ip ' | cut -c26-):9050"
 qvm-shutdown --quiet --wait --force --timeout 60 "${VM_CORE}"
 qvm-shutdown --quiet --wait --force --timeout 60 "${VM_UPDATE}"
