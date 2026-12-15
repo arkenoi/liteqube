@@ -32,10 +32,13 @@
 #     variant you installed, where they are missing or differ; configuration
 #     you may have tuned (apt sources, usbguard, VPN, sound and suspend
 #     settings, dotfiles) is written only when missing, never changed;
-#   - replaces the Tor unikernel's image (kernel mirage-tor, from
-#     2.Network/files/qubes-tor.xen) when it is installed already and the
-#     release's build differs; it never installs the unikernel, and never
-#     touches the mirage firewall kernel;
+#   - replaces the Tor unikernel's image (kernel mirage-tor) when it is
+#     installed already and differs, with 2.Network/files/qubes-tor.xen when
+#     the release has it, else with the build MIRAGE_TOR_SHA256 pins,
+#     downloaded from the qubes-mirage-tor release MIRAGE_TOR_RELEASE (a build
+#     of your own is replaced too, unless it is in the release with its
+#     sha256); it never installs the unikernel, and never touches the mirage
+#     firewall kernel;
 #   - installs packages the module needs that are missing in debian-core,
 #     only if apt can do so without removing anything;
 #   - adds Liteqube's policy rules for services no policy line anywhere can

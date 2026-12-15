@@ -46,9 +46,12 @@ whose type differs from the release's, is left as it is. Installation data
 (checksums of secrets, mail accounts) is never written. The plan saves a
 unified diff of every replaced and every kept file.
 The Tor unikernel's image in dom0 (TOR_KERNEL_IMAGE, from 2.Network's
-USE_MIRAGE_TOR) is replaced by the release's build when it is installed
-already and differs; the upgrade never adds it, and never touches the mirage
-firewall kernel.
+USE_MIRAGE_TOR) is replaced when it is installed already and differs: by the
+release's 2.Network/files/qubes-tor.xen when that is there, else by the build
+MIRAGE_TOR_SHA256 pins, downloaded from the qubes-mirage-tor release
+MIRAGE_TOR_RELEASE names (so an installed build of your own is replaced too,
+unless you put it in the release with its sha256). The upgrade never adds the
+image, and never touches the mirage firewall kernel.
 Missing packages are installed, a policy rule is added only for a service no
 policy line anywhere can decide yet (includes followed, and none at all when a
 rule covers every service), and the servicevm and expert-mode features are set.
@@ -658,6 +661,9 @@ def tor_kernel_entry(det):
     src = os.path.join(RELEASE, TOR_KERNEL_SOURCE)
     data = read_bytes(src) if os.path.isfile(src) else None
     if not data:
+        kind, info = dom0_state(TOR_KERNEL_IMAGE)
+        if kind == 'file' and info.split()[-1] == tor_kernel_sha256():
+            return None, None   # already the build MIRAGE_TOR_SHA256 pins
         return None, ('the Tor unikernel is installed, but this release has no %s; its image is left as it is'
                       % TOR_KERNEL_SOURCE)
     if not data.startswith(b'\x7fELF') or b'Solo5' not in data:
@@ -962,6 +968,36 @@ def pinned_files(pins, what, fetch, can_fetch):
             if datas[i] is None:
                 return None, ('notes', '%s is left as it is: %s: %s' % (what, pin['url'], why))
     return datas, None
+
+
+def fetch_tor_kernel(det, qubes, fetch):
+    """When the installed Tor unikernel image is not the build MIRAGE_TOR_SHA256
+    pins and the release has no image of its own (TOR_KERNEL_SOURCE), put the
+    pinned build there for tor_kernel_entry: qubes-tor.xen of the
+    qubes-mirage-tor release MIRAGE_TOR_RELEASE names, downloaded through
+    core-update. An image in the release is never replaced. Returns None, or
+    (kind, text) as pinned_files does."""
+    if not det.get('tor_kernel'):
+        return None
+    want = tor_kernel_sha256()
+    kind, info = dom0_state(TOR_KERNEL_IMAGE)
+    if not want or (kind == 'file' and info.split()[-1] == want):
+        return None     # tor_kernel_entry says why, or it is already that build
+    if os.path.lexists(os.path.join(RELEASE, TOR_KERNEL_SOURCE)):
+        return None     # the release's own image decides
+    what = 'the Tor unikernel image'
+    try:
+        url = _release_setting(TOR_KERNEL_SETTINGS, 'MIRAGE_TOR_URL') or ''
+        release = _release_setting(TOR_KERNEL_SETTINGS, 'MIRAGE_TOR_RELEASE') or ''
+    except ValueError as err:
+        return ('notes', '%s; %s is left as it is' % (err, what))
+    full = '%s/%s/qubes-tor.xen' % (url.rstrip('/'), release)
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', release) or not _PIN_URL.fullmatch(full):
+        return ('notes', 'MIRAGE_TOR_URL and MIRAGE_TOR_RELEASE in %s do not make a download URL; the installed '
+                         'Tor unikernel image is left as it is' % TOR_KERNEL_SETTINGS)
+    pin = {'url': full, 'sha256': want, 'cache': TOR_KERNEL_SOURCE}
+    _, problem = pinned_files([pin], '%s %s' % (what, release), fetch, fetch and VM['UPDATE'] in qubes)
+    return problem
 
 
 def _pinned_in_place(state, pin):
@@ -1485,17 +1521,21 @@ def cmd_plan(state_path, fetch=False):
         die('run detect-core first')
     mods = manifest(det)
     entries, notes = payload_entries(det, mods)
-    kernel, note = tor_kernel_entry(det)
-    if kernel:
-        entries.append(kernel)
-    if note:
-        notes.append(note)
     app = qubesadmin.Qubes()
     qubes = {vm.name: vm for vm in app.domains}
     try:
+        kernel_problem = fetch_tor_kernel(det, qubes, fetch)
         extras = plan_extras(det, qubes, fetch)
     finally:
         stop_update()
+    kernel, note = tor_kernel_entry(det)
+    if kernel:
+        entries.append(kernel)
+    if kernel_problem:
+        extras[kernel_problem[0]].append(kernel_problem[1])
+        note = None     # it says why instead
+    if note:
+        notes.append(note)
     entries += extras['entries']
     usable = [e for e in entries if not e['cls'].startswith('skip')]
     cstates = core_states(sorted(e['path'] for e in usable if e['target'] == 'debian-core'))
