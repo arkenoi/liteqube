@@ -9,10 +9,18 @@ MIRAGE_RELEASE="v0.9.5"
 MIRAGE_URL="https://github.com/mirage/qubes-mirage-firewall/releases/download/"
 MIRAGE_MEM=64
 
-# EXPERIMENTAL: set to "True" to put the qubes-mirage-tor unikernel (VM_TOR_U)
-# between fw-tor and fw-net instead of the Debian core-tor. core-tor is still
-# created (clockvm, Tor Browser control port, obfs4 bridges) but fw-tor no longer
-# uses it. The image has never booted on Xen.
+# Set to "True" to also create fw-tor, a firewall between the Tor qube and the qubes behind it. Off by default:
+# torified qubes attach to the Tor qube directly (netvm core-tor, or core-tor-u with USE_MIRAGE_TOR) and each one
+# gets circuits of its own. Qubes behind fw-tor reach the Tor qube with fw-tor's address, so they share circuits
+# (per destination port: two of them opening port 443 within 10 minutes can share an exit, which can link them).
+# In exchange fw-tor applies their qvm-firewall rules and shields them from a compromised Tor qube. See "Torified
+# qubes" in README.md. An fw-tor from an earlier install is kept, with the qubes behind it.
+USE_FW_TOR="False"
+
+# EXPERIMENTAL: set to "True" to make the qubes-mirage-tor unikernel (VM_TOR_U)
+# the Tor qube of torified qubes, core-update and fw-tor instead of the Debian
+# core-tor. core-tor is still created (clockvm, Whonix workstations, Tor Browser
+# control port, obfs4 bridges). The image has never booted on Xen.
 USE_MIRAGE_TOR="False"
 # The image: your own at MIRAGE_TOR_IMAGE when it is there, else qubes-tor.xen
 # of the qubes-mirage-tor release MIRAGE_TOR_RELEASE, kept in
@@ -77,6 +85,13 @@ https://raw.githubusercontent.com/Whonix/anon-gw-anonymizer-config/d498a4a660762
 
 chmod +x ../.lib/lib.sh
 . ../.lib/lib.sh
+
+# fw-tor with USE_FW_TOR, or when an earlier install left one: it is kept for the qubes behind it
+if [ x"${USE_FW_TOR}" = x"True" ] || vm_exists "${VM_FW_TOR}" ; then
+    WITH_FW_TOR="True"
+else
+    WITH_FW_TOR="False"
+fi
 set -e
 
 vm_fail_if_missing "${VM_CORE}"
@@ -220,21 +235,23 @@ if [ x"${USE_MIRAGE}" = x"True" ] ; then  # Mirage firewall
         qvm-prefs --quiet --set "${VM_FW_NET}" virt_mode pv
     fi
 
-    if ! vm_exists "${VM_FW_TOR}" ; then
-        message "CREATING ${YELLOW}${VM_FW_TOR}"
-        qvm-create --class DispVM --template "${VM_FW_DVM}" --label "${COLOR_WORKERS}" "${VM_FW_TOR}"
-    else
-        message "VM ${YELLOW}${VM_FW_TOR}${PREFIX} ALREADY EXISTS"
-    fi
+    if [ x"${WITH_FW_TOR}" = x"True" ] ; then
+        if ! vm_exists "${VM_FW_TOR}" ; then
+            message "CREATING ${YELLOW}${VM_FW_TOR}"
+            qvm-create --class DispVM --template "${VM_FW_DVM}" --label "${COLOR_WORKERS}" "${VM_FW_TOR}"
+        else
+            message "VM ${YELLOW}${VM_FW_TOR}${PREFIX} ALREADY EXISTS"
+        fi
 
 
-    vm_configure ${VM_FW_TOR} pvh ${MIRAGE_MEM} "" ""
-    qvm-prefs --quiet --set "${VM_FW_TOR}" label "${COLOR_WORKERS}"
-    qvm-prefs --quiet --set "${VM_FW_TOR}" provides_network True
-    if cat /var/lib/qubes/vm-kernels/mirage-firewall/vmlinuz | grep Solo5 >/dev/null 2>&1 ; then
-        qvm-prefs --quiet --set "${VM_FW_TOR}" virt_mode pvh
-    else
-        qvm-prefs --quiet --set "${VM_FW_TOR}" virt_mode pv
+        vm_configure ${VM_FW_TOR} pvh ${MIRAGE_MEM} "" ""
+        qvm-prefs --quiet --set "${VM_FW_TOR}" label "${COLOR_WORKERS}"
+        qvm-prefs --quiet --set "${VM_FW_TOR}" provides_network True
+        if cat /var/lib/qubes/vm-kernels/mirage-firewall/vmlinuz | grep Solo5 >/dev/null 2>&1 ; then
+            qvm-prefs --quiet --set "${VM_FW_TOR}" virt_mode pvh
+        else
+            qvm-prefs --quiet --set "${VM_FW_TOR}" virt_mode pv
+        fi
     fi
 
 else  # Plain linux firewall
@@ -243,13 +260,15 @@ else  # Plain linux firewall
     vm_configure ${VM_FW_NET} pvh 384 "" ""
     qvm-prefs --quiet --set "${VM_FW_NET}" provides_network True
 
-    vm_create "${VM_FW_TOR}" "dispvm"
-    vm_configure ${VM_FW_TOR} pvh 384 "" ""
-    qvm-prefs --quiet --set "${VM_FW_TOR}" provides_network True
+    if [ x"${WITH_FW_TOR}" = x"True" ] ; then
+        vm_create "${VM_FW_TOR}" "dispvm"
+        vm_configure ${VM_FW_TOR} pvh 384 "" ""
+        qvm-prefs --quiet --set "${VM_FW_TOR}" provides_network True
+    fi
 
     message "CONFIGURING ${YELLOW}dom0"
     setup_permissions "${VM_FW_NET}" xorg
-    setup_permissions "${VM_FW_TOR}" xorg
+    [ x"${WITH_FW_TOR}" != x"True" ] || setup_permissions "${VM_FW_TOR}" xorg
 
     message "CONFIGURING ${YELLOW}${VM_CORE}"
     push_from_dir "./default.fw-linux" "${VM_CORE}"
@@ -472,7 +491,7 @@ fi
 
 vm_configure ${VM_TOR} pvh 512 ${VM_FW_NET} ""
 qvm-prefs --quiet --set "${VM_TOR}" provides_network True
-qvm-prefs --quiet --set "${VM_FW_TOR}" netvm "${VM_TOR}"
+[ x"${WITH_FW_TOR}" != x"True" ] || qvm-prefs --quiet --set "${VM_FW_TOR}" netvm "${VM_TOR}"
 qvm-shutdown --quiet --wait --force "${VM_TOR}"
 qvm-start --quiet --skip-if-running "${VM_TOR}"
 qvm-shutdown --quiet --wait --force "${VM_TOR}"
@@ -489,7 +508,7 @@ push_command "${VM_TOR}" "rm -rf /rw/QUARANTINE"
 qvm-shutdown --quiet --wait --force "${VM_TOR}"
 
 
-if [ x"${USE_MIRAGE_TOR}" = x"True" ] ; then  # Tor unikernel instead of core-tor for fw-tor
+if [ x"${USE_MIRAGE_TOR}" = x"True" ] ; then  # Tor unikernel instead of core-tor for torified qubes
 
     check_mirage_tor_image
     message "INSTALLING MIRAGE-TOR TO ${YELLOW}dom0"
@@ -513,13 +532,18 @@ if [ x"${USE_MIRAGE_TOR}" = x"True" ] ; then  # Tor unikernel instead of core-to
     qvm-prefs --quiet --set "${VM_TOR_U}" provides_network True
     qvm-features "${VM_TOR_U}" no-default-kernelopts 1
     qvm-features "${VM_TOR_U}" skip-update 1
-    qvm-prefs --quiet --set "${VM_FW_TOR}" netvm "${VM_TOR_U}"
+    [ x"${WITH_FW_TOR}" != x"True" ] || qvm-prefs --quiet --set "${VM_FW_TOR}" netvm "${VM_TOR_U}"
     # The unikernel sends dom0 the Tor status notices core-tor sends
     add_permission "SignalTor" "${VM_TOR_U}" "dom0" "allow"
     # The unikernel serves SOCKS5 on its own IP:9050, so point the SOCKS users there
     VM_TOR_SOCKS="${VM_TOR_U}"
+    # The Tor qube that torified qubes attach to, and the other one
+    VM_TORIFY="${VM_TOR_U}"
+    VM_TOR_OTHER="${VM_TOR}"
 else
     VM_TOR_SOCKS="${VM_TOR}"
+    VM_TORIFY="${VM_TOR}"
+    VM_TOR_OTHER="${VM_TOR_U}"
 fi
 
 
@@ -530,7 +554,8 @@ if vm_exists "${SYS_WHONIX}" ; then
 fi
 
 vm_create ${VM_UPDATE} dispvm
-vm_configure ${VM_UPDATE} pvh 4096 ${VM_FW_TOR} ""
+# on the Tor qube directly: circuits of its own, not shared with qubes behind fw-tor
+vm_configure ${VM_UPDATE} pvh 4096 ${VM_TORIFY} ""
 qvm-prefs --quiet --set "${VM_UPDATE}" vcpus 2
 # Stupid but this is to keep qubes-global-config happy
 qvm-prefs --quiet --set "${VM_UPDATE}" provides_network True
@@ -544,7 +569,7 @@ add_line dom0 "/etc/qubes/policy.d/50-config-updates.policy" "qubes.UpdatesProxy
 message "SHUTTING DOWN NETWORK QUBES"
 qvm-shutdown --quiet --wait --force "${SYS_FIREWALL}"
 qvm-shutdown --quiet --wait --force "${SYS_NET}"
-qvm-shutdown --quiet --wait --force "${VM_FW_TOR}"
+[ x"${WITH_FW_TOR}" != x"True" ] || qvm-shutdown --quiet --wait --force "${VM_FW_TOR}"
 qvm-shutdown --quiet --wait --force "${VM_TOR}"
 qvm-shutdown --quiet --wait --force "${VM_FW_NET}"
 qvm-shutdown --quiet --wait --force "${VM_NET}"
@@ -576,7 +601,7 @@ sudo sed -i -E '/^proxy=socks5h:\/\/[0-9.]+:9050$/d' /etc/dnf/dnf.conf
 add_line dom0 "/etc/dnf/dnf.conf" "proxy=socks5h://$(qvm-prefs ${VM_TOR_SOCKS} | grep '^ip ' | cut -c26-):9050"
 qvm-shutdown --quiet --wait --force --timeout 60 "${VM_CORE}"
 qvm-shutdown --quiet --wait --force --timeout 60 "${VM_UPDATE}"
-qvm-shutdown --quiet --wait --force --timeout 60 "${VM_FW_TOR}"
+[ x"${WITH_FW_TOR}" != x"True" ] || qvm-shutdown --quiet --wait --force --timeout 60 "${VM_FW_TOR}"
 qvm-shutdown --quiet --wait --force --timeout 60 "${VM_TOR}"
 qvm-shutdown --quiet --wait --force --timeout 60 "${VM_FW_NET}"
 qvm-shutdown --quiet --wait --force --timeout 60 "${VM_NET}"
@@ -635,19 +660,34 @@ message "DONE CUSTOMISING"
 
 message "ADJUSTING MEMORY REQUIREMENTS"
 qvm-shutdown --quiet --wait --force --timeout 60 "${VM_UPDATE}"
-qvm-shutdown --quiet --wait --force --timeout 60 "${VM_FW_TOR}"
+[ x"${WITH_FW_TOR}" != x"True" ] || qvm-shutdown --quiet --wait --force --timeout 60 "${VM_FW_TOR}"
 qvm-shutdown --quiet --wait --force --timeout 60 "${VM_TOR}"
 qvm-shutdown --quiet --wait --force --timeout 60 "${VM_FW_NET}"
 qvm-shutdown --quiet --wait --force --timeout 60 "${VM_NET}"
 if [ x"${USE_MIRAGE}" != x"True" ] ; then  
     qvm-prefs --quiet --set "${VM_FW_NET}" memory "${FW_VM_MEMORY}"
-    qvm-prefs --quiet --set "${VM_FW_TOR}" memory "${FW_VM_MEMORY}"
+    [ x"${WITH_FW_TOR}" != x"True" ] || qvm-prefs --quiet --set "${VM_FW_TOR}" memory "${FW_VM_MEMORY}"
 fi
 qvm-prefs --quiet --set "${VM_NET}" memory "${NET_VM_MEMORY}"
 qvm-prefs --quiet --set "${VM_TOR}" memory "${TOR_VM_MEMORY}"
 qvm-start --quiet --skip-if-running "${VM_NET}"
 sleep 2
 qvm-start --quiet --skip-if-running "${VM_FW_NET}"
+
+
+# Torified qubes are yours to attach: say where, and what is left elsewhere
+message "TO TORIFY A QUBE, SET ITS NETVM TO ${YELLOW}${VM_TORIFY}${PREFIX}: IT GETS CIRCUITS OF ITS OWN"
+if [ x"${WITH_FW_TOR}" = x"True" ] ; then
+    message "QUBES BEHIND ${YELLOW}${VM_FW_TOR}${PREFIX} SHARE CIRCUITS AND GET ITS QVM-FIREWALL RULES (SEE README.md)"
+fi
+# A re-run that switched USE_MIRAGE_TOR leaves qubes on the other Tor qube (Whonix workstations stay on core-tor)
+TOR_OTHER_QUBES=""
+for Q in $(qvm-ls --raw-data --fields NAME,NETVM 2>/dev/null | awk -F'|' -v t="${VM_TOR_OTHER}" '$2 == t {print $1}') ; do
+    qvm-tags "${Q}" list 2>/dev/null | grep -qx anon-vm || TOR_OTHER_QUBES="${TOR_OTHER_QUBES} ${Q}"
+done
+if [ -n "${TOR_OTHER_QUBES}" ] ; then
+    message "STILL ATTACHED TO ${YELLOW}${VM_TOR_OTHER}${PREFIX}:${YELLOW}${TOR_OTHER_QUBES}${PREFIX}. TO MOVE ONE: qvm-prefs <qube> netvm ${VM_TORIFY}"
+fi
 
 
 # TODO recover Tor connection after sleep (adjust time)

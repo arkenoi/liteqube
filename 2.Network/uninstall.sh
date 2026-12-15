@@ -13,7 +13,7 @@ VM_TOR_U="${VM_TOR_U:-core-tor-u}"
 #sudo vi /etc/yum.repos.d/qubes-templates.repo
 
 qvm-shutdown --quiet --wait --force "${VM_UPDATE}"
-qvm-shutdown --quiet --wait --force "${VM_FW_TOR}"
+qvm-shutdown --quiet --wait --force "${VM_FW_TOR}" 2>/dev/null
 qvm-shutdown --quiet --wait --force "${VM_TOR_U}" 2>/dev/null
 qvm-shutdown --quiet --wait --force "${VM_TOR}"
 qvm-shutdown --quiet --wait --force "${VM_FW_NET}"
@@ -77,7 +77,7 @@ for VM in "${VM_UPDATE}" "${VM_FW_NET}" "${VM_NET}" ; do
 done
 
 qvm-remove --force "${VM_UPDATE}"
-qvm-remove --force "${VM_FW_TOR}"
+vm_exists "${VM_FW_TOR}" && qvm-remove --force "${VM_FW_TOR}"
 vm_exists "${VM_TOR_U}" && qvm-remove --force "${VM_TOR_U}"
 qvm-remove --force "${VM_TOR}"
 qvm-remove --force "${VM_FW_NET}"
