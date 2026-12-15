@@ -403,7 +403,7 @@ def print_detection(det):
         print('  Tor unikernel:  kernel %s, used by %s; %s' % (
             TOR_KERNEL, ', '.join(det['tor_kernel_qubes']) or 'no qube',
             ('netvm of %s: %s' % (VM['FW_TOR'], det['fw_tor_netvm'])) if det.get('fw_tor_netvm')
-            else '%s has no netvm or does not exist' % VM['FW_TOR']))
+            else ('%s has no netvm' % VM['FW_TOR']) if det.get('fw_tor') else 'no %s' % VM['FW_TOR']))
     old = [p for p in det['policy_files'] if p != POLICY_FILE]
     if old:
         print('  Older policy files (left as they are): ' + ', '.join(old))
@@ -465,14 +465,42 @@ def cmd_detect(state_path):
     image = dom0_path(TOR_KERNEL_IMAGE)
     det['tor_kernel'] = os.path.isfile(image) and not os.path.islink(image)
     det['tor_kernel_qubes'], det['fw_tor_netvm'] = [], None
+    det['fw_tor'] = exists('FW_TOR')
+    if det['fw_tor']:
+        try:
+            netvm = qubes[VM['FW_TOR']].netvm
+            det['fw_tor_netvm'] = str(netvm) if netvm else None
+        except Exception:
+            pass
     if det['tor_kernel']:
         det['tor_kernel_qubes'] = tor_kernel_users(qubes.values())
-        if exists('FW_TOR'):
+    # Qubes behind fw-tor reach the Tor qube with fw-tor's address, as one client: they share circuits. The
+    # installers no longer create fw-tor; they attach torified qubes to the Tor qube directly.
+    if det['fw_tor']:
+        # the Tor qube behind fw-tor, if it is one: core-tor, or a qube running the Tor unikernel
+        tor = det['fw_tor_netvm']
+        if tor not in [VM['TOR']] + det['tor_kernel_qubes']:
+            tor = VM['TOR']
+        users, workstations = [], []
+        for name, vm in sorted(qubes.items()):
             try:
-                netvm = qubes[VM['FW_TOR']].netvm
-                det['fw_tor_netvm'] = str(netvm) if netvm else None
+                netvm = getattr(vm, 'netvm', None)
+                anon = 'anon-vm' in vm.tags
             except Exception:
-                pass
+                netvm, anon = None, False
+            # core-update gets a line of its own in the plan
+            if netvm and str(netvm) == VM['FW_TOR'] and name not in (VM['FW_TOR'], VM['UPDATE']):
+                (workstations if anon else users).append(name)
+        if users:
+            det['notes'].append('behind %s, and so sharing its circuits (per destination port): %s. This release '
+                                'no longer creates %s: a qube attached to the Tor qube directly (qvm-prefs <qube> '
+                                'netvm %s) gets circuits of its own. See "Torified qubes" in README.md'
+                                % (VM['FW_TOR'], ', '.join(users), VM['FW_TOR'], tor))
+        if workstations:
+            det['notes'].append('Whonix workstations behind %s: %s. sdwdate needs %s directly (it asks its netvm\'s '
+                                'own address): %s' % (VM['FW_TOR'], ', '.join(workstations), VM['TOR'],
+                                                      ' ; '.join('qvm-prefs %s netvm %s' % (w, VM['TOR'])
+                                                                 for w in workstations)))
     det['net_wifi'] = None      # filled in by detect-core
     det['torified'] = None
     det['core_checked'] = False
@@ -1297,7 +1325,9 @@ def manifest(det):
         m['payload'] = ['default.first']
         if det['firewall'] == 'linux':
             m['payload'].append('default.fw-linux')
-            m['rules'] += _setup_permissions(VM['FW_NET'], 'xorg') + _setup_permissions(VM['FW_TOR'], 'xorg')
+            m['rules'] += _setup_permissions(VM['FW_NET'], 'xorg')
+            if det.get('fw_tor'):
+                m['rules'] += _setup_permissions(VM['FW_TOR'], 'xorg')
         if det['net_class'] and det['net_wifi'] is not None:
             kind = 'net' if det['net_wifi'] else 'wired'
             disp = 'dispvm' if det['net_class'] == 'DispVM' else 'appvm'
@@ -1653,6 +1683,18 @@ def cmd_plan(state_path, fetch=False):
                     prefs.append('%s memory is %s; this release installs it with %s' % (name, vm.memory, memory))
                 if virt and str(getattr(vm, 'virt_mode', '')) != virt:
                     prefs.append('%s virt_mode is %s; this release installs it with %s' % (name, vm.virt_mode, virt))
+    # The installer attaches core-update to the Tor qube directly; earlier ones put it behind fw-tor
+    if '2.Network' in det['modules'] and VM['UPDATE'] in qubes and HOLDER_TAG not in qubes[VM['UPDATE']].tags:
+        netvm = getattr(qubes[VM['UPDATE']], 'netvm', None)
+        if netvm and str(netvm) == VM['FW_TOR']:
+            tor = getattr(qubes[VM['FW_TOR']], 'netvm', None) if VM['FW_TOR'] in qubes else None
+            tor = str(tor) if tor else ''
+            # only a Tor qube: core-tor, or a qube running the Tor unikernel
+            if tor != VM['TOR'] and not (tor in qubes and str(getattr(qubes[tor], 'kernel', None) or '') == TOR_KERNEL):
+                tor = VM['TOR']
+            prefs.append('%s has netvm %s, so its downloads share circuits with the qubes behind %s. This release '
+                         'attaches it to the Tor qube directly: qvm-prefs %s netvm %s'
+                         % (VM['UPDATE'], VM['FW_TOR'], VM['FW_TOR'], VM['UPDATE'], tor))
     # Older 5.Storage installers with iSCSI configured core-decrypt instead of core-iscsi, putting it on fw-net
     if '5.Storage' in det['modules'] and VM['DECRYPT'] in qubes and HOLDER_TAG not in qubes[VM['DECRYPT']].tags:
         netvm = getattr(qubes[VM['DECRYPT']], 'netvm', None)

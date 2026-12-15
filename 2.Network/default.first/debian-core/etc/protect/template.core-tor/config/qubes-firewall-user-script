@@ -37,6 +37,27 @@ if [[ -r /etc/tor/whonix-workstation-ports ]]; then
 fi
 
 # Create client-dnat chain if not exists
+# Qubes' anti-spoofing (qubes-antispoof.nft): a downstream qube may send only from its own address. rc.local's
+# "nft flush table qubes" removes these rules but keeps the sets that vif-route-qubes fills, so put them back.
+# Without them a qube attached here could send from a forged address, and Tor's answer (the DNSPort's reply, a
+# SYN-ACK) would leave through eth0 to that address, from the real IP.
+nft list set ip qubes downstream >/dev/null 2>&1 || nft add set ip qubes downstream { type ipv4_addr \; }
+nft list set ip qubes allowed >/dev/null 2>&1 || nft add set ip qubes allowed { type ifname . ipv4_addr \; }
+nft list chain ip qubes antispoof >/dev/null 2>&1 || nft add chain ip qubes antispoof
+nft list chain ip qubes prerouting >/dev/null 2>&1 || nft add chain ip qubes prerouting { type filter hook prerouting priority raw \; policy accept \; }
+nft flush chain ip qubes antispoof
+nft add rule ip qubes antispoof iifname . ip saddr @allowed accept
+nft add rule ip qubes antispoof counter drop
+nft flush chain ip qubes prerouting
+nft add rule ip qubes prerouting iifgroup 2 goto antispoof
+nft add rule ip qubes prerouting ip saddr @downstream counter drop
+
+# Backstop: nothing that came in from a downstream qube is answered through eth0. Tor's own connections leave in
+# their original direction; a reply that leaves through eth0 can only be one to a forged source address.
+nft list chain ip qubes egress >/dev/null 2>&1 || nft add chain ip qubes egress { type filter hook output priority filter \; policy accept \; }
+nft flush chain ip qubes egress
+nft add rule ip qubes egress oifname "eth0" ct direction reply counter drop
+
 nft list chain ip qubes client-dnat >/dev/null 2>&1 || nft add chain ip qubes client-dnat { type nat hook prerouting priority -150 \; policy accept \; }
 
 # Whonix-Workstation expects its gateway at the hardcoded 10.152.152.10; serve those ports here, before the TransPort

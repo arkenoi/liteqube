@@ -45,9 +45,21 @@ if [ -n "$MAIL_CHECK_INTERVAL" ] ; then
     systemctl --user enable liteqube-checkmail 2>/dev/null
 fi
 
+# Mail goes through Tor on circuits of its own: on the Tor qube that core-update uses (core-tor, or the Tor
+# unikernel's qube with 2.Network's USE_MIRAGE_TOR), not behind fw-tor, whose qubes share their circuits. Only a
+# Tor qube is taken: core-tor, or a qube that runs the Tor unikernel (kernel mirage-tor); anything else, core-tor.
+MAIL_NETVM="$(qvm-prefs "${VM_UPDATE}" netvm 2>/dev/null || true)"
+[ x"${MAIL_NETVM}" != x"${VM_FW_TOR}" ] || MAIL_NETVM="$(qvm-prefs "${VM_FW_TOR}" netvm 2>/dev/null || true)"
+if [ x"${MAIL_NETVM}" != x"${VM_TOR}" ] && [ x"$(qvm-prefs "${MAIL_NETVM}" kernel 2>/dev/null || true)" != x"mirage-tor" ] ; then
+    MAIL_NETVM="${VM_TOR}"
+fi
+if ! vm_exists "${MAIL_NETVM}" ; then
+    message "ERROR: NO TOR QUBE ${YELLOW}${MAIL_NETVM}${PREFIX} FOR THE MAIL QUBES, INSTALL 2.Network FIRST"
+    exit 1
+fi
+
 vm_exists "${VM_GETMAIL}" && qvm-shutdown --quiet --wait --force "${VM_GETMAIL}" || ( vm_create "${VM_GETMAIL}" "appvm" ; VM_GETMAIL_CREATED="True" )
-vm_configure "${VM_GETMAIL}" "pvh" 320 "${VM_FW_TOR}" ''
-vm_exists "${VM_FW_TOR}"|| qvm-prefs --quiet --default "${VM_GETMAIL}" netvm
+vm_configure "${VM_GETMAIL}" "pvh" 320 "${MAIL_NETVM}" ''
 push_command "${VM_GETMAIL}" "rm -rf /rw/QUARANTINE"
 push_files "${VM_GETMAIL}"
 qvm-shutdown --quiet --wait --force "${VM_GETMAIL}"
@@ -73,8 +85,7 @@ push_command "${VM_GETMAIL}" "rm -rf /rw/QUARANTINE"
 qvm-shutdown --quiet --wait --force "${VM_GETMAIL}"
 
 vm_exists "${VM_SENDMAIL}" && qvm-shutdown --quiet --wait --force "${VM_SENDMAIL}" || vm_create "${VM_SENDMAIL}" "dispvm"
-vm_configure "${VM_SENDMAIL}" "pvh" 256 "${VM_FW_TOR}" ''
-vm_exists "${VM_FW_TOR}"|| qvm-prefs --quiet --default "${VM_SENDMAIL}" netvm
+vm_configure "${VM_SENDMAIL}" "pvh" 256 "${MAIL_NETVM}" ''
 
 for I in 1 2 3 4 5 6 7 8 9 10 ; do
     eval SENDER=\"\$SENDER_${I}\"
