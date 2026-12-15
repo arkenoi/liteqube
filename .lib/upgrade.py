@@ -1158,12 +1158,14 @@ def manifest(det):
                        _setup_permissions(VM['UPDATE'], 'xorg'))
         m['obsolete'] = [('liteqube.WiFiRequesttAP', VM['TOR'], VM['NET'], 'allow')]
         m['features'] = [VM['NET'], VM['TOR'], VM['UPDATE'], VM['FW_NET'], VM['FW_TOR']]
-        m['prefs'] = {VM['NET']: ('hvm', 384), VM['TOR']: ('pvh', 512), VM['UPDATE']: ('pvh', 4096)}
+        # as 2.Network/install.sh leaves them: its last step sets core-net, core-tor and (Linux firewall)
+        # fw-net and fw-tor to NET_VM_MEMORY, TOR_VM_MEMORY and FW_VM_MEMORY
+        m['prefs'] = {VM['NET']: ('hvm', 384), VM['TOR']: ('pvh', 256), VM['UPDATE']: ('pvh', 4096)}
         if det['firewall'] == 'mirage':
             m['features'] += [VM['FW_BASE'], VM['FW_DVM']]
             m['prefs'].update({VM['FW_NET']: (None, 64), VM['FW_TOR']: (None, 64)})
         elif det['firewall'] == 'linux':
-            m['prefs'].update({VM['FW_NET']: ('pvh', 384), VM['FW_TOR']: ('pvh', 384)})
+            m['prefs'].update({VM['FW_NET']: ('pvh', 184), VM['FW_TOR']: ('pvh', 184)})
 
     if '3.USB' in det['modules']:
         m = module('3.USB')
