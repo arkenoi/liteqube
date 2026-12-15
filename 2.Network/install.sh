@@ -30,9 +30,9 @@ USE_MIRAGE_TOR="False"
 # image against it too. For a build of your own, put it at MIRAGE_TOR_IMAGE and
 # set MIRAGE_TOR_SHA256 to its sha256.
 MIRAGE_TOR_URL="https://github.com/arkenoi/qubes-mirage-tor/releases/download"
-MIRAGE_TOR_RELEASE="v0.1.0"
+MIRAGE_TOR_RELEASE="v0.2.0"
 MIRAGE_TOR_IMAGE="./files/qubes-tor.xen"
-MIRAGE_TOR_SHA256="82ff8c677e256913589a61fd4f2a3ad58c7fb9d3f4796f74f8d1af138b229c61"
+MIRAGE_TOR_SHA256="f76c36516aea00773c4790f98bd10e18e837352f28ef8b6b0966d923b5fdbe1c"
 MIRAGE_TOR_MEM=96
 VM_TOR_U="core-tor-u"
 
