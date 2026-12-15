@@ -327,6 +327,8 @@ dom0_download()
     _URL="${1}"
     _DEST="${2}"
     _SHA256URL="${3}"
+    # set anew on every call: only a core-update made here for this download is removed again
+    _UPDATE_AUTOREMOVE=""
     if ! vm_exists "${VM_UPDATE}" ; then 
         message "${VM_UPDATE} does not exist yet, making a temporary one"
         _UPDATE_AUTOREMOVE="True"
@@ -518,16 +520,19 @@ purge_packages()
     [ $# -gt 0 ] || return 0
     qvm-start --quiet --skip-if-running "${_PP_VM}"
     qrexec-client -d "${_PP_VM}" root:"/bin/sh -s $*" <<'LQ_PURGE'
+# the script comes on stdin: nothing below may read it
+export DEBIAN_FRONTEND=noninteractive
 for P in "$@" ; do
-    [ "$(dpkg-query -W -f='${db:Status-Status}' "$P" 2>/dev/null)" = installed ] || continue
-    OTHERS="$(apt-get -s -q purge "$P" 2>/dev/null | awk -v p="$P" '($1 == "Purg" || $1 == "Remv") && $2 != p { printf "%s ", $2 }')"
+    [ "$(dpkg-query -W -f='${db:Status-Status}' "$P" </dev/null 2>/dev/null)" = installed ] || continue
+    # what else the purge would take; packages of this same list may go
+    OTHERS="$(apt-get -s -q purge "$P" </dev/null 2>/dev/null | awk -v p="$P" -v list=" $* " '($1 == "Purg" || $1 == "Remv") && $2 != p && !index(list, " " $2 " ") { printf "%s ", $2 }')"
     if [ -n "$OTHERS" ] ; then
         echo "KEEPING $P: purging it would also remove $OTHERS"
         continue
     fi
-    apt-get -q -y purge "$P" >/dev/null 2>&1 || echo "COULD NOT PURGE $P"
+    apt-get -q -y purge "$P" </dev/null >/dev/null 2>&1 || echo "COULD NOT PURGE $P"
 done
-apt-get -q -y autoremove --purge >/dev/null 2>&1 || true
+apt-get -q -y autoremove --purge </dev/null >/dev/null 2>&1 || true
 LQ_PURGE
 }
 

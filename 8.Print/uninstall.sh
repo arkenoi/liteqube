@@ -11,7 +11,7 @@ qvm-shutdown --quiet --wait --force "${VM_PRINT}" 2>/dev/null
 vm_release_netvm "${VM_PRINT}"
 qvm-remove --force "${VM_PRINT}"
 if vm_exists "${VM_PRINT}" ; then
-    message "ERROR: ${YELLOW}${VM_PRINT}${PREFIX} COULD NOT BE REMOVED, NOTHING ELSE WAS CHANGED"
+    message "ERROR: ${YELLOW}${VM_PRINT}${PREFIX} COULD NOT BE REMOVED. IT WAS SHUT DOWN AND QUBES USING IT AS NETVM NOW USE THE DEFAULT NETVM; ITS FILES, PACKAGES AND POLICY RULES ARE LEFT IN PLACE"
     exit 1
 fi
 
