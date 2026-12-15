@@ -12,13 +12,18 @@ MIRAGE_MEM=64
 # EXPERIMENTAL: set to "True" to put the qubes-mirage-tor unikernel (VM_TOR_U)
 # between fw-tor and fw-net instead of the Debian core-tor. core-tor is still
 # created (clockvm, Tor Browser control port, obfs4 bridges) but fw-tor no longer
-# uses it. Needs files/qubes-tor.xen built from qubes-mirage-tor (no release yet).
+# uses it. The image has never booted on Xen.
 USE_MIRAGE_TOR="False"
+# The image: MIRAGE_TOR_IMAGE when it is there, else qubes-tor.xen of the
+# qubes-mirage-tor release MIRAGE_TOR_RELEASE, downloaded into
+# MIRAGE_TOR_IMAGE. Either way it is installed only if its sha256 is
+# MIRAGE_TOR_SHA256 (the release notes give it); upgrade.sh checks a new image
+# against it too. For a build of your own, put it at MIRAGE_TOR_IMAGE and set
+# MIRAGE_TOR_SHA256 to its sha256.
+MIRAGE_TOR_URL="https://github.com/arkenoi/qubes-mirage-tor/releases/download"
+MIRAGE_TOR_RELEASE="v0.1.0"
 MIRAGE_TOR_IMAGE="./files/qubes-tor.xen"
-# sha256 of that image (sha256sum in the qube that built it, or the value
-# in qubes-mirage-tor's README for that commit). Required: the image is
-# not installed without it. upgrade.sh checks a new image against it too.
-MIRAGE_TOR_SHA256=""
+MIRAGE_TOR_SHA256="82ff8c677e256913589a61fd4f2a3ad58c7fb9d3f4796f74f8d1af138b229c61"
 MIRAGE_TOR_MEM=96
 VM_TOR_U="core-tor-u"
 
@@ -82,6 +87,19 @@ vm_fail_if_missing "${VM_KEYS}"
 # upgrade.sh and lq-mirage-tor.sh), and the build MIRAGE_TOR_SHA256 names
 check_mirage_tor_image()
 {
+    # Not there: the pinned release's image, downloaded through core-update (as
+    # mirage-firewall is), kept only with the pinned sha256. An image that is
+    # there is never replaced: it has to pass the checks below as it is.
+    if ! [ -e "${MIRAGE_TOR_IMAGE}" ] && [ -n "${MIRAGE_TOR_SHA256}" ] ; then
+        _MT_URL="${MIRAGE_TOR_URL%/}/${MIRAGE_TOR_RELEASE}/qubes-tor.xen"
+        message "DOWNLOADING THE TOR UNIKERNEL ${YELLOW}${MIRAGE_TOR_RELEASE}"
+        dom0_download "${_MT_URL}" "${MIRAGE_TOR_IMAGE}"
+        if ! echo "${MIRAGE_TOR_SHA256}  ${MIRAGE_TOR_IMAGE}" | sha256sum --check --status ; then
+            rm -f "${MIRAGE_TOR_IMAGE}"
+            message "ERROR: ${YELLOW}${_MT_URL}${PREFIX} IS MISSING OR NOT THE BUILD MIRAGE_TOR_SHA256 NAMES, EXITING"
+            exit 1
+        fi
+    fi
     if ! [ -s "${MIRAGE_TOR_IMAGE}" ] ; then
         message "USE_MIRAGE_TOR IS SET BUT ${YELLOW}${MIRAGE_TOR_IMAGE}${PREFIX} IS MISSING, EXITING"
         exit 1

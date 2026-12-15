@@ -1,0 +1,2 @@
+# The Tor unikernel's image, downloaded by install.sh and upgrade.sh (USE_MIRAGE_TOR)
+qubes-tor.xen
