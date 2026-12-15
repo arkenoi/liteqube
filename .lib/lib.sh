@@ -439,39 +439,96 @@ cleanup_file()
     fi
 }
 
-# Remove from ${LQ_POLICYFILE} every rule whose source or target is one of the given qubes: the rules
-# the installers wrote for the qubes an uninstaller removes. Names are compared as whole fields, so
-# core-tor does not match core-tor-u, and a name that appears only in a rule's parameters (target=,
-# default_target=) does not count. Comments, blank lines and !include lines stay. The new file
+# Drop rules from policy file $1. $2 is an awk program over the rule lines that counts the rules it
+# drops in "gone" and prints the others; comments, blank lines and ! lines are kept before it sees
+# them, and its -v assignments follow as further arguments. When rules were dropped, the new file
 # replaces the old one in a single rename, with the same owner and mode, once qubes-policy-lint
-# accepts it.
+# accepts it. ${_PF_WHAT} names the rules in messages.
+_policy_filter()
+{
+    _PF_FILE="${1}"
+    _PF_PROGRAM="${2}"
+    shift 2
+    [ -f "${_PF_FILE}" ] || return 0
+    _PF_OLD="$(mktemp)" || return 1
+    _PF_NEW="$(mktemp --suffix=.policy)" || { rm -f "${_PF_OLD}" ; return 1 ; }
+    _PF_STAGE="$(dirname "${_PF_FILE}")/.$(basename "${_PF_FILE}").lq-new"
+    if ! sudo cat "${_PF_FILE}" > "${_PF_OLD}" ; then
+        message "ERROR: COULD NOT READ ${YELLOW}${_PF_FILE}${PREFIX}, ${_PF_WHAT} STAY"
+    else
+        _PF_GONE="$(awk "$@" -v out="${_PF_NEW}" '
+            /^[ \t]*$/ || /^[ \t]*[#!]/ { print > out ; next }
+            '"${_PF_PROGRAM}"'
+            END { print gone + 0 }' "${_PF_OLD}")"
+        if [ -z "${_PF_GONE}" ] ; then
+            message "ERROR: COULD NOT FILTER ${YELLOW}${_PF_FILE}${PREFIX}, ${_PF_WHAT} STAY"
+        elif [ "${_PF_GONE}" -eq 0 ] ; then
+            :
+        elif command -v qubes-policy-lint >/dev/null 2>&1 && ! qubes-policy-lint "${_PF_NEW}" >/dev/null 2>&1 ; then
+            message "ERROR: ${YELLOW}${_PF_FILE}${PREFIX} WOULD NOT PASS qubes-policy-lint, ${_PF_WHAT} STAY"
+        elif sudo install -T -m "$(sudo stat -c %a "${_PF_FILE}")" -o "$(sudo stat -c %u "${_PF_FILE}")" \
+                    -g "$(sudo stat -c %g "${_PF_FILE}")" "${_PF_NEW}" "${_PF_STAGE}" && \
+             sudo mv -f -T "${_PF_STAGE}" "${_PF_FILE}" ; then
+            message "REMOVED ${_PF_WHAT} FROM ${YELLOW}${_PF_FILE}"
+        else
+            sudo rm -f "${_PF_STAGE}"
+            message "ERROR: COULD NOT UPDATE ${YELLOW}${_PF_FILE}${PREFIX}, ${_PF_WHAT} STAY"
+        fi
+    fi
+    rm -f "${_PF_OLD}" "${_PF_NEW}"
+    return 0
+}
+
+# Remove from ${LQ_POLICYFILE} every rule whose source or target is one of the given qubes: the rules
+# the installers wrote for the qubes an uninstaller removes. With --service SERVICE first, only the
+# rules of that service. Names are compared as whole fields, so core-tor does not match core-tor-u,
+# and a name that appears only in a rule's parameters (target=, default_target=) does not count.
 remove_permissions_of()
 {
-    [ $# -gt 0 ] && [ -f "${LQ_POLICYFILE}" ] || return 0
-    _RPO_OLD="$(mktemp)" || return 1
-    _RPO_NEW="$(mktemp --suffix=.policy)" || { rm -f "${_RPO_OLD}" ; return 1 ; }
-    _RPO_STAGE="$(dirname "${LQ_POLICYFILE}")/.$(basename "${LQ_POLICYFILE}").lq-new"
-    if ! sudo cat "${LQ_POLICYFILE}" > "${_RPO_OLD}" ; then
-        message "ERROR: COULD NOT READ ${YELLOW}${LQ_POLICYFILE}${PREFIX}, ITS RULES FOR ${YELLOW}$*${PREFIX} STAY"
-    elif ! awk -v qubes=" $* " '
-            /^[ \t]*$/ || /^[ \t]*[#!]/ { print ; next }
-            index(qubes, " " $3 " ") || index(qubes, " " $4 " ") { next }
-            { print }' "${_RPO_OLD}" > "${_RPO_NEW}" ; then
-        message "ERROR: COULD NOT FILTER ${YELLOW}${LQ_POLICYFILE}${PREFIX}, ITS RULES FOR ${YELLOW}$*${PREFIX} STAY"
-    elif cmp -s "${_RPO_OLD}" "${_RPO_NEW}" ; then
-        :
-    elif command -v qubes-policy-lint >/dev/null 2>&1 && ! qubes-policy-lint "${_RPO_NEW}" >/dev/null 2>&1 ; then
-        message "ERROR: ${YELLOW}${LQ_POLICYFILE}${PREFIX} WOULD NOT PASS qubes-policy-lint, ITS RULES FOR ${YELLOW}$*${PREFIX} STAY"
-    elif sudo install -T -m "$(sudo stat -c %a "${LQ_POLICYFILE}")" -o "$(sudo stat -c %u "${LQ_POLICYFILE}")" \
-                -g "$(sudo stat -c %g "${LQ_POLICYFILE}")" "${_RPO_NEW}" "${_RPO_STAGE}" && \
-         sudo mv -f -T "${_RPO_STAGE}" "${LQ_POLICYFILE}" ; then
-        message "REMOVED THE POLICY RULES OF ${YELLOW}$*"
-    else
-        sudo rm -f "${_RPO_STAGE}"
-        message "ERROR: COULD NOT UPDATE ${YELLOW}${LQ_POLICYFILE}${PREFIX}, ITS RULES FOR ${YELLOW}$*${PREFIX} STAY"
+    _RPO_SERVICE=""
+    if [ x"${1-}" = x"--service" ] ; then
+        _RPO_SERVICE="${2}"
+        shift 2
     fi
-    rm -f "${_RPO_OLD}" "${_RPO_NEW}"
-    return 0
+    [ $# -gt 0 ] || return 0
+    _PF_WHAT="THE POLICY RULES OF ${YELLOW}$*${PREFIX}"
+    _policy_filter "${LQ_POLICYFILE}" '
+        (service == "" || $1 == service) && (index(qubes, " " $3 " ") || index(qubes, " " $4 " ")) { gone++ ; next }
+        { print > out }' -v qubes=" $* " -v service="${_RPO_SERVICE}"
+}
+
+# Remove from policy file $1 the rules that send calls to qube $2 with target= or default_target=, as
+# the update proxy rules Qubes Global Config writes do, so that the rules behind them apply again.
+remove_redirects_to()
+{
+    [ -n "${2-}" ] || return 0
+    _PF_WHAT="THE RULES THAT SEND CALLS TO ${YELLOW}${2}${PREFIX}"
+    _policy_filter "${1}" '
+        { for (i = 6 ; i <= NF ; i++) if ($i == "target=" qube || $i == "default_target=" qube) { gone++ ; next } }
+        { print > out }' -v qube="${2}"
+}
+
+# Purge the given packages from qube $1, one at a time: names that are not installed, or that apt
+# does not know, are skipped, and a package whose purge would also remove others is kept and named.
+# Then apt removes what no package needs any more.
+purge_packages()
+{
+    _PP_VM="${1}"
+    shift
+    [ $# -gt 0 ] || return 0
+    qvm-start --quiet --skip-if-running "${_PP_VM}"
+    qrexec-client -d "${_PP_VM}" root:"/bin/sh -s $*" <<'LQ_PURGE'
+for P in "$@" ; do
+    [ "$(dpkg-query -W -f='${db:Status-Status}' "$P" 2>/dev/null)" = installed ] || continue
+    OTHERS="$(apt-get -s -q purge "$P" 2>/dev/null | awk -v p="$P" '($1 == "Purg" || $1 == "Remv") && $2 != p { printf "%s ", $2 }')"
+    if [ -n "$OTHERS" ] ; then
+        echo "KEEPING $P: purging it would also remove $OTHERS"
+        continue
+    fi
+    apt-get -q -y purge "$P" >/dev/null 2>&1 || echo "COULD NOT PURGE $P"
+done
+apt-get -q -y autoremove --purge >/dev/null 2>&1 || true
+LQ_PURGE
 }
 
 install_settings()
