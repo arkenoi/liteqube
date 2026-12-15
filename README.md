@@ -139,10 +139,29 @@ A few installation notes:
  - usbguard is initially set in permissive mode, since most modern computers rely on USB input. If you have ps/2 input devices and want more tight USB security, adjust rules.conf accordingly.
 
 ### Network
-This script will create two firewalls (fw-net and fw-tor, equivalent of sys-firewall), network qube (core-net, equivalent of sys-net), tor qube (core-tor, equivalent of whonix-gw) and a separate qube to handle system updates (core-update).
+This script will create a firewall (fw-net, equivalent of sys-firewall), network qube (core-net, equivalent of sys-net), tor qube (core-tor, equivalent of whonix-gw) and a separate qube to handle system updates (core-update).
 
-Two firewall options are offered, linux-based firewall and mirage-firewall, with mirage-firewall installed by default. Two firewalls are created by default: fw-net shields the whole system from core-net and fw-tor shields torified qubes from core-tor. That's extra-secure setup, fw-tor is not strictly necessary and can be deleted, in which case you need to set core-tor as network vm for core-update. Once firewall is set up you can set fw-tor (or core-tor) as net vm for any qube you want to torify.
+Two firewall options are offered, linux-based firewall and mirage-firewall, with mirage-firewall installed by default. fw-net shields the whole system from core-net. To torify a qube, set its net vm to core-tor (or to core-tor-u, the experimental Tor unikernel, with `USE_MIRAGE_TOR`): each qube attached there gets circuits of its own. core-update is attached there too. A second firewall in front of the Tor qube, fw-tor, is no longer created by default: qubes behind it share their circuits. See [Torified qubes](#torified-qubes-each-on-its-own-or-sharing-fw-tor) for the tradeoff, and `USE_FW_TOR` in 2.Network/install.sh to create it anyway.
 However, mirage-firewall seems to be "fragile" to netvm restarts (and sometimes even access point changes), and needs to be restarted itself each time. I will probably add a watchdog to handle this.
+
+#### Torified qubes: each on its own, or sharing fw-tor
+
+The Tor qube tells its clients apart by their address, and keeps each client's streams on circuits of its own (core-tor's `IsolateClientAddr`; core-tor-u does the same). A qube attached to the Tor qube directly is a client of its own. fw-tor NATs every qube behind it to fw-tor's address, so the Tor qube sees all of them as one client. This is the tradeoff:
+
+| | attached to the Tor qube directly (the default) | behind fw-tor (`USE_FW_TOR="True"`) |
+|---|---|---|
+| circuits | its own | shared with every other qube behind fw-tor, per destination port: two of them opening port 443 within 10 minutes can share a circuit, and its exit can link them, e.g. your logged-in qube with your anonymous one |
+| SOCKS streams | isolated by port and credentials | the same: the port and the credentials travel inside the connection |
+| core-tor-u: DNS mappings | its own | shared by all of them |
+| qvm-firewall rules | not applied (core-tor does not apply them to what it sends through Tor; core-tor-u has none) | applied by fw-tor |
+| a compromised qube | talks to the Tor qube's network driver and link layer | talks to fw-tor's; the Tor qube sees only the TCP and DNS fw-tor passes |
+| a compromised Tor qube | is the backend of the qube's network device, and can open connections to it | reaches the qube only through fw-tor, with replies to the qube's own connections |
+
+What fw-tor cannot shield is what it has to pass: every connection the qubes open, which the Tor qube terminates (transparently or as SOCKS), and DNS. The last row is the shield it adds, and it only matters once the Tor qube is compromised, when anonymity is lost anyway: a compromised Tor qube sees every destination and can send traffic around Tor. It still protects what is inside the qubes. That counts for more with core-tor, a Linux kernel running C tor, than with core-tor-u, a unikernel in OCaml that drops anything but TCP and DNS itself and forwards nothing between its clients. NAT adds nothing to the shield; it is what hides which qube a connection comes from, and so what joins their circuits.
+
+core-tor-u's other limits (connections, streams, circuits) are totals over all its clients in v0.1.0, the image `MIRAGE_TOR_RELEASE` pins now: one qube can use a limit up for every other, attached directly or not. qubes-mirage-tor's next image gives each client at most half of each limit and serves Whonix's SOCKS ports too; it is not released yet.
+
+So: attach qubes that must not be linked to the Tor qube directly. Put behind fw-tor only qubes that may share circuits and want its rules or its shield. Whonix workstations always attach to core-tor directly (see below). An fw-tor from an earlier install is kept by the installer, with the qubes behind it, and `upgrade.sh --check` names them; to give one of them circuits of its own: `qvm-prefs <qube> netvm core-tor` (or `core-tor-u`). To remove fw-tor once nothing uses it: `qvm-remove fw-tor`.
 
 Network qube core-net is disposable by default, it can be switched to normal appvm in the installation script settings. Disposable core-net makes it more secure but also means any new access points will not be saved automatically. You will need to manually add any newly added access points to either debian-core or core-keys, more on this below.
 
