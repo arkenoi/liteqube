@@ -37,6 +37,13 @@ if [ -d /tmp/liteqube-rollback.2 ] ; then
 else
     message "ROLLBACK DIRECTORY NOT FOUND"
 fi
+remove_permissions_of "${VM_NET}" "${VM_TOR}" "${VM_UPDATE}" "${VM_FW_NET}" "${VM_FW_TOR}" "${VM_FW_DVM}" "${VM_FW_BASE}"
+# install.sh pointed the templates' update proxy at core-update in the Global Config file; without the
+# rollback copy, drop those rules so that the Qubes defaults apply again
+if grep -qsE "target=${VM_UPDATE}([[:space:]]|\$)" /etc/qubes/policy.d/50-config-updates.policy ; then
+    remove_redirects_to /etc/qubes/policy.d/50-config-updates.policy "${VM_UPDATE}"
+    message "CHECK THE UPDATE PROXY OF YOUR TEMPLATES IN ${YELLOW}Qubes Global Config"
+fi
 
 message "MOVING WHONIX WORKSTATIONS BACK TO ${YELLOW}${SYS_WHONIX}"
 qvm-ls --raw-data --tags anon-vm --fields NAME,NETVM 2>/dev/null | while IFS='|' read -r VM NETVM ; do

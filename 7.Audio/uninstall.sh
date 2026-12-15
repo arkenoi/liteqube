@@ -20,26 +20,17 @@ push_command "${VM_CORE}" "rm /etc/qubes-rpc/liteqube.SoundVolume 2>/dev/null 1>
 push_command "${VM_CORE}" "rm -f /lib/systemd/system/liteqube-pulseaudio-*.service /lib/systemd/system/liteqube-sound-*.service 2>/dev/null 1>&2"
 if vm_exists "${VM_RDP}" ; then
     message "${VM_RDP} STILL USES PIPEWIRE, KEEPING ITS PACKAGES AND liteqube-pipewire.service"
-    push_command "${VM_CORE}" "apt-get -q -y purge --autoremove pulsemixer qubes-audio-daemon"
+    purge_packages "${VM_CORE}" pulsemixer qubes-audio-daemon
 else
     push_command "${VM_CORE}" "rm -f /lib/systemd/system/liteqube-pipewire.service 2>/dev/null 1>&2"
-    push_command "${VM_CORE}" "apt-get -q -y purge --autoremove pipewire pipewire-pulse wireplumber pulsemixer qubes-audio-daemon"
+    purge_packages "${VM_CORE}" pipewire pipewire-pulse wireplumber pulsemixer qubes-audio-daemon
 fi
 qvm-shutdown --quiet --wait --force "${VM_CORE}" 2>/dev/null
 
 message "CLEANUP ${YELLOW}dom0"
-cleanup_file "/etc/qubes-rpc/policy/liteqube.Message" "${VM_AUDIO}"
-cleanup_file "/etc/qubes-rpc/policy/liteqube.Error" "${VM_AUDIO}"
-cleanup_file "/etc/qubes-rpc/policy/liteqube.SplitXorg" "${VM_AUDIO}"
-cleanup_file "/etc/qubes-rpc/policy/liteqube.SignalSound" "${VM_AUDIO}"
-cleanup_file "/etc/qubes-rpc/policy/admin.Events" "${VM_AUDIO}"
-cleanup_file "/etc/qubes-rpc/policy/admin.vm.List" "${VM_AUDIO}"
-cleanup_file "/etc/qubes-rpc/policy/admin.vm.feature.CheckWithTemplate" "${VM_AUDIO}"
-cleanup_file "/etc/qubes-rpc/policy/admin.vm.property.Get" "${VM_AUDIO}"
-cleanup_file "/etc/qubes-rpc/policy/admin.vm.property.GetAll" "${VM_AUDIO}"
 sudo rm -f /etc/qubes-rpc/liteqube.SignalSound 2>/dev/null
-rm -f ~/bin/lq-volume 2>/dev/null
-[ -z "$(ls -A "${HOME}/bin")" ] && rm "${HOME}/bin"
+rm -f ~/bin/lq-volume ~/bin/lq-mic 2>/dev/null
+[ ! -d ~/bin ] || rmdir ~/bin 2>/dev/null || true
 
 if [ -d /tmp/liteqube-rollback.7 ] ; then
     message "ROLLBACK DIRECTORY FOUND, RESTORING STATE"
@@ -50,6 +41,8 @@ if [ -d /tmp/liteqube-rollback.7 ] ; then
 else
     message "ROLLBACK DIRECTORY NOT FOUND"
 fi
+# The rules 7.Audio wrote: core-sound's own, and its admin.* rules for the qubes it serves
+remove_permissions_of "${VM_AUDIO}"
 
 message "DONE"
 exit 0

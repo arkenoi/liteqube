@@ -18,3 +18,4 @@ if [ -d /tmp/liteqube-rollback.5 ] ; then
 else
     message "ROLLBACK DIRECTORY NOT FOUND"
 fi
+remove_permissions_of "${VM_DECRYPT}" "${VM_ISCSI}"

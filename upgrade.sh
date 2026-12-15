@@ -43,7 +43,17 @@
 #     drops known-bad and dead duplicate ones, and installs the policy file
 #     only after qubes-policy-lint accepts it;
 #   - updates ~/bin scripts the same way as files, and sets the servicevm and
-#     expert-mode features on Liteqube's qubes.
+#     expert-mode features on Liteqube's qubes;
+#   - does the debian-core part of the two installer steps whose files are
+#     downloaded, pinned by sha256: 3.USB's extra p11-kit server build (with
+#     smartcard support, PKCS11_EXTRA_SERVER_VERSION in this release's
+#     3.USB/install.sh) and 2.Network's onion-grater (torified, with
+#     WHONIX_WORKSTATIONS="True" in 2.Network/install.sh). The files come from
+#     the installers' download cache in this release, or are downloaded
+#     through core-update before the plan is shown (core-update is started for
+#     that if it is down, and shut down again); --check only lists them.
+#     Moving Whonix workstations to core-tor and updating smartcard client
+#     templates are left to you; the plan says how.
 # Every file it would replace, and every configuration file it keeps although
 # the release's differs, is saved as a unified diff before anything changes.
 # It never runs the module installers and never creates, removes or
@@ -516,6 +526,9 @@ do_upgrade()
     echo
     echo "Next: ${VM_CORE} is cloned into ${HOLDER_PREFIX}${VM_CORE} as the rollback point, then"
     echo "started to work out the exact changes, which you confirm before anything is written."
+    echo "Files the installers download, pinned by sha256, that this release's download cache lacks"
+    echo "are fetched through ${VM_UPDATE} first; if ${VM_UPDATE} is down, it is started for that and"
+    echo "shut down again."
     confirm "Continue?" || die "upgrade cancelled, nothing changed"
 
     POINT="${STATE_ROOT}/$(date '+%Y%m%d-%H%M%S')"
@@ -535,7 +548,7 @@ do_upgrade()
     helper detect-core "${POINT}/state.json" </dev/null || cancel_point
     echo
     message "THE UPGRADE WILL MAKE THESE CHANGES"
-    helper plan "${POINT}/state.json" </dev/null | tee "${POINT}/plan.txt"
+    helper plan "${POINT}/state.json" --fetch </dev/null | tee "${POINT}/plan.txt"
     [ "${PIPESTATUS[0]}" -eq 0 ] || { message "COULD NOT WORK OUT THE PLAN" ; cancel_point ; }
     point_set modules "$(python3 -I -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["detect"]["modules"]))' "${POINT}/state.json")"
     echo
