@@ -2,8 +2,15 @@
 
 SEND_MESSAGE="True"
 
-#LINE=$(cat /home/user/.dbus/session-bus/* | grep DBUS_SESSION_BUS_ADDRESS= | tail -n 1)
-#BUS=${LINE:25}
+# Pass $1, a Lua call, to the awesome window manager's widgets. dom0 services run as the desktop
+# user but without its session environment, so the session bus is found as liteqube.Message finds it.
+awesome()
+{
+    BUS="/run/user/$(id -u)/bus"
+    [ -S "${BUS}" ] || return 0
+    DISPLAY=:0 DBUS_SESSION_BUS_ADDRESS="unix:path=${BUS}" dbus-send --dest=org.awesomewm.awful \
+        --type=method_call --print-reply / org.awesomewm.awful.Remote.Eval string:"${1}" 1>/dev/null 2>&1
+}
 
 case ${1:0:2} in
     "EN")
@@ -17,7 +24,7 @@ case ${1:0:2} in
         fi
         ;;
     "ST")
-        sudo -u "#1000" /bin/sh -c "DISPLAY=:0 DBUS_SESSION_BUS_ADDRESS=${BUS} dbus-send --dest=org.awesomewm.awful --type=method_call --print-reply / org.awesomewm.awful.Remote.Eval string:\"wifi_state('State', ${1:3})\"" 1>/dev/null 2>&1
+        awesome "wifi_state('State', ${1:3})"
         if [ x"${SEND_MESSAGE}" = x"True" ] ; then
             if [ x"${1:3}" = x"0" ] ; then
                 /etc/qubes-rpc/liteqube.Message "WiFi Disconnected"
@@ -27,7 +34,7 @@ case ${1:0:2} in
         fi
         ;;
     "AP")
-        sudo -u "#1000" /bin/sh -c "DISPLAY=:0 DBUS_SESSION_BUS_ADDRESS=${BUS} dbus-send --dest=org.awesomewm.awful --type=method_call --print-reply / org.awesomewm.awful.Remote.Eval string:\"wifi_state('AccessPoint', '${1:3}')\"" 1>/dev/null 2>&1
+        awesome "wifi_state('AccessPoint', '${1:3}')"
         if [ x"${SEND_MESSAGE}" = x"True" ] && ! [ x"" = x"${1:3}" ] ; then
             /etc/qubes-rpc/liteqube.Message "Connected to ${1:3}"
         fi
