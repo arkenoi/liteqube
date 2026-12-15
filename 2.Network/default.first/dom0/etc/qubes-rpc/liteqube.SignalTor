@@ -12,6 +12,12 @@ awesome()
         --type=method_call --print-reply / org.awesomewm.awful.Remote.Eval string:"${1}" 1>/dev/null 2>&1
 }
 
+# core-tor and core-tor-u send a number: 0-99 while bootstrapping, 100 connected, 200 not. Anything
+# else is ignored, also for the notifications.
+case "${1}" in
+    ''|*[!0-9]*) exit 0 ;;
+esac
+
 case x"${1}" in
     x"100")
         [ x"${SEND_MESSAGE}" = x"True" ] && /etc/qubes-rpc/liteqube.Message "Tor connected"
@@ -27,10 +33,7 @@ case x"${1}" in
         ;;
 esac
 
-# the argument goes into Lua as a number: digits only
-case "${1}" in
-    ''|*[!0-9]*) ;;
-    *) awesome "tor_state(${1})" ;;
-esac
+# a number, so it goes into Lua as one
+awesome "tor_state(${1})"
 
 exit 0
