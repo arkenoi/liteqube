@@ -23,6 +23,8 @@ else
 fi
 # Includes the liteqube.pkcs11 rules of the smartcard clients, whose target is core-usb
 remove_permissions_of "${VM_USB}"
+# A smartcard qube of its own (VM_SC in lib.sh) is not removed here: only its liteqube.pkcs11 rules go
+[ x"${VM_SC}" = x"${VM_USB}" ] || remove_permissions_of --service liteqube.pkcs11 "${VM_SC}"
 
 for POLICY in /etc/qubes/policy.d/50-config-input.policy /etc/qubes/policy.d/50-config-u2f.policy ; do
     [ ! -e "${POLICY}" ] || sudo sed -i "s/${VM_USB}/${SYS_USB}/g" "${POLICY}"

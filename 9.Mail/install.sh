@@ -89,12 +89,15 @@ for I in 1 2 3 4 5 6 7 8 9 10 ; do
 done
 
 message "CONFIGURING ${YELLOW}${MAIL_QUBE}"
+# Shut down again at the end only if this starts it: it is your working qube
+MAIL_QUBE_WAS_RUNNING=""
+qvm-check --quiet --running "${MAIL_QUBE}" 2>/dev/null && MAIL_QUBE_WAS_RUNNING="yes"
 qvm-start --quiet --skip-if-running "${MAIL_QUBE}"
 push_command "${MAIL_QUBE}" "mkdir /home/user/.mail" || true
 cat ./mail-scripts/lq-mailer | push_command "${MAIL_QUBE}" "tee -a /home/user/.mail/lq-mailer >/dev/null"
 push_command "${MAIL_QUBE}" "chmod 0775 /home/user/.mail/lq-mailer"
 push_command "${MAIL_QUBE}" "chown -R user:user /home/user/.mail"
-qvm-shutdown --quiet --wait --force "${MAIL_QUBE}" 2>/dev/null
+[ -n "${MAIL_QUBE_WAS_RUNNING}" ] || qvm-shutdown --quiet --wait "${MAIL_QUBE}" 2>/dev/null
 
 if [ -x ./custom/custom.sh ] ; then
     message "CUSTOMISING INSTALLATION"

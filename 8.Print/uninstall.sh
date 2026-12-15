@@ -8,14 +8,17 @@ PRINTER_DRIVERS="$(sed -n 's/^PRINTER_DRIVERS="\(.*\)"$/\1/p' ./install.sh | hea
 
 message "DELETE ${YELLOW}${VM_PRINT}"
 qvm-shutdown --quiet --wait --force "${VM_PRINT}" 2>/dev/null
-qvm-remove --force "${VM_PRINT}" 2>/dev/null
+vm_release_netvm "${VM_PRINT}"
+qvm-remove --force "${VM_PRINT}"
+if vm_exists "${VM_PRINT}" ; then
+    message "ERROR: ${YELLOW}${VM_PRINT}${PREFIX} COULD NOT BE REMOVED, NOTHING ELSE WAS CHANGED"
+    exit 1
+fi
 
 message "CLEANUP ${YELLOW}${VM_CORE}"
 push_command "${VM_CORE}" "rm -rf /etc/protect/template.${VM_PRINT} 2>/dev/null 1>&2"
-# qubes-usb-proxy stays while 3.USB's qube needs it
-PURGE="cups whiptail ${PDF_PREVIEW} ${PRINTER_DRIVERS}"
-vm_exists "${VM_USB}" || PURGE="${PURGE} qubes-usb-proxy"
-push_command "${VM_CORE}" "apt-get -q -y purge --autoremove ${PURGE}"
+# whiptail and qubes-usb-proxy stay: other qubes based on debian-core may use them
+purge_packages "${VM_CORE}" cups ${PDF_PREVIEW} ${PRINTER_DRIVERS}
 qvm-shutdown --quiet --wait --force "${VM_CORE}" 2>/dev/null
 
 message "CLEANUP ${YELLOW}dom0"
