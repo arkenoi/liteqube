@@ -1,0 +1,4 @@
+drwxr-xr-x	root	qubes	./dom0/var/lib/qubes/vm-kernels/mirage-tor
+-rw-r--r--	root	qubes	./dom0/var/lib/qubes/vm-kernels/mirage-tor/initramfs
+-rw-r--r--	root	qubes	./dom0/var/lib/qubes/vm-kernels/mirage-tor/modules.img
+-rw-r--r--	root	qubes	./dom0/var/lib/qubes/vm-kernels/mirage-tor/vmlinuz

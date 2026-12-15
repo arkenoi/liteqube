@@ -9,6 +9,19 @@ MIRAGE_RELEASE="v0.9.5"
 MIRAGE_URL="https://github.com/mirage/qubes-mirage-firewall/releases/download/"
 MIRAGE_MEM=64
 
+# EXPERIMENTAL: set to "True" to put the qubes-mirage-tor unikernel (VM_TOR_U)
+# between fw-tor and fw-net instead of the Debian core-tor. core-tor is still
+# created (clockvm, Tor Browser control port, obfs4 bridges) but fw-tor no longer
+# uses it. Needs files/qubes-tor.xen built from qubes-mirage-tor (no release yet).
+USE_MIRAGE_TOR="False"
+MIRAGE_TOR_IMAGE="./files/qubes-tor.xen"
+# sha256 of that image (sha256sum in the qube that built it, or the value
+# in qubes-mirage-tor's README for that commit). Required: the image is
+# not installed without it. upgrade.sh checks a new image against it too.
+MIRAGE_TOR_SHA256=""
+MIRAGE_TOR_MEM=96
+VM_TOR_U="core-tor-u"
+
 # Set to "True" to use DispVM for NetVm
 NETVM_DISPOSABLE="True"
 
@@ -64,6 +77,35 @@ vm_fail_if_missing "${VM_CORE}"
 vm_fail_if_missing "${VM_DVM}"
 vm_fail_if_missing "${VM_XORG}"
 vm_fail_if_missing "${VM_KEYS}"
+
+# The Tor unikernel's image: present, ELF and Solo5 (the same check as
+# upgrade.sh and lq-mirage-tor.sh), and the build MIRAGE_TOR_SHA256 names
+check_mirage_tor_image()
+{
+    if ! [ -s "${MIRAGE_TOR_IMAGE}" ] ; then
+        message "USE_MIRAGE_TOR IS SET BUT ${YELLOW}${MIRAGE_TOR_IMAGE}${PREFIX} IS MISSING, EXITING"
+        exit 1
+    fi
+    if [ "$(head -c 4 "${MIRAGE_TOR_IMAGE}" | od -An -tx1 | tr -d ' \n')" != "7f454c46" ] || \
+       ! grep -q -a Solo5 "${MIRAGE_TOR_IMAGE}" ; then
+        message "${YELLOW}${MIRAGE_TOR_IMAGE}${PREFIX} IS NOT A SOLO5/XEN UNIKERNEL, EXITING"
+        exit 1
+    fi
+    if [ -z "${MIRAGE_TOR_SHA256}" ] ; then
+        message "SET ${YELLOW}MIRAGE_TOR_SHA256${PREFIX} TO THE SHA256 OF ${YELLOW}${MIRAGE_TOR_IMAGE}${PREFIX}, EXITING"
+        exit 1
+    fi
+    _MT_GOT="$(sha256sum < "${MIRAGE_TOR_IMAGE}" | cut -d' ' -f1)"
+    if [ "${_MT_GOT}" != "$(printf '%s' "${MIRAGE_TOR_SHA256}" | tr 'A-F' 'a-f')" ] ; then
+        message "${YELLOW}${MIRAGE_TOR_IMAGE}${PREFIX} HAS SHA256 ${_MT_GOT}, NOT MIRAGE_TOR_SHA256, EXITING"
+        exit 1
+    fi
+}
+
+# checked before anything is changed
+if [ x"${USE_MIRAGE_TOR}" = x"True" ] ; then
+    check_mirage_tor_image
+fi
 
 mkdir -p /tmp/liteqube-rollback.2
 qvm-shutdown --force --wait "${VM_CORE}"
@@ -419,6 +461,40 @@ push_command "${VM_TOR}" "rm -rf /rw/QUARANTINE"
 qvm-shutdown --quiet --wait --force "${VM_TOR}"
 
 
+if [ x"${USE_MIRAGE_TOR}" = x"True" ] ; then  # Tor unikernel instead of core-tor for fw-tor
+
+    check_mirage_tor_image
+    message "INSTALLING MIRAGE-TOR TO ${YELLOW}dom0"
+    cp "${MIRAGE_TOR_IMAGE}" "./default.tor-mirage/dom0/var/lib/qubes/vm-kernels/mirage-tor/vmlinuz"
+    push_from_dir "./default.tor-mirage" "dom0"
+
+    if ! vm_exists "${VM_TOR_U}" ; then
+        message "CREATING ${YELLOW}${VM_TOR_U}"
+        qvm-create --quiet --class StandaloneVM --label "${COLOR_WORKERS}" "${VM_TOR_U}"
+        # Only for a new qube: on an existing one, kernelopts may hold the
+        # guard that lq-mirage-tor.sh pin-guard stored there.
+        qvm-prefs --quiet --set "${VM_TOR_U}" kernelopts ""
+        VM_LVM="${VM_TOR_U//-/--}"
+        sudo lvresize -fn "/dev/mapper/qubes_dom0-vm--${VM_LVM}--root" -L 4M || true
+        sudo lvresize -fn "/dev/mapper/qubes_dom0-vm--${VM_LVM}--private" -L 4M || true
+    else
+        message "VM ${YELLOW}${VM_TOR_U}${PREFIX} ALREADY EXISTS, ITS KERNELOPTS (PINNED GUARD) ARE KEPT"
+    fi
+    vm_configure ${VM_TOR_U} pvh ${MIRAGE_TOR_MEM} ${VM_FW_NET} ""
+    qvm-prefs --quiet --set "${VM_TOR_U}" kernel mirage-tor
+    qvm-prefs --quiet --set "${VM_TOR_U}" provides_network True
+    qvm-features "${VM_TOR_U}" no-default-kernelopts 1
+    qvm-features "${VM_TOR_U}" skip-update 1
+    qvm-prefs --quiet --set "${VM_FW_TOR}" netvm "${VM_TOR_U}"
+    # The unikernel sends dom0 the Tor status notices core-tor sends
+    add_permission "SignalTor" "${VM_TOR_U}" "dom0" "allow"
+    # The unikernel serves SOCKS5 on its own IP:9050, so point the SOCKS users there
+    VM_TOR_SOCKS="${VM_TOR_U}"
+else
+    VM_TOR_SOCKS="${VM_TOR}"
+fi
+
+
 message "CONFIGURING ${YELLOW}dom0"
 if vm_exists "${SYS_WHONIX}" ; then
     qvm-shutdown --quiet --wait --force "${SYS_WHONIX}"
@@ -467,7 +543,7 @@ push_command "${VM_CORE}" "rm /etc/apt/sources.list.d/qubes-r4.list"
 push_from_dir "./default.torify" "${VM_CORE}"
 IP="$(qvm-prefs ${VM_TOR} | grep '^ip ' | cut -c26-)"
 #add_line ${VM_CORE} "/etc/tinyproxy/tinyproxy-updates.conf" "Upstream socks5 ${IP}:9050"
-add_line dom0 "/etc/dnf/dnf.conf" "proxy=socks5h://${IP}:9050"
+add_line dom0 "/etc/dnf/dnf.conf" "proxy=socks5h://$(qvm-prefs ${VM_TOR_SOCKS} | grep '^ip ' | cut -c26-):9050"
 qvm-shutdown --quiet --wait --force --timeout 60 "${VM_CORE}"
 qvm-shutdown --quiet --wait --force --timeout 60 "${VM_UPDATE}"
 qvm-shutdown --quiet --wait --force --timeout 60 "${VM_FW_TOR}"
