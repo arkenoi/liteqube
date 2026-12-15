@@ -637,14 +637,14 @@ def _meta(info):
 
 
 def tor_kernel_sha256():
-    """MIRAGE_TOR_SHA256 from the release's 2.Network/install.sh, lower case,
-    or None when it is not set to a sha256."""
+    """MIRAGE_TOR_SHA256 from the release's 2.Network/install.sh (its last
+    definition, as the shell takes it), lower case, or None when it is not
+    set to a sha256."""
     try:
-        text = open(os.path.join(RELEASE, TOR_KERNEL_SETTINGS), encoding='utf-8', errors='replace').read()
-    except OSError:
+        value = _release_setting(TOR_KERNEL_SETTINGS, 'MIRAGE_TOR_SHA256')
+    except ValueError:
         return None
-    m = re.search(r'^MIRAGE_TOR_SHA256="([0-9A-Fa-f]{64})"[ \t]*(#.*)?$', text, re.M)
-    return m.group(1).lower() if m else None
+    return value.lower() if value and re.fullmatch(r'[0-9A-Fa-f]{64}', value) else None
 
 
 def tor_kernel_entry(det):
@@ -1216,6 +1216,11 @@ def manifest(det):
                        _setup_permissions(VM['UPDATE'], 'xorg'))
         m['obsolete'] = [('liteqube.WiFiRequesttAP', VM['TOR'], VM['NET'], 'allow')]
         m['features'] = [VM['NET'], VM['TOR'], VM['UPDATE'], VM['FW_NET'], VM['FW_TOR']]
+        # The Tor unikernel's qube (USE_MIRAGE_TOR, core-tor-u), found by its kernel: the installer
+        # configures it as a service qube and lets it send core-tor's Tor status notices
+        for name in det.get('tor_kernel_qubes') or []:
+            m['rules'].append(('liteqube.SignalTor', name, 'dom0', 'allow'))
+            m['features'].append(name)
         # as 2.Network/install.sh leaves them: its last step sets core-net, core-tor and (Linux firewall)
         # fw-net and fw-tor to NET_VM_MEMORY, TOR_VM_MEMORY and FW_VM_MEMORY
         m['prefs'] = {VM['NET']: ('hvm', 384), VM['TOR']: ('pvh', 256), VM['UPDATE']: ('pvh', 4096)}
