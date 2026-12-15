@@ -744,6 +744,7 @@ OG_CACHE = '2.Network/files/onion-grater'
 OG_PACKAGES = ('python3-stem', 'python3-psutil', 'python3-yaml')
 FETCH_MAX_BYTES = 32 * 1024 * 1024
 FETCH_SECONDS = 300
+FETCH_GRACE = 60       # on top of FETCH_SECONDS before core-update is cut off
 _PIN_URL = re.compile(r'https://[A-Za-z0-9.-]+(/[A-Za-z0-9._~%+:@-]+)+')
 _PIN_SHA256 = re.compile(r'[0-9a-f]{64}')
 _PIN_PATH = re.compile(r'(/[A-Za-z0-9_@+-][A-Za-z0-9._@+-]*)+')
@@ -752,15 +753,16 @@ _QUBE_NAME = re.compile(r'[A-Za-z][A-Za-z0-9_.-]{0,30}')
 
 def _release_setting(rel, name):
     """NAME's value in the release's file REL (NAME="..." at the start of a
-    line, possibly over several lines), or None when REL does not set it.
-    Raises ValueError when REL cannot be read."""
+    line, possibly over several lines), or None when REL does not set it. The
+    last definition counts, as when the shell runs REL. Raises ValueError when
+    REL cannot be read."""
     try:
         with open(os.path.join(RELEASE, rel), encoding='utf-8', errors='replace') as handle:
             text = handle.read()
     except OSError as err:
         raise ValueError('cannot read %s: %s' % (rel, err.strerror or err))
-    m = re.search(r'^%s="([^"]*)"' % re.escape(name), text, re.M)
-    return m.group(1) if m else None
+    found = re.findall(r'^%s="([^"]*)"' % re.escape(name), text, re.M)
+    return found[-1] if found else None
 
 
 def _pin_name(url):
@@ -841,49 +843,88 @@ def cached_pin(pin):
     return data
 
 
+_UPDATE_STARTED = []    # core-update, when the upgrade started it to download
+
+
+def _start_update():
+    """Start core-update for a download unless it is running, and remember
+    that the upgrade started it. False when it cannot be started."""
+    quiet = {'stdin': subprocess.DEVNULL, 'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL}
+    try:
+        if subprocess.run(['qvm-check', '--quiet', '--running', VM['UPDATE']], timeout=60, **quiet).returncode == 0:
+            return True
+        subprocess.run(['qvm-start', '--quiet', '--skip-if-running', VM['UPDATE']], check=True, timeout=180, **quiet)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if not _UPDATE_STARTED:
+        _UPDATE_STARTED.append(VM['UPDATE'])
+    return True
+
+
+def stop_update():
+    """Shut core-update down again if the upgrade started it."""
+    if _UPDATE_STARTED:
+        del _UPDATE_STARTED[:]
+        print('Shutting down %s again' % VM['UPDATE'], flush=True)
+        try:
+            subprocess.run(['qvm-shutdown', '--quiet', '--wait', '--timeout', '60', VM['UPDATE']], timeout=120,
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+
 def download_pin(pin):
     """(bytes, None) of a pinned file downloaded through core-update, as the
     installers' dom0_download does, or (None, why). Only https, at most
-    FETCH_MAX_BYTES, within FETCH_SECONDS. dom0 checks the sha256 and only
-    then keeps the file in the release's download cache."""
+    FETCH_MAX_BYTES; the whole call, waiting for core-update to finish
+    included, is bounded in time, and only the last 4000 bytes of its error
+    output are kept. dom0 checks the sha256 and only then keeps the file in
+    the release's download cache."""
     curl = ('curl --fail --silent --show-error --location --proto =https --proto-redir =https '
             '--max-time %d --max-filesize %d -- %s' % (FETCH_SECONDS, FETCH_MAX_BYTES, shlex.quote(pin['url'])))
-    try:
-        subprocess.run(['qvm-start', '--quiet', '--skip-if-running', VM['UPDATE']], check=True, timeout=180,
-                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    except (OSError, subprocess.SubprocessError):
+    if not _start_update():
         return None, '%s could not be started' % VM['UPDATE']
-    chunks, size, why, killed = [], 0, None, []
-    with tempfile.TemporaryFile() as errors:
-        proc = subprocess.Popen(['qrexec-client', '-d', VM['UPDATE'], 'user:' + curl],
-                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors)
+    proc = subprocess.Popen(['qrexec-client', '-d', VM['UPDATE'], 'user:' + curl],
+                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    errors, killed = [], []
 
-        def stop():
-            killed.append(True)
+    def drain():
+        tail = b''
+        for block in iter(lambda: proc.stderr.read(4096), b''):
+            tail = (tail + block)[-4000:]
+        errors.append(tail)
+
+    def stop():
+        killed.append(True)
+        proc.kill()
+    reader = threading.Thread(target=drain, daemon=True)
+    reader.start()
+    timer = threading.Timer(FETCH_SECONDS + FETCH_GRACE, stop)
+    timer.start()
+    chunks, size, why, code = [], 0, None, None
+    try:
+        for chunk in iter(lambda: proc.stdout.read(65536), b''):
+            size += len(chunk)
+            if size > FETCH_MAX_BYTES:
+                why = 'it is larger than %d bytes' % FETCH_MAX_BYTES
+                proc.kill()
+                break
+            chunks.append(chunk)
+        # still under the timer: a qube that closes its output and goes on is stopped too
+        code = proc.wait()
+    finally:
+        timer.cancel()
+        if proc.poll() is None:
             proc.kill()
-        timer = threading.Timer(FETCH_SECONDS + 60, stop)
-        timer.start()
-        try:
-            while True:
-                chunk = proc.stdout.read(65536)
-                if not chunk:
-                    break
-                size += len(chunk)
-                if size > FETCH_MAX_BYTES:
-                    why = 'it is larger than %d bytes' % FETCH_MAX_BYTES
-                    proc.kill()
-                    break
-                chunks.append(chunk)
-        finally:
-            timer.cancel()
-            proc.stdout.close()
-            code = proc.wait()
-        if why is None and killed:
-            why = 'the download took longer than %d seconds' % (FETCH_SECONDS + 60)
-        elif why is None and code != 0:
-            errors.seek(0)
-            lines = clean(errors.read(4000).decode(errors='replace')).strip().splitlines()
-            why = 'the download failed: %s' % (lines[-1].strip()[:200] if lines else 'exit %d' % code)
+            proc.wait()
+        proc.stdout.close()
+        reader.join(5)
+    if why is None and killed:
+        why = 'the download took longer than %d seconds' % (FETCH_SECONDS + FETCH_GRACE)
+    elif why is None and code != 0:
+        lines = clean(b''.join(errors).decode(errors='replace')).strip().splitlines()
+        said = lines[-1].strip()[:200] if lines else ''
+        why = 'the download failed (exit %d%s)' % (code, ', %s said: "%s"' % (VM['UPDATE'], said) if said else '')
     if why:
         return None, why
     data = b''.join(chunks)
@@ -937,7 +978,8 @@ def plan_extras(det, qubes, fetch):
     Returns entries (onion-grater's files, ordinary plan entries), packages,
     p11kit (the build to unpack, or None), og_user (create onion-grater's user
     and directory), pending (downloads --check leaves out) and notes."""
-    out = {'entries': [], 'packages': [], 'p11kit': None, 'og_user': False, 'pending': [], 'notes': []}
+    out = {'entries': [], 'packages': [], 'p11kit': None, 'og_user': False, 'pending': [], 'notes': [],
+           'og_notes': [], 'og_missing': []}
     p11 = og = None
     if '3.USB' in det['modules'] and det.get('smartcard'):
         try:
@@ -993,38 +1035,54 @@ if [ -d "$R/etc/onion-grater.d" ] ; then echo og_dir=1 ; else echo og_dir=0 ; fi
                                 % VM['CORE'])
             return out
         # its Python packages first: without them its files are no use
-        _, pkg_notes = plan_packages(list(OG_PACKAGES))
+        og_missing, pkg_notes = plan_packages(list(OG_PACKAGES))
         if pkg_notes:
             out['notes'].append('onion-grater is left as it is: %s' % '; '.join(pkg_notes))
             return out
         states = core_states([pin['path'] for pin in pins])
-        need = [pin for pin in pins if not _pinned_in_place(states.get(pin['path']), pin)]
+        need = []
+        for pin in pins:
+            state = states.get(pin['path'])
+            if _pinned_in_place(state, pin):
+                continue
+            if is_config(pin['path']) and state and state[0] != 'missing':
+                # existing configuration is never written (see decide), so it is not fetched either
+                if not (state[0] == 'file' and state[1].split()[-1] == pin['sha256']):
+                    out['og_notes'].append('%s:%s is kept as you have it; the pinned default it differs from is %s'
+                                           % (VM['CORE'], pin['path'], pin['url']))
+                continue
+            need.append(pin)
         if need:
-            datas, problem = pinned_files(need, 'onion-grater', fetch, can_fetch)
+            what = 'onion-grater (%s)' % ', '.join(pin['path'] for pin in need)
+            datas, problem = pinned_files(need, what, fetch, can_fetch)
             if not datas:
                 out[problem[0]].append(problem[1])
-                return out
-            for pin, data in zip(need, datas):
-                out['entries'].append({
-                    'type': 'file', 'sha256': pin['sha256'], 'data': base64.b64encode(data).decode(),
-                    'module': '2.Network', 'payload': 'onion-grater', 'target': 'debian-core',
-                    'path': pin['path'], 'mode': pin['mode'], 'owner': 'root', 'group': 'root',
-                    'src': os.path.join(RELEASE, pin['cache']), 'cls': 'release'})
+                if problem[0] != 'pending':
+                    return out
+            else:
+                for pin, data in zip(need, datas):
+                    out['entries'].append({
+                        'type': 'file', 'sha256': pin['sha256'], 'data': base64.b64encode(data).decode(),
+                        'module': '2.Network', 'payload': 'onion-grater', 'target': 'debian-core',
+                        'path': pin['path'], 'mode': pin['mode'], 'owner': 'root', 'group': 'root',
+                        'src': os.path.join(RELEASE, pin['cache']), 'cls': 'release'})
+        # With --check and files still to download, the rest is listed all the same
         out['packages'] = list(OG_PACKAGES)
+        out['og_missing'] = og_missing
         out['og_user'] = not all(facts.get(k) == '1' for k in ('og_user', 'og_member', 'og_dir'))
         if all(states.get(pin['path'], ('missing', ''))[0] == 'missing' for pin in pins):
-            out['notes'].append('onion-grater gets installed: %s then runs it, a filtered Tor control port on its '
-                                'own address that every qube attached to %s can use, as the installer sets up with '
-                                'WHONIX_WORKSTATIONS="True". To leave it out, set WHONIX_WORKSTATIONS="False" in %s '
-                                'of this release and run the upgrade again' % (VM['TOR'], VM['TOR'], OG_SETTINGS))
+            out['og_notes'].append('onion-grater gets installed: %s then runs it, a filtered Tor control port on '
+                                   'its own address that every qube attached to %s can use, as the installer sets up '
+                                   'with WHONIX_WORKSTATIONS="True". To leave it out, set WHONIX_WORKSTATIONS="False" '
+                                   'in %s of this release and run the upgrade again' % (VM['TOR'], VM['TOR'], OG_SETTINGS))
         stay = sorted(name for name, vm in qubes.items()
                       if 'anon-vm' in vm.tags and HOLDER_TAG not in vm.tags
                       and str(getattr(vm, 'netvm', None) or '') == sys_whonix)
         if stay:
-            out['notes'].append('Whonix workstations still use %s: %s. The upgrade does not move qubes. To serve '
-                                'them from %s (directly, not through %s): %s'
-                                % (sys_whonix, ', '.join(stay), VM['TOR'], VM['FW_TOR'],
-                                   ' ; '.join('qvm-prefs %s netvm %s' % (n, VM['TOR']) for n in stay)))
+            out['og_notes'].append('Whonix workstations still use %s: %s. The upgrade does not move qubes. To serve '
+                                   'them from %s (directly, not through %s): %s'
+                                   % (sys_whonix, ', '.join(stay), VM['TOR'], VM['FW_TOR'],
+                                      ' ; '.join('qvm-prefs %s netvm %s' % (n, VM['TOR']) for n in stay)))
     return out
 
 
@@ -1429,7 +1487,10 @@ def cmd_plan(state_path, fetch=False):
         notes.append(note)
     app = qubesadmin.Qubes()
     qubes = {vm.name: vm for vm in app.domains}
-    extras = plan_extras(det, qubes, fetch)
+    try:
+        extras = plan_extras(det, qubes, fetch)
+    finally:
+        stop_update()
     entries += extras['entries']
     usable = [e for e in entries if not e['cls'].startswith('skip')]
     cstates = core_states(sorted(e['path'] for e in usable if e['target'] == 'debian-core'))
@@ -1482,6 +1543,15 @@ def cmd_plan(state_path, fetch=False):
                 wanted_pkgs.append(pkg)
     wanted_pkgs += [pkg for pkg in extras['packages'] if pkg not in wanted_pkgs]
     packages, pkg_notes = plan_packages(wanted_pkgs)
+    # onion-grater only together with its packages: when they would not be installed with the rest
+    # (apt could not install the whole list), none of it is
+    extra_notes = extras['notes'] + extras['og_notes']
+    if extras['og_missing'] and not set(extras['og_missing']) <= set(packages):
+        actions = [a for a in actions if a.get('payload') != 'onion-grater']
+        to_diff = [(e, w) for e, w in to_diff if e.get('payload') != 'onion-grater']
+        extras['og_user'] = False
+        extra_notes = extras['notes'] + ['onion-grater is left as it is: its packages %s would not be installed '
+                                         '(see the note on packages)' % ' '.join(extras['og_missing'])]
     policy = plan_policy(mods)
     post = [step for module in MODULES for step in mods.get(module, {}).get('post', [])]
     if policy['note']:
@@ -1496,7 +1566,7 @@ def cmd_plan(state_path, fetch=False):
                       'new_sha256': kernel['sha256'], 'new_size': kernel['size']}
     state['plan'] = {
         'files': actions, 'skipped': skipped, 'kept': kept,
-        'notes': notes + extras['notes'] + pkg_notes + det['notes'],
+        'notes': notes + extra_notes + pkg_notes + det['notes'],
         'bins': bins, 'policy': policy, 'features': features, 'prefs': prefs,
         'packages': packages, 'post': post, 'diff': diff_path, 'tor_kernel': tor_kernel,
         'extras': {'p11kit': extras['p11kit'], 'og_user': extras['og_user'], 'pending': extras['pending']},

@@ -50,7 +50,8 @@
 #     3.USB/install.sh) and 2.Network's onion-grater (torified, with
 #     WHONIX_WORKSTATIONS="True" in 2.Network/install.sh). The files come from
 #     the installers' download cache in this release, or are downloaded
-#     through core-update before the plan is shown; --check only lists them.
+#     through core-update before the plan is shown (core-update is started for
+#     that if it is down, and shut down again); --check only lists them.
 #     Moving Whonix workstations to core-tor and updating smartcard client
 #     templates are left to you; the plan says how.
 # Every file it would replace, and every configuration file it keeps although
@@ -525,6 +526,9 @@ do_upgrade()
     echo
     echo "Next: ${VM_CORE} is cloned into ${HOLDER_PREFIX}${VM_CORE} as the rollback point, then"
     echo "started to work out the exact changes, which you confirm before anything is written."
+    echo "Files the installers download, pinned by sha256, that this release's download cache lacks"
+    echo "are fetched through ${VM_UPDATE} first; if ${VM_UPDATE} is down, it is started for that and"
+    echo "shut down again."
     confirm "Continue?" || die "upgrade cancelled, nothing changed"
 
     POINT="${STATE_ROOT}/$(date '+%Y%m%d-%H%M%S')"
