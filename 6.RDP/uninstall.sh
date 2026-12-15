@@ -11,7 +11,7 @@ qvm-shutdown --quiet --wait --force "${VM_RDP}" 2>/dev/null
 vm_release_netvm "${VM_RDP}"
 qvm-remove --force "${VM_RDP}"
 if vm_exists "${VM_RDP}" ; then
-    message "ERROR: ${YELLOW}${VM_RDP}${PREFIX} COULD NOT BE REMOVED, NOTHING ELSE WAS CHANGED"
+    message "ERROR: ${YELLOW}${VM_RDP}${PREFIX} COULD NOT BE REMOVED. IT WAS SHUT DOWN AND QUBES USING IT AS NETVM NOW USE THE DEFAULT NETVM; ITS FILES, PACKAGES AND POLICY RULES ARE LEFT IN PLACE"
     exit 1
 fi
 

@@ -40,12 +40,18 @@ if [ -d /tmp/liteqube-rollback.2 ] ; then
     qvm-volume revert "${VM_CORE}:private" `cat /tmp/liteqube-rollback.2/snapshot-${VM_CORE}-private.id`
 else
     message "ROLLBACK DIRECTORY NOT FOUND"
-    # dom0's dnf went through the SOCKS port of core-tor or core-tor-u, which go now
-    sudo sed -i -E '/^proxy=socks5h:\/\/[0-9.]+:9050$/d' /etc/dnf/dnf.conf
 fi
+# The rollback copy may come from a re-run of install.sh, so it may hold Liteqube's state too: the
+# clean-ups below run either way.
+# dom0's dnf went through the SOCKS port of core-tor or core-tor-u, which go now
+sudo sed -i -E '/^proxy=socks5h:\/\/[0-9.]+:9050$/d' /etc/dnf/dnf.conf
+case "$(qubes-prefs --get updatevm 2>/dev/null)" in
+    "${VM_UPDATE}"|"${VM_FW_TOR}"|"${VM_TOR}"|"${VM_TOR_U}"|"${VM_FW_NET}"|"${VM_NET}")
+        qubes-prefs --quiet --set updatevm "${SYS_WHONIX}" ;;
+esac
 remove_permissions_of "${VM_NET}" "${VM_TOR}" "${VM_TOR_U}" "${VM_UPDATE}" "${VM_FW_NET}" "${VM_FW_TOR}" "${VM_FW_DVM}" "${VM_FW_BASE}"
-# install.sh pointed the templates' update proxy at core-update in the Global Config file; without the
-# rollback copy, drop those rules so that the Qubes defaults apply again
+# install.sh pointed the templates' update proxy at core-update in the Global Config file: drop those
+# rules so that the Qubes defaults apply again
 if grep -qsE "target=${VM_UPDATE}([[:space:]]|\$)" /etc/qubes/policy.d/50-config-updates.policy ; then
     remove_redirects_to /etc/qubes/policy.d/50-config-updates.policy "${VM_UPDATE}"
     message "CHECK THE UPDATE PROXY OF YOUR TEMPLATES IN ${YELLOW}Qubes Global Config"
