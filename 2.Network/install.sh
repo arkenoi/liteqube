@@ -491,7 +491,11 @@ fi
 
 vm_configure ${VM_TOR} pvh 512 ${VM_FW_NET} ""
 qvm-prefs --quiet --set "${VM_TOR}" provides_network True
-[ x"${WITH_FW_TOR}" != x"True" ] || qvm-prefs --quiet --set "${VM_FW_TOR}" netvm "${VM_TOR}"
+# A running qube cannot be put on a halted netvm (qubesd refuses), so fw-tor goes down first
+if [ x"${WITH_FW_TOR}" = x"True" ] ; then
+    qvm-shutdown --quiet --wait --force "${VM_FW_TOR}" 2>/dev/null || true
+    qvm-prefs --quiet --set "${VM_FW_TOR}" netvm "${VM_TOR}"
+fi
 qvm-shutdown --quiet --wait --force "${VM_TOR}"
 qvm-start --quiet --skip-if-running "${VM_TOR}"
 qvm-shutdown --quiet --wait --force "${VM_TOR}"
@@ -532,7 +536,10 @@ if [ x"${USE_MIRAGE_TOR}" = x"True" ] ; then  # Tor unikernel instead of core-to
     qvm-prefs --quiet --set "${VM_TOR_U}" provides_network True
     qvm-features "${VM_TOR_U}" no-default-kernelopts 1
     qvm-features "${VM_TOR_U}" skip-update 1
-    [ x"${WITH_FW_TOR}" != x"True" ] || qvm-prefs --quiet --set "${VM_FW_TOR}" netvm "${VM_TOR_U}"
+    if [ x"${WITH_FW_TOR}" = x"True" ] ; then
+        qvm-shutdown --quiet --wait --force "${VM_FW_TOR}" 2>/dev/null || true
+        qvm-prefs --quiet --set "${VM_FW_TOR}" netvm "${VM_TOR_U}"
+    fi
     # The unikernel sends dom0 the Tor status notices core-tor sends
     add_permission "SignalTor" "${VM_TOR_U}" "dom0" "allow"
     # The unikernel serves SOCKS5 on its own IP:9050, so point the SOCKS users there
@@ -554,6 +561,9 @@ if vm_exists "${SYS_WHONIX}" ; then
 fi
 
 vm_create ${VM_UPDATE} dispvm
+# down first: it may be running (an update, or a download of this run), and a running qube cannot be put on a
+# halted netvm
+qvm-shutdown --quiet --wait --force "${VM_UPDATE}" 2>/dev/null || true
 # on the Tor qube directly: circuits of its own, not shared with qubes behind fw-tor
 vm_configure ${VM_UPDATE} pvh 4096 ${VM_TORIFY} ""
 qvm-prefs --quiet --set "${VM_UPDATE}" vcpus 2
