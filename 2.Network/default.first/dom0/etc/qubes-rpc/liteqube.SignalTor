@@ -27,6 +27,10 @@ case x"${1}" in
         ;;
 esac
 
-awesome "tor_state(${1})"
+# the argument goes into Lua as a number: digits only
+case "${1}" in
+    ''|*[!0-9]*) ;;
+    *) awesome "tor_state(${1})" ;;
+esac
 
 exit 0
