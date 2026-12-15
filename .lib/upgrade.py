@@ -47,10 +47,12 @@ whose type differs from the release's, is left as it is. Installation data
 unified diff of every replaced and every kept file.
 The Tor unikernel's image in dom0 (TOR_KERNEL_IMAGE, from 2.Network's
 USE_MIRAGE_TOR) is replaced when it is installed already and differs: by the
-release's 2.Network/files/qubes-tor.xen when that is there, else by the build
-MIRAGE_TOR_SHA256 pins, downloaded from the qubes-mirage-tor release
-MIRAGE_TOR_RELEASE names (so an installed build of your own is replaced too,
-unless you put it in the release with its sha256). The upgrade never adds the
+image of your own at MIRAGE_TOR_IMAGE (2.Network/files/qubes-tor.xen) when
+the release has one, else by the build MIRAGE_TOR_SHA256 pins: qubes-tor.xen
+of the qubes-mirage-tor release MIRAGE_TOR_RELEASE names, kept in
+2.Network/files/qubes-tor-<release>.xen and downloaded when it is not there
+(so an installed build of your own is replaced too, unless you put it in the
+release with its sha256). The upgrade never adds the
 image, and never touches the mirage firewall kernel.
 Missing packages are installed, a policy rule is added only for a service no
 policy line anywhere can decide yet (includes followed, and none at all when a
@@ -74,6 +76,7 @@ import pwd
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -127,7 +130,6 @@ def is_config(path):
 # /etc/qubes-rpc the upgrade may write, and only when it is installed already.
 TOR_KERNEL = 'mirage-tor'
 TOR_KERNEL_IMAGE = '/var/lib/qubes/vm-kernels/%s/vmlinuz' % TOR_KERNEL
-TOR_KERNEL_SOURCE = '2.Network/files/qubes-tor.xen'   # install.sh's MIRAGE_TOR_IMAGE
 TOR_KERNEL_SETTINGS = '2.Network/install.sh'           # its MIRAGE_TOR_SHA256 names the build to install
 
 # Test hooks: prefixes for paths inside debian-core and in dom0. Always empty
@@ -639,54 +641,91 @@ def _meta(info):
         return None
 
 
-def tor_kernel_sha256():
+def tor_kernel_sha256(strict=False):
     """MIRAGE_TOR_SHA256 from the release's 2.Network/install.sh (its last
     definition, as the shell takes it), lower case, or None when it is not
-    set to a sha256."""
+    set to a sha256. With STRICT, a setting the upgrade cannot read raises
+    ValueError instead of counting as not set."""
     try:
         value = _release_setting(TOR_KERNEL_SETTINGS, 'MIRAGE_TOR_SHA256')
     except ValueError:
+        if strict:
+            raise
         return None
     return value.lower() if value and re.fullmatch(r'[0-9A-Fa-f]{64}', value) else None
 
 
-def tor_kernel_entry(det):
+def tor_kernel_own_path():
+    """MIRAGE_TOR_IMAGE from 2.Network/install.sh (the image of your own;
+    files/qubes-tor.xen when it is not set), relative to the release. Raises
+    ValueError for a path outside 2.Network."""
+    value = _release_setting(TOR_KERNEL_SETTINGS, 'MIRAGE_TOR_IMAGE') or './files/qubes-tor.xen'
+    rel = os.path.normpath(os.path.join('2.Network', value))
+    if os.path.isabs(value) or not rel.startswith('2.Network' + os.sep) or '..' in rel.split(os.sep):
+        raise ValueError('MIRAGE_TOR_IMAGE in %s is not a path inside 2.Network' % TOR_KERNEL_SETTINGS)
+    return rel
+
+
+def tor_kernel_u_name():
+    """VM_TOR_U from 2.Network/install.sh: the unikernel's qube."""
+    try:
+        name = _release_setting(TOR_KERNEL_SETTINGS, 'VM_TOR_U')
+    except ValueError:
+        name = None
+    return name if name and _QUBE_NAME.fullmatch(name) else 'core-tor-u'
+
+
+def tor_kernel_entry(det, fetched=None):
     """(entry, note) for the Tor unikernel's image. Only an image that is
-    installed already is replaced, never added, and only by a release build
-    that passes install.sh's checks, its sha256 included (MIRAGE_TOR_SHA256).
+    installed already is replaced, never added, and only by the build
+    MIRAGE_TOR_SHA256 pins: the image of your own at MIRAGE_TOR_IMAGE when the
+    release has one, else FETCHED, the pinned release's (fetch_tor_kernel).
     The new image keeps the installed one's owner and mode, so only a
     different build counts as a change."""
     if not det.get('tor_kernel'):
         return None, None
-    src = os.path.join(RELEASE, TOR_KERNEL_SOURCE)
-    data = read_bytes(src) if os.path.isfile(src) else None
-    if not data:
-        kind, info = dom0_state(TOR_KERNEL_IMAGE)
-        if kind == 'file' and info.split()[-1] == tor_kernel_sha256():
-            return None, None   # already the build MIRAGE_TOR_SHA256 pins
-        return None, ('the Tor unikernel is installed, but this release has no %s; its image is left as it is'
-                      % TOR_KERNEL_SOURCE)
-    if not data.startswith(b'\x7fELF') or b'Solo5' not in data:
-        return None, ('%s is not a Solo5/Xen unikernel; the installed Tor unikernel image is left as it is'
-                      % TOR_KERNEL_SOURCE)
     kind, info = dom0_state(TOR_KERNEL_IMAGE)
     meta = _meta(info) if kind == 'file' else None
     if meta is None:
         return None, '%s is not a regular file now; it is left as it is' % TOR_KERNEL_IMAGE
+    installed = info.split()[-1]
+    try:
+        want = tor_kernel_sha256(strict=True)
+    except ValueError as err:
+        return None, '%s; the installed Tor unikernel image is left as it is' % err
+    if fetched:
+        data, label, src = fetched['data'], fetched['label'], fetched['src']
+    else:
+        try:
+            own = tor_kernel_own_path()
+        except ValueError as err:
+            return None, '%s; the installed Tor unikernel image is left as it is' % err
+        src, label = os.path.join(RELEASE, own), own
+        data = read_bytes(src) if os.path.isfile(src) and not os.path.islink(src) else None
+        if not data:
+            if want and installed == want:
+                return None, None   # already the build MIRAGE_TOR_SHA256 pins
+            if os.path.lexists(src):
+                return None, ('%s is empty or not a regular file: delete it to get the pinned release\'s image. '
+                              'The installed Tor unikernel image is left as it is' % own)
+            return None, ('the Tor unikernel is installed, but this release has neither %s nor a pinned release '
+                          'image; its image is left as it is' % own)
+    if not data.startswith(b'\x7fELF') or b'Solo5' not in data:
+        return None, ('%s is not a Solo5/Xen unikernel; the installed Tor unikernel image is left as it is' % label)
     got = hashlib.sha256(data).hexdigest()
-    if got != info.split()[-1]:
+    if got != installed:
         # a different build: only the one install.sh's settings name
-        want = tor_kernel_sha256()
         if want is None:
             return None, ('MIRAGE_TOR_SHA256 is not set in %s; the installed Tor unikernel image is left as it is'
                           % TOR_KERNEL_SETTINGS)
         if got != want:
             return None, ('%s has sha256 %s, not MIRAGE_TOR_SHA256 from %s; the installed Tor unikernel image '
-                          'is left as it is' % (TOR_KERNEL_SOURCE, got, TOR_KERNEL_SETTINGS))
+                          'is left as it is (delete that file for the pinned release\'s image, or set '
+                          'MIRAGE_TOR_SHA256 to its sha256)' % (label, got, TOR_KERNEL_SETTINGS))
     return {'type': 'file', 'sha256': got, 'size': len(data),
             'data': base64.b64encode(data).decode(), 'module': '2.Network', 'payload': 'files',
             'target': 'dom0', 'path': TOR_KERNEL_IMAGE, 'mode': meta[0], 'owner': meta[1], 'group': meta[2],
-            'src': src, 'cls': classify('dom0', TOR_KERNEL_IMAGE),
+            'src': src, 'label': label, 'downloaded': bool(fetched), 'cls': classify('dom0', TOR_KERNEL_IMAGE),
             'installed_sha256': info.split()[-1], 'installed_size': os.path.getsize(dom0_path(TOR_KERNEL_IMAGE))}, None
 
 
@@ -767,8 +806,16 @@ def _release_setting(rel, name):
             text = handle.read()
     except OSError as err:
         raise ValueError('cannot read %s: %s' % (rel, err.strerror or err))
-    found = re.findall(r'^%s="([^"]*)"' % re.escape(name), text, re.M)
-    return found[-1] if found else None
+    plain = list(re.finditer(r'^%s="([^"]*)"' % re.escape(name), text, re.M))
+    # A later definition in another form (unquoted, single-quoted, indented, export) is what the shell
+    # takes, but not read here: rather than act on an earlier value, refuse
+    last = plain[-1].start() if plain else -1
+    starts = {m.start() for m in plain}
+    for m in re.finditer(r'^[ \t]*(?:export[ \t]+)?%s=' % re.escape(name), text, re.M):
+        if m.start() > last and m.start() not in starts:
+            raise ValueError('%s sets %s in a form the upgrade does not read (it reads NAME="..." at the start '
+                             'of a line)' % (rel, name))
+    return plain[-1].group(1) if plain else None
 
 
 def _pin_name(url):
@@ -859,23 +906,32 @@ def _start_update():
     try:
         if subprocess.run(['qvm-check', '--quiet', '--running', VM['UPDATE']], timeout=60, **quiet).returncode == 0:
             return True
+    except (OSError, subprocess.SubprocessError):
+        return False
+    # remembered before the start: a start that is cut short or times out is shut down too
+    if not _UPDATE_STARTED:
+        _UPDATE_STARTED.append(VM['UPDATE'])
+    try:
         subprocess.run(['qvm-start', '--quiet', '--skip-if-running', VM['UPDATE']], check=True, timeout=180, **quiet)
     except (OSError, subprocess.SubprocessError):
         return False
-    if not _UPDATE_STARTED:
-        _UPDATE_STARTED.append(VM['UPDATE'])
     return True
 
 
 def stop_update():
-    """Shut core-update down again if the upgrade started it."""
+    """Shut core-update down again if the upgrade started it. Runs from a
+    finally, also on Ctrl-C: the shutdown comes before any output, which may
+    go to a pipe that is gone by then."""
     if _UPDATE_STARTED:
         del _UPDATE_STARTED[:]
-        print('Shutting down %s again' % VM['UPDATE'], flush=True)
         try:
             subprocess.run(['qvm-shutdown', '--quiet', '--wait', '--timeout', '60', VM['UPDATE']], timeout=120,
                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except (OSError, subprocess.SubprocessError):
+            pass
+        try:
+            print('Shut down %s again' % VM['UPDATE'], flush=True)
+        except OSError:
             pass
 
 
@@ -886,7 +942,7 @@ def download_pin(pin):
     included, is bounded in time, and only the last 4000 bytes of its error
     output are kept. dom0 checks the sha256 and only then keeps the file in
     the release's download cache."""
-    curl = ('curl --fail --silent --show-error --location --proto =https --proto-redir =https '
+    curl = ('curl --fail --silent --show-error --location --proto =https --proto-redir =https --retry 2 '
             '--max-time %d --max-filesize %d -- %s' % (FETCH_SECONDS, FETCH_MAX_BYTES, shlex.quote(pin['url'])))
     if not _start_update():
         return None, '%s could not be started' % VM['UPDATE']
@@ -948,7 +1004,7 @@ def download_pin(pin):
     return data, None
 
 
-def pinned_files(pins, what, fetch, can_fetch):
+def pinned_files(pins, what, fetch, update_exists):
     """([bytes, ...], None) for every pin, from the cache or, with FETCH,
     downloaded; else (None, (kind, text)) with kind 'pending' (--check: they
     would be downloaded) or 'notes' (they cannot be had, so WHAT is left out)."""
@@ -956,48 +1012,63 @@ def pinned_files(pins, what, fetch, can_fetch):
     missing = [pin for pin, data in zip(pins, datas) if data is None]
     if not missing:
         return datas, None
-    if not fetch:
-        return None, ('pending', '%s: %s, through %s' % (what, ' '.join(p['url'] for p in missing), VM['UPDATE']))
-    if not can_fetch:
+    if not update_exists:
         return None, ('notes', '%s is left as it is: %s does not exist to download %s'
                       % (what, VM['UPDATE'], ' '.join(p['url'] for p in missing)))
+    if not fetch:
+        return None, ('pending', '%s: %s, through %s' % (what, ' '.join(p['url'] for p in missing), VM['UPDATE']))
     for i, pin in enumerate(pins):
         if datas[i] is None:
             print('Downloading %s through %s' % (pin['url'], VM['UPDATE']), flush=True)
             datas[i], why = download_pin(pin)
             if datas[i] is None:
-                return None, ('notes', '%s is left as it is: %s: %s' % (what, pin['url'], why))
+                return None, ('notes', '%s is left as it is: %s: %s. To use it without the download, put the file '
+                                       'at %s and run the upgrade again' % (what, pin['url'], why, pin['cache']))
     return datas, None
 
 
 def fetch_tor_kernel(det, qubes, fetch):
-    """When the installed Tor unikernel image is not the build MIRAGE_TOR_SHA256
-    pins and the release has no image of its own (TOR_KERNEL_SOURCE), put the
-    pinned build there for tor_kernel_entry: qubes-tor.xen of the
-    qubes-mirage-tor release MIRAGE_TOR_RELEASE names, downloaded through
-    core-update. An image in the release is never replaced. Returns None, or
-    (kind, text) as pinned_files does."""
+    """The pinned release's Tor unikernel image, for tor_kernel_entry, when the
+    installed image is not the build MIRAGE_TOR_SHA256 pins and the release has
+    no image of your own (MIRAGE_TOR_IMAGE): qubes-tor.xen of the
+    qubes-mirage-tor release MIRAGE_TOR_RELEASE names, from the installers'
+    cache 2.Network/files/qubes-tor-<release>.xen when it holds that build,
+    else downloaded through core-update into it. Returns (fetched, problem,
+    pending): fetched is {'data', 'label', 'src'} or None; problem is None or
+    (kind, text) as pinned_files gives it; pending says, for --check, what
+    the download would replace."""
     if not det.get('tor_kernel'):
-        return None
+        return None, None, None
     want = tor_kernel_sha256()
     kind, info = dom0_state(TOR_KERNEL_IMAGE)
-    if not want or (kind == 'file' and info.split()[-1] == want):
-        return None     # tor_kernel_entry says why, or it is already that build
-    if os.path.lexists(os.path.join(RELEASE, TOR_KERNEL_SOURCE)):
-        return None     # the release's own image decides
+    if not want or kind != 'file' or info.split()[-1] == want:
+        return None, None, None     # tor_kernel_entry says why, or it is already that build
+    try:
+        own = tor_kernel_own_path()
+    except ValueError:
+        return None, None, None     # tor_kernel_entry says why
+    if os.path.lexists(os.path.join(RELEASE, own)):
+        return None, None, None     # your own image decides
     what = 'the Tor unikernel image'
     try:
         url = _release_setting(TOR_KERNEL_SETTINGS, 'MIRAGE_TOR_URL') or ''
         release = _release_setting(TOR_KERNEL_SETTINGS, 'MIRAGE_TOR_RELEASE') or ''
     except ValueError as err:
-        return ('notes', '%s; %s is left as it is' % (err, what))
-    full = '%s/%s/qubes-tor.xen' % (url.rstrip('/'), release)
+        return None, ('notes', '%s; %s is left as it is' % (err, what)), None
+    full = '%s/%s/qubes-tor.xen' % (url[:-1] if url.endswith('/') else url, release)
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', release) or not _PIN_URL.fullmatch(full):
-        return ('notes', 'MIRAGE_TOR_URL and MIRAGE_TOR_RELEASE in %s do not make a download URL; the installed '
-                         'Tor unikernel image is left as it is' % TOR_KERNEL_SETTINGS)
-    pin = {'url': full, 'sha256': want, 'cache': TOR_KERNEL_SOURCE}
-    _, problem = pinned_files([pin], '%s %s' % (what, release), fetch, fetch and VM['UPDATE'] in qubes)
-    return problem
+        return None, ('notes', 'MIRAGE_TOR_URL and MIRAGE_TOR_RELEASE in %s do not make a download URL; the '
+                               'installed Tor unikernel image is left as it is' % TOR_KERNEL_SETTINGS), None
+    cache = '2.Network/files/qubes-tor-%s.xen' % release
+    datas, problem = pinned_files([{'url': full, 'sha256': want, 'cache': cache}], '%s %s' % (what, release),
+                                  fetch, VM['UPDATE'] in qubes)
+    if datas:
+        return ({'data': datas[0], 'label': 'release %s (%s)' % (release, full),
+                 'src': os.path.join(RELEASE, cache)}, None, None)
+    pending = None
+    if problem and problem[0] == 'pending':
+        pending = {'installed': info.split()[-1], 'pinned': want, 'release': release}
+    return None, problem, pending
 
 
 def _pinned_in_place(state, pin):
@@ -1049,11 +1120,11 @@ if grep -qsE '^debian-tor:[^:]*:[^:]*:(.*,)?onion-grater(,|$)' "$R/etc/group" ; 
 if [ -d "$R/etc/onion-grater.d" ] ; then echo og_dir=1 ; else echo og_dir=0 ; fi
 '''
     facts = dict(line.split('=', 1) for line in run_in_core(script).split() if '=' in line)
-    can_fetch = fetch and VM['UPDATE'] in qubes
+    update_exists = VM['UPDATE'] in qubes
 
     if p11 and facts.get('p11kit') != '1':
         version, pins = p11
-        datas, problem = pinned_files(pins, 'the p11-kit %s server build' % version, fetch, can_fetch)
+        datas, problem = pinned_files(pins, 'the p11-kit %s server build' % version, fetch, update_exists)
         if datas:
             out['p11kit'] = {'version': version, 'debs': [
                 {'name': _pin_name(pin['url']), 'sha256': pin['sha256'], 'data': base64.b64encode(data).decode()}
@@ -1090,7 +1161,7 @@ if [ -d "$R/etc/onion-grater.d" ] ; then echo og_dir=1 ; else echo og_dir=0 ; fi
             need.append(pin)
         if need:
             what = 'onion-grater (%s)' % ', '.join(pin['path'] for pin in need)
-            datas, problem = pinned_files(need, what, fetch, can_fetch)
+            datas, problem = pinned_files(need, what, fetch, update_exists)
             if not datas:
                 out[problem[0]].append(problem[1])
                 if problem[0] != 'pending':
@@ -1252,11 +1323,13 @@ def manifest(det):
                        _setup_permissions(VM['UPDATE'], 'xorg'))
         m['obsolete'] = [('liteqube.WiFiRequesttAP', VM['TOR'], VM['NET'], 'allow')]
         m['features'] = [VM['NET'], VM['TOR'], VM['UPDATE'], VM['FW_NET'], VM['FW_TOR']]
-        # The Tor unikernel's qube (USE_MIRAGE_TOR, core-tor-u), found by its kernel: the installer
-        # configures it as a service qube and lets it send core-tor's Tor status notices
-        for name in det.get('tor_kernel_qubes') or []:
-            m['rules'].append(('liteqube.SignalTor', name, 'dom0', 'allow'))
-            m['features'].append(name)
+        # The Tor unikernel's qube (USE_MIRAGE_TOR): VM_TOR_U, and only while its kernel is the unikernel,
+        # not some other qube of yours with that kernel. The installer configures it as a service qube and
+        # lets it send core-tor's Tor status notices.
+        tor_u = tor_kernel_u_name()
+        if tor_u in (det.get('tor_kernel_qubes') or []):
+            m['rules'].append(('liteqube.SignalTor', tor_u, 'dom0', 'allow'))
+            m['features'].append(tor_u)
         # as 2.Network/install.sh leaves them: its last step sets core-net, core-tor and (Linux firewall)
         # fw-net and fw-tor to NET_VM_MEMORY, TOR_VM_MEMORY and FW_VM_MEMORY
         m['prefs'] = {VM['NET']: ('hvm', 384), VM['TOR']: ('pvh', 256), VM['UPDATE']: ('pvh', 4096)}
@@ -1523,12 +1596,18 @@ def cmd_plan(state_path, fetch=False):
     entries, notes = payload_entries(det, mods)
     app = qubesadmin.Qubes()
     qubes = {vm.name: vm for vm in app.domains}
+
+    # A closed terminal or a kill must still reach the finally that shuts core-update down
+    def _exit(signum, _frame):
+        raise SystemExit(128 + signum)
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, _exit)
     try:
-        kernel_problem = fetch_tor_kernel(det, qubes, fetch)
+        fetched, kernel_problem, kernel_pending = fetch_tor_kernel(det, qubes, fetch)
         extras = plan_extras(det, qubes, fetch)
     finally:
         stop_update()
-    kernel, note = tor_kernel_entry(det)
+    kernel, note = tor_kernel_entry(det, fetched)
     if kernel:
         entries.append(kernel)
     if kernel_problem:
@@ -1606,7 +1685,7 @@ def cmd_plan(state_path, fetch=False):
     write_diffs(diff_path, to_diff, [b for b in bins if b['action'] == 'replace'])
     tor_kernel = None
     if kernel and any(a is kernel for a in actions):
-        tor_kernel = {'qubes': det['tor_kernel_qubes'], 'src': TOR_KERNEL_SOURCE,
+        tor_kernel = {'qubes': det['tor_kernel_qubes'], 'src': kernel['label'], 'downloaded': kernel['downloaded'],
                       'old_sha256': kernel['installed_sha256'], 'old_size': kernel['installed_size'],
                       'new_sha256': kernel['sha256'], 'new_size': kernel['size']}
     state['plan'] = {
@@ -1614,6 +1693,7 @@ def cmd_plan(state_path, fetch=False):
         'notes': notes + extra_notes + pkg_notes + det['notes'],
         'bins': bins, 'policy': policy, 'features': features, 'prefs': prefs,
         'packages': packages, 'post': post, 'diff': diff_path, 'tor_kernel': tor_kernel,
+        'tor_kernel_pending': kernel_pending,
         'extras': {'p11kit': extras['p11kit'], 'og_user': extras['og_user'], 'pending': extras['pending']},
     }
     save_state(state_path, state)
@@ -1714,8 +1794,17 @@ def print_plan(plan):
     if tk:
         print('Tor unikernel image %s, the kernel of %s:' % (TOR_KERNEL_IMAGE, ', '.join(tk['qubes']) or 'no qube'))
         print('  installed  sha256 %s  %d bytes' % (tk['old_sha256'], tk['old_size']))
-        print('  release    sha256 %s  %d bytes  (%s)' % (tk['new_sha256'], tk['new_size'], tk['src']))
-        print('  Any build that differs replaces it, an older one too: compare with sha256sum in the build qube.')
+        if tk.get('downloaded'):
+            print('  pinned     sha256 %s  %d bytes  (%s)' % (tk['new_sha256'], tk['new_size'], tk['src']))
+            print('  It is the build MIRAGE_TOR_SHA256 in 2.Network/install.sh pins; any installed build that '
+                  'differs, your own too, is replaced.')
+        else:
+            print('  release    sha256 %s  %d bytes  (%s)' % (tk['new_sha256'], tk['new_size'], tk['src']))
+            print('  Any build that differs replaces it, an older one too: compare with sha256sum in the build qube.')
+    tkp = plan.get('tor_kernel_pending')
+    if tkp:
+        print('Tor unikernel image %s, sha256 %s: to be replaced by release %s, sha256 %s, once the upgrade has '
+              'downloaded it' % (TOR_KERNEL_IMAGE, tkp['installed'], tkp['release'], tkp['pinned']))
     print('then run in debian-core: ' + ', '.join(plan['post'] + ['/root/post-install.sh']))
     kept_bins = [b for b in plan['bins'] if b['action'] == 'keep']
     if plan['kept'] or kept_bins or pol['kept'] or pol['missing']:

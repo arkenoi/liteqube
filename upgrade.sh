@@ -34,11 +34,12 @@
 #     settings, dotfiles) is written only when missing, never changed;
 #   - replaces the Tor unikernel's image (kernel mirage-tor) when it is
 #     installed already and differs, with 2.Network/files/qubes-tor.xen when
-#     the release has it, else with the build MIRAGE_TOR_SHA256 pins,
-#     downloaded from the qubes-mirage-tor release MIRAGE_TOR_RELEASE (a build
-#     of your own is replaced too, unless it is in the release with its
-#     sha256); it never installs the unikernel, and never touches the mirage
-#     firewall kernel;
+#     the release has it, else with the build MIRAGE_TOR_SHA256 pins, from the
+#     qubes-mirage-tor release MIRAGE_TOR_RELEASE (kept as
+#     2.Network/files/qubes-tor-<release>.xen, downloaded when it is not there;
+#     a build of your own is replaced too, unless it is in the release with
+#     its sha256); it never installs the unikernel, and never touches the
+#     mirage firewall kernel;
 #   - installs packages the module needs that are missing in debian-core,
 #     only if apt can do so without removing anything;
 #   - adds Liteqube's policy rules for services no policy line anywhere can
@@ -54,7 +55,8 @@
 #     WHONIX_WORKSTATIONS="True" in 2.Network/install.sh). The files come from
 #     the installers' download cache in this release, or are downloaded
 #     through core-update before the plan is shown (core-update is started for
-#     that if it is down, and shut down again); --check only lists them.
+#     that if it is down, with the network qubes it needs, and shut down
+#     again); --check only lists them.
 #     Moving Whonix workstations to core-tor and updating smartcard client
 #     templates are left to you; the plan says how.
 # Every file it would replace, and every configuration file it keeps although
@@ -551,7 +553,7 @@ do_upgrade()
     helper detect-core "${POINT}/state.json" </dev/null || cancel_point
     echo
     message "THE UPGRADE WILL MAKE THESE CHANGES"
-    helper plan "${POINT}/state.json" --fetch </dev/null | tee "${POINT}/plan.txt"
+    helper plan "${POINT}/state.json" --fetch </dev/null | tee -i "${POINT}/plan.txt"
     [ "${PIPESTATUS[0]}" -eq 0 ] || { message "COULD NOT WORK OUT THE PLAN" ; cancel_point ; }
     point_set modules "$(python3 -I -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["detect"]["modules"]))' "${POINT}/state.json")"
     echo
