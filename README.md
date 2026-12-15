@@ -151,13 +151,15 @@ The Tor qube tells its clients apart by their address, and keeps each client's s
 | | attached to the Tor qube directly (the default) | behind fw-tor (`USE_FW_TOR="True"`) |
 |---|---|---|
 | circuits | its own | shared with every other qube behind fw-tor, per destination port: two of them opening port 443 within 10 minutes can share a circuit, and its exit can link them, e.g. your logged-in qube with your anonymous one |
-| SOCKS streams | isolated by port and credentials | the same: the port and the credentials travel inside the connection |
-| core-tor-u: DNS mappings | its own | shared by all of them |
+| SOCKS streams | isolated by qube, port and credentials | isolated by port and credentials only: qubes with no credentials, or the same ones, share circuits whatever the destination port |
+| DNS name mappings | core-tor: its `.onion` names are in one table for all its clients. core-tor-u: its own names and name rate, in one table with the other clients' | core-tor: the same. core-tor-u: one set of names and one name rate for all of them |
 | qvm-firewall rules | not applied (core-tor does not apply them to what it sends through Tor; core-tor-u has none) | applied by fw-tor |
-| a compromised qube | talks to the Tor qube's network driver and link layer | talks to fw-tor's; the Tor qube sees only the TCP and DNS fw-tor passes |
+| a compromised qube | talks to the Tor qube's network driver, link layer and IP stack, from its own address only (Qubes' anti-spoofing, which core-tor-u does too) | talks to fw-tor's; the Tor qube sees only the TCP and DNS fw-tor passes |
 | a compromised Tor qube | is the backend of the qube's network device, and can open connections to it | reaches the qube only through fw-tor, with replies to the qube's own connections |
 
 What fw-tor cannot shield is what it has to pass: every connection the qubes open, which the Tor qube terminates (transparently or as SOCKS), and DNS. The last row is the shield it adds, and it only matters once the Tor qube is compromised, when anonymity is lost anyway: a compromised Tor qube sees every destination and can send traffic around Tor. It still protects what is inside the qubes. That counts for more with core-tor, a Linux kernel running C tor, than with core-tor-u, a unikernel in OCaml that drops anything but TCP and DNS itself and forwards nothing between its clients. NAT adds nothing to the shield; it is what hides which qube a connection comes from, and so what joins their circuits.
+
+core-tor drops anything a qube sends from an address other than its own, as every Qubes netvm does, and as a backstop never answers through its uplink: a forged source address cannot make it send a reply to the clearnet. (Before this release its rc.local's nft flush removed Qubes' anti-spoofing rules, so a qube attached to core-tor directly, until now only a Whonix workstation, could have done that.)
 
 core-tor-u's other limits (connections, streams, circuits) are totals over all its clients in v0.1.0, the image `MIRAGE_TOR_RELEASE` pins now: one qube can use a limit up for every other, attached directly or not. qubes-mirage-tor's next image gives each client at most half of each limit and serves Whonix's SOCKS ports too; it is not released yet.
 
