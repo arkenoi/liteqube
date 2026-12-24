@@ -25,15 +25,17 @@ TIMEOUT="${LQ_TIMEOUT:-2000}"
 #
 # core-keys says which qube asks it for which password or file ("QUBE requested ..."). These are counted
 # for the qube that asks, several at once are shown, and the line names that qube: so no qube can use up
-# what is shown of another's requests.
+# what is shown of another's requests. Only for a qube there is: with any other name before "requested" it
+# is a message of core-keys like the rest, or every new name would be shown anew and leave a file here.
 #
 # What was shown lately, in milliseconds: one file per qube, gone at logout.
 SEEN="/run/user/$(id -u)/liteqube-message"
 COUNTED="${QUBE}" WHOSE="this qube" GAP="1000"
 case "${QREXEC_SERVICE_FULL_NAME}" in liteqube.Signal*) GAP="0" ;; esac
 ASKS="${1%%_requested_*}"
-if [ "${QUBE}" = "core-keys" ] && [ "${ASKS}" != "${1}" ] && [[ "${ASKS}" =~ ^[A-Za-z0-9_.-]+$ ]] ; then
-    # (a "+" is in no qube's name)
+# (dom0 is asked once for each qube: its file tells the next time. A "+" is in no qube's name)
+if [ "${QUBE}" = "core-keys" ] && [ "${ASKS}" != "${1}" ] && [[ "${ASKS}" =~ ^[A-Za-z][A-Za-z0-9_.-]{0,30}$ ]] &&
+   { [ -f "${SEEN}/${QUBE}+${ASKS}" ] || timeout 5 qvm-check --quiet -- "${ASKS}" >/dev/null 2>&1 ; } ; then
     COUNTED="${QUBE}+${ASKS}" WHOSE="${ASKS}" GAP="0"
 fi
 if [ -n "${QREXEC_REMOTE_DOMAIN}" ] && mkdir -p "${SEEN}" 2>/dev/null && { exec 9>>"${SEEN}/${COUNTED}" ; } 2>/dev/null ; then

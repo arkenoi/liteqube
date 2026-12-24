@@ -11,6 +11,10 @@ case "${0##*/}" in
             *"cat "*) cat "${FAKE_DIR}/served" ;;
         esac
         ;;
+    qvm-check)
+        # qvm-check --quiet -- NAME: the qubes there are, one on each line
+        grep -qxF -- "${*: -1}" "${FAKE_DIR}/qubes" 2>/dev/null || exit 1
+        ;;
     sudo)
         echo "test/fake: unexpected sudo" >&2
         exit 1

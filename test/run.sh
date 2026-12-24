@@ -16,7 +16,7 @@ PASSED=0
 FAILED=0
 
 mkdir "${W}/bin"
-for TOOL in sudo systemctl shutdown chown qvm-create qvm-prefs qvm-remove qvm-shutdown qvm-start \
+for TOOL in sudo systemctl shutdown chown qvm-check qvm-create qvm-prefs qvm-remove qvm-shutdown qvm-start \
             qrexec-client notify-send dbus-send logger ; do
     ln -s "${HERE}/fake" "${W}/bin/${TOOL}"
 done
@@ -249,6 +249,8 @@ wait
 check "four slow calls at the same time: each sees the one before" eval '[ "$(shown "at once")" = 1 ] && [ "$(shown .)" = 2 ]'
 cp "${W}/Message" "${RPC}/liteqube.Message"
 # core-keys' notices, which name the qube that asks
+LONGEST="a23456789-123456789-123456789-1"   # 31 characters, as many as a qube's name may have
+printf '%s\n' core-rdp core-mail my_work flood "${LONGEST}" "${LONGEST}2" > "${W}/qubes"
 asks() { say core-keys Message "$1_requested_password_for_$2" ; }
 forget
 asks core-rdp server ; asks core-mail bank ; asks my_work first ; asks my_work second
@@ -260,7 +262,24 @@ asks core-mail another
 check "one qube asks core-keys too often: ten shown, the line names it, the rest in the log" \
     eval '[ "$(shown "-- core-keys flood requested")" = 10 ] && [ "$(shown "-- core-keys Too many messages from flood,")" = 1 ] &&
           called "^logger .*core-keys: flood requested password for flood 12$"'
+check "dom0 is asked once whether the asking qube is there" [ "$(grep -c "^qvm-check .* flood$" "${W}/calls")" = 1 ]
 check "and another qube's request is shown meanwhile" called "-- core-keys core-mail requested password for another$"
+rm -rf "${W}/run/liteqube-message"
+forget
+for N in $(seq 1 40) ; do asks "invented${N}" "server" ; done
+check "core-keys names forty qubes that do not exist: limited like its other messages" \
+    eval '[ "$(shown "-- core-keys invented")" -le 10 ] && [ "$(shown "-- core-keys Too many messages from this qube,")" = 1 ]'
+check "and they leave one record, core-keys' own" [ "$(ls "${W}/run/liteqube-message")" = "core-keys" ]
+asks core-mail bank
+check "a qube that does exist, meanwhile: shown" called "-- core-keys core-mail requested password for bank$"
+rm -rf "${W}/run/liteqube-message"
+forget
+TOOLONG="$(printf 'a%.0s' $(seq 1 260))"
+for N in $(seq 1 20) ; do asks "${TOOLONG}" "s${N}" ; asks "${LONGEST}2" "s${N}" ; done
+check "names too long for a qube, or for a file: limited too" \
+    eval '[ "$(shown "requested")" -le 10 ] && [ "$(ls "${W}/run/liteqube-message")" = "core-keys" ] && ! called "^qvm-check"'
+asks "${LONGEST}" one ; asks "${LONGEST}" two
+check "the longest name a qube may have: counted for that qube" [ "$(shown "-- core-keys ${LONGEST} requested")" = 2 ]
 forget
 for N in 1 2 3 ; do say named Message "name${N}_requested_password_for_x" ; done
 check "another qube than core-keys cannot have itself counted by names of its choice" [ "$(shown "requested password")" = 1 ]
