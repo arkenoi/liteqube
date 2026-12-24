@@ -10,9 +10,27 @@ TORSAVE="/rw/config/tor/var-lib"
 TORRC="/run/torrc"
 TEMPLATE="/etc/tor/torrc"
 
+# The name becomes a directory under TORSAVE: one path component of the characters that qrexec passes in
+# an argument, and not "." or "..", which would be TORSAVE itself or all of /rw/config/tor.
+is_ap_name()
+{
+    [ "${#1}" -le 128 ] || return 1
+    case "${1}" in
+        ''|.|..|*[!A-Za-z0-9_.+-]*) return 1 ;;
+    esac
+}
+
+# No name at all means: leave the network
+if [ -n "$1" ] && ! is_ap_name "$1" ; then
+    echo "liteqube.TorSetAP: not a network name, nothing changed" >&2
+    exit 1
+fi
+
 # Where are we now?
 [ -e "${APFILE}" ] || touch "${APFILE}"
 AP=$(cat "${APFILE}")
+# an earlier version stored any name
+is_ap_name "${AP}" || AP=""
 
 if [ -z "$1" ] ; then
     /bin/systemctl stop tor
@@ -40,7 +58,7 @@ else
         #    /usr/bin/qrexec-client-vm dom0 alte.SignalTor+500
         #fi
         /bin/rm -rf "${TORLIB}"/*
-        echo "$1" > "${APFILE}"
+        printf '%s\n' "$1" > "${APFILE}"
         /bin/chmod 0600 "${APFILE}"
         if ! [ -d "${TORSAVE}/$1" ] ; then
             /bin/mkdir --mode=700 "${TORSAVE}/$1"

@@ -291,6 +291,7 @@ liteqube.SignalTor to dom0
 
 Access point changes are also set from core-net to core-tor (liteqube.TorSetAP) On this notification, when access point changes, the service shuts Tor
 down, backs up the guard node configuration and restores AP-specific for new access point if one already exists, to prevent cross-AP fingerprinting.
+A name is up to 128 letters, digits and `_.+-`, and not `.` or `..`; any other is refused. No name at all means that the network is gone.
 
 On the first run of Tor service, liteqube.WifiRequestAP is called in opposite direction (from core-tor to core-net), just to prepare initial TorSetAP before Tor
 is initialized.
