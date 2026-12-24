@@ -146,6 +146,37 @@ for NAME in 'Cafe_1.OG+5G' .hidden -n ..x ; do
     check "TorSetAP '${NAME}': accepted" eval 'is rw/ap "${NAME}" && [ -d "${W}/tor/rw/var-lib/${NAME}" ]'
 done
 
+# ---- the Tor unikernel's qube may send dom0 its notices ----------------------
+
+# The installer's own lines with lib.sh's functions; a rule as "service from to action"
+tor_u_rules()
+{
+    bash -c 'add_line() { echo "$3" | tr -s "\t" " " ; }
+             eval "$(sed -n "/^add_permission()/,/^}/p; /^setup_permissions()/,/^}/p" "$1/.lib/lib.sh")"
+             VM_TOR_U="core-tor-u" LQ_POLICYFILE="policy"
+             eval "$(sed -n "/vm_configure \${VM_TOR_U}/,/^else/p" "$1/2.Network/install.sh" | grep "_permission")"' - "${TREE}"
+}
+# upgrade.py's idea of them, for a dom0 with that qube
+tor_u_rules_upgrade()
+{
+    (cd "${TREE}" && PYTHONDONTWRITEBYTECODE=1 python3 - <<'END'
+import sys
+sys.path.insert(0, '.lib')
+import upgrade
+det = {'modules': ['1.Base', '2.Network'], 'firewall': 'mirage', 'net_class': 'AppVM', 'net_wifi': False,
+       'torified': True, 'tor_kernel_qubes': ['core-tor-u']}
+for rule in upgrade.manifest(det)['2.Network']['rules']:
+    if rule[1] == 'core-tor-u':
+        print(rule[0], '*', *rule[1:])
+END
+    )
+}
+for BY in tor_u_rules tor_u_rules_upgrade ; do
+    ${BY} | sort > "${W}/rules"
+    check "${BY}: core-tor-u may call Error, Message and SignalTor in dom0, nothing else" \
+        [ "$(cat "${W}/rules")" = "$(printf 'liteqube.%s * core-tor-u dom0 allow\n' Error Message SignalTor)" ]
+done
+
 # ---- liteqube.Message and liteqube.Error: how often one qube is heard --------
 
 RPC="${W}/rpc"

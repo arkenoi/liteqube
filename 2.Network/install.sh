@@ -547,7 +547,9 @@ if [ x"${USE_MIRAGE_TOR}" = x"True" ] ; then  # Tor unikernel instead of core-to
         qvm-shutdown --quiet --wait --force "${VM_FW_TOR}" 2>/dev/null || true
         qvm-prefs --quiet --set "${VM_FW_TOR}" netvm "${VM_TOR_U}"
     fi
-    # The unikernel sends dom0 the Tor status notices core-tor sends
+    # The unikernel sends dom0 the Tor status notices core-tor sends, and what it has to say itself
+    # (memory, a key it cannot use) through Message and Error, as every other qube of Liteqube
+    setup_permissions "${VM_TOR_U}"
     add_permission "SignalTor" "${VM_TOR_U}" "dom0" "allow"
     # The unikernel serves SOCKS5 on its own IP:9050, so point the SOCKS users there
     VM_TOR_SOCKS="${VM_TOR_U}"

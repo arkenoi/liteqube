@@ -1355,10 +1355,10 @@ def manifest(det):
         m['features'] = [VM['NET'], VM['TOR'], VM['UPDATE'], VM['FW_NET'], VM['FW_TOR']]
         # The Tor unikernel's qube (USE_MIRAGE_TOR): VM_TOR_U, and only while its kernel is the unikernel,
         # not some other qube of yours with that kernel. The installer configures it as a service qube and
-        # lets it send core-tor's Tor status notices.
+        # lets it send core-tor's Tor status notices and messages of its own.
         tor_u = tor_kernel_u_name()
         if tor_u in (det.get('tor_kernel_qubes') or []):
-            m['rules'].append(('liteqube.SignalTor', tor_u, 'dom0', 'allow'))
+            m['rules'] += _setup_permissions(tor_u) + [('liteqube.SignalTor', tor_u, 'dom0', 'allow')]
             m['features'].append(tor_u)
         # as 2.Network/install.sh leaves them: its last step sets core-net, core-tor and (Linux firewall)
         # fw-net and fw-tor to NET_VM_MEMORY, TOR_VM_MEMORY and FW_VM_MEMORY
