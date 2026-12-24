@@ -1,0 +1,19 @@
+#!/bin/bash
+# Stands in for the commands of dom0 and of a qube in test/run.sh, by the name
+# it is called with. Every call is written to $FAKE_DIR/calls; nothing is run.
+
+echo "${0##*/} $*" >> "${FAKE_DIR:?}/calls"
+case "${0##*/}" in
+    qrexec-client)
+        # a command in core-update, -d QUBE user:COMMAND
+        case "$3" in
+            *mktemp*) echo /tmp/tmp.fake ;;
+            *"cat "*) cat "${FAKE_DIR}/served" ;;
+        esac
+        ;;
+    sudo)
+        echo "test/fake: unexpected sudo" >&2
+        exit 1
+        ;;
+esac
+exit 0

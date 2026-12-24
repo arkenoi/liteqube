@@ -322,11 +322,13 @@ checksum_to_vm()
     push_command "${VM_CORE}" "mkdir -p -m 700 /etc/protect/checksum.${_VM}$(dirname ${_REMOTEFILE}) ; rm -f \"/etc/protect/checksum.${_VM}${_REMOTEFILE}\" ; echo -e \"${_SHA256}\n${_SHA512}\" > \"/etc/protect/checksum.${_VM}${_REMOTEFILE}\""
 }
 
+# Fetch $1 through core-update into the dom0 file $2. What arrives is whatever
+# that qube sent: the caller compares its sha256 before using it. No file of
+# the installers is near the size limit; it keeps the qube from filling dom0.
 dom0_download()
 {
     _URL="${1}"
     _DEST="${2}"
-    _SHA256URL="${3}"
     # set anew on every call: only a core-update made here for this download is removed again
     _UPDATE_AUTOREMOVE=""
     if ! vm_exists "${VM_UPDATE}" ; then 
@@ -336,10 +338,9 @@ dom0_download()
         qvm-create --class DispVM --label "${COLOR_WORKERS}" "${VM_UPDATE}"
     fi
 
-    # TODO: implement SHA256 check
-    TMPFILE=`push_command_user "${VM_UPDATE}" "mktemp"` 
+    TMPFILE=`push_command_user "${VM_UPDATE}" "mktemp" | head -c 200`
     push_command_user "${VM_UPDATE}" "curl -L -o ${TMPFILE} ${_URL}" 
-    push_command_user "${VM_UPDATE}" "cat ${TMPFILE}" > "${_DEST}"
+    push_command_user "${VM_UPDATE}" "cat ${TMPFILE}" | head -c 67108864 > "${_DEST}"
 
     if [ x"${_UPDATE_AUTOREMOVE}" = x"True" ] ; then
         message "${VM_UPDATE} cleaning up"

@@ -6,6 +6,7 @@ NETVM_WIFI="True"
 # Set to "True" to use mirage-firewall for firewall vms
 USE_MIRAGE="True"
 MIRAGE_RELEASE="v0.9.5"
+MIRAGE_SHA256="2bfb49696e59a8ffbb660399e52bd82ffadbd02437d282eb8daab568b3261999"  # of MIRAGE_RELEASE's qubes-firewall.xen, from qubes-firewall-release.sha256 at that tag; change both together
 MIRAGE_URL="https://github.com/mirage/qubes-mirage-firewall/releases/download/"
 MIRAGE_MEM=64
 
@@ -180,9 +181,15 @@ if [ x"${USE_MIRAGE}" = x"True" ] ; then  # Mirage firewall
         message "MIRAGE-FIREWALL ALREADY INSTALLED IN dom0"
     else
         message "DOWNLOADING MIRAGE-FIREWALL"
-        dom0_download "${MIRAGE_URL}/${MIRAGE_RELEASE}/qubes-firewall.xen" \
-                      "./default.fw-mirage/dom0/var/lib/qubes/vm-kernels/mirage-firewall/vmlinuz" \
-                      "${MIRAGE_URL}/${MIRAGE_RELEASE}/qubes-firewall-release.sha256"
+        MIRAGE_FILE="./default.fw-mirage/dom0/var/lib/qubes/vm-kernels/mirage-firewall/vmlinuz"
+        rm -f "${MIRAGE_FILE}"
+        dom0_download "${MIRAGE_URL%/}/${MIRAGE_RELEASE}/qubes-firewall.xen" "${MIRAGE_FILE}" || true
+        # It comes through a qube: only the build named above may become the firewall's kernel
+        if ! echo "${MIRAGE_SHA256}  ${MIRAGE_FILE}" | sha256sum --check --status 2>/dev/null ; then
+            rm -f "${MIRAGE_FILE}"
+            message "ERROR: ${YELLOW}${MIRAGE_URL%/}/${MIRAGE_RELEASE}/qubes-firewall.xen${PREFIX} COULD NOT BE DOWNLOADED OR IS NOT THE BUILD MIRAGE_SHA256 NAMES, NOT INSTALLING IT. EXITING"
+            exit 1
+        fi
         message "INSTALLING MIRAGE-FIREWALL TO ${YELLOW}dom0"
         push_from_dir "./default.fw-mirage" "dom0"
     fi
