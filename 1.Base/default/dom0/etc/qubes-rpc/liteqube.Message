@@ -18,6 +18,36 @@ QUBE="${QREXEC_REMOTE_DOMAIN:-dom0}"
 URGENCY="${LQ_URGENCY:-normal}"
 TIMEOUT="${LQ_TIMEOUT:-2000}"
 
+# A qube may call as often as it likes, and every notification costs dom0 some work and the user a look.
+# So of one qube's messages at most ten a minute are shown, and of Message or of Error one a second (a
+# liteqube.Signal* service may well tell two things at once). The first one dropped is replaced by a
+# line that says so, once a minute. Shown lately, in milliseconds: one file per qube, gone at logout.
+SEEN="/run/user/$(id -u)/liteqube-message"
+if [ -n "${QREXEC_REMOTE_DOMAIN}" ] && mkdir -p "${SEEN}" 2>/dev/null && { exec 9>>"${SEEN}/${QUBE}" ; } 2>/dev/null ; then
+    flock -w 1 9 || exit 0
+    NOW="${EPOCHREALTIME/[.,]/}"
+    NOW="$((NOW / 1000))"
+    GAP="1000"
+    case "${QREXEC_SERVICE_FULL_NAME}" in liteqube.Signal*) GAP="0" ;; esac
+    KIND="${URGENCY}" COUNT="0" LAST="" TOLD="" KEEP=""
+    while read -r AT WHAT ; do
+        [[ "${AT}" =~ ^[0-9]{1,15}$ ]] || continue
+        # (one from the future: the clock was set back since)
+        [ "${AT}" -le "${NOW}" ] && [ "$((NOW - AT))" -lt 60000 ] || continue
+        KEEP+="${AT} ${WHAT}"$'\n'
+        if [ "${WHAT}" = "told" ] ; then TOLD="1" ; continue ; fi
+        COUNT="$((COUNT + 1))"
+        if [ "${WHAT}" = "${KIND}" ] ; then LAST="${AT}" ; fi
+    done < "${SEEN}/${QUBE}"
+    if [ "${COUNT}" -ge 10 ] || { [ -n "${LAST}" ] && [ "$((NOW - LAST))" -lt "${GAP}" ] ; } ; then
+        [ -z "${TOLD}" ] || exit 0
+        KIND="told"
+        TEXT="Too many messages from this qube, some are not shown"
+    fi
+    printf '%s%s %s\n' "${KEEP}" "${NOW}" "${KIND}" > "${SEEN}/${QUBE}"
+    exec 9>&-
+fi
+
 ICON="$(timeout 5 qvm-prefs "${QUBE}" icon 2>/dev/null)"
 if [ -z "${ICON}" ] ; then
     if [ x"${URGENCY}" = x"critical" ] ; then ICON="dialog-error" ; else ICON="dialog-information" ; fi

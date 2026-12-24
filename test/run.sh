@@ -146,6 +146,65 @@ for NAME in 'Cafe_1.OG+5G' .hidden -n ..x ; do
     check "TorSetAP '${NAME}': accepted" eval 'is rw/ap "${NAME}" && [ -d "${W}/tor/rw/var-lib/${NAME}" ]'
 done
 
+# ---- liteqube.Message and liteqube.Error: how often one qube is heard --------
+
+RPC="${W}/rpc"
+mkdir -p "${RPC}" "${W}/run"
+for NAME in Message Error ; do
+    sed "s|/run/user/\$(id -u)|${W}/run|g; s|/etc/qubes-rpc/|${RPC}/|g" \
+        "${TREE}/1.Base/default/dom0/etc/qubes-rpc/liteqube.${NAME}" > "${RPC}/liteqube.${NAME}"
+done
+chmod +x "${RPC}"/*
+# say QUBE SERVICE TEXT [CALLED]: as qrexec runs it for the qube (CALLED, when another service passes it on)
+say() { QREXEC_REMOTE_DOMAIN="$1" QREXEC_SERVICE_FULL_NAME="${4:-liteqube.$2}" "${RPC}/liteqube.$2" "$3" ; }
+shown() { grep -c "^notify-send .*$1" "${W}/calls" ; }
+# the qube's record, made N milliseconds older
+older()
+{
+    awk -v n="$2" '{ printf "%.0f %s\n", $1 - n, $2 }' "${W}/run/liteqube-message/$1" > "${W}/older" 2>/dev/null
+    cp "${W}/older" "${W}/run/liteqube-message/$1" 2>/dev/null
+}
+
+forget
+say work Message one_message
+check "Message: shown, titled with the qube's name" called "^notify-send .*-- work one message$"
+for N in 1 2 3 4 5 6 ; do say work Message "again_${N}" ; done
+check "Message, six more within the second: one line says so, no more" \
+    eval '[ "$(shown "again")" = 0 ] && [ "$(shown "work Too many messages")" = 1 ] && [ "$(shown .)" = 2 ]'
+check "Message dropped: dom0 does not look for the icon either" [ "$(grep -c "^qvm-prefs" "${W}/calls")" = 2 ]
+say work Error no_such_key
+check "Error right after a Message: shown" called "^notify-send --urgency=critical .*-- work no such key$"
+say home Message other_qube
+check "another qube meanwhile: shown" called "-- home other qube$"
+older work 1100
+say work Message a_second_later
+check "Message a second later: shown" called "-- work a second later$"
+forget
+for N in $(seq 1 14) ; do older mail 1100 ; say mail Message "mail_${N}" ; done
+check "Message every second: ten a minute, and one line that says so" \
+    eval '[ "$(shown "-- mail mail")" = 10 ] && called "-- mail mail 10$" && [ "$(shown "-- mail Too many")" = 1 ]'
+check "the record stays short" [ "$(wc -l < "${W}/run/liteqube-message/mail")" -le 11 ]
+older mail 60000
+say mail Message a_minute_later
+check "a minute later: shown again" called "-- mail a minute later$"
+older mail -500000
+say mail Message clock_set_back
+check "dom0's clock set back since: shown" called "-- mail clock set back$"
+forget
+for N in 1 2 3 ; do say core-net Message "Wifi_${N}" liteqube.SignalWifi+x ; done
+check "three notices of a Signal service at once: all shown" [ "$(shown "-- core-net Wifi")" = 3 ]
+forget
+for N in 1 2 3 ; do env -u QREXEC_REMOTE_DOMAIN "${RPC}/liteqube.Message" "dom0_${N}" ; done
+check "dom0's own calls are not limited" [ "$(shown "-- dom0 dom0")" = 3 ]
+forget
+for N in $(seq 1 30) ; do say flood Message "at_once_${N}" & done
+wait
+check "thirty calls at the same time: one message and the line" eval '[ "$(shown "at once")" = 1 ] && [ "$(shown .)" = 2 ]'
+rm -rf "${W}/run" ; : > "${W}/run"
+forget
+say work Message no_record
+check "where no record can be kept: shown" called "-- work no record$"
+
 # -----------------------------------------------------------------------------
 
 echo "${PASSED} passed, ${FAILED} failed"
