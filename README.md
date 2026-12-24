@@ -248,7 +248,7 @@ In dom0,
 - liteqube.Message: shows the argument as a notification titled with the calling qube's name and carrying the qube's label icon, like stock Qubes notifications (timeout 2000 ms). An underscore in the argument stands for a space; qrexec has already turned every character other than letters, digits and `_.+-` into one.
 - liteqube.Error: the same as a critical notification (timeout 5000 ms)
 
-Of one qube's messages dom0 shows at most ten a minute, and one a second of each of the two services; the first one dropped is replaced by a line that says so.
+Of one qube's messages dom0 shows at most ten a minute, and one a second of each of the two services; the first one dropped is replaced by a line that says so. The dropped ones are in dom0's log: `journalctl -t liteqube-dropped`. What core-keys says about a qube that asks it for a password or a file is counted for that qube, not for core-keys, so one qube's requests cannot hide another's.
 
 The liteqube.Signal* services below show their messages through liteqube.Message too.
 

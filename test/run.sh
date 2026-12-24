@@ -17,7 +17,7 @@ FAILED=0
 
 mkdir "${W}/bin"
 for TOOL in sudo systemctl shutdown chown qvm-create qvm-prefs qvm-remove qvm-shutdown qvm-start \
-            qrexec-client notify-send dbus-send ; do
+            qrexec-client notify-send dbus-send logger ; do
     ln -s "${HERE}/fake" "${W}/bin/${TOOL}"
 done
 export PATH="${W}/bin:${PATH}" FAKE_DIR="${W}"
@@ -140,7 +140,12 @@ check "TorSetAP without a name: home's state is saved, Tor's directory emptied" 
 tor_set_ap work
 check "TorSetAP with a name: that network's state is restored" \
     eval 'is lib/state "guards at work" && is rw/ap work && called "start tor"'
-for NAME in 'Cafe_1.OG+5G' .hidden -n ..x ; do
+LONG="$(printf '%0128d' 0)"
+tor_qube
+tor_set_ap "${LONG}0"
+RC=$?
+check "TorSetAP, a name of 129 characters: refused" eval '[ "${RC}" -ne 0 ] && is rw/ap home && ! called "stop tor"'
+for NAME in 'Cafe_1.OG+5G' .hidden -n ..x "${LONG}" ; do
     tor_qube
     tor_set_ap "${NAME}"
     check "TorSetAP '${NAME}': accepted" eval 'is rw/ap "${NAME}" && [ -d "${W}/tor/rw/var-lib/${NAME}" ]'
@@ -203,6 +208,9 @@ for N in 1 2 3 4 5 6 ; do say work Message "again_${N}" ; done
 check "Message, six more within the second: one line says so, no more" \
     eval '[ "$(shown "again")" = 0 ] && [ "$(shown "work Too many messages")" = 1 ] && [ "$(shown .)" = 2 ]'
 check "Message dropped: dom0 does not look for the icon either" [ "$(grep -c "^qvm-prefs" "${W}/calls")" = 2 ]
+check "Message dropped: its text is in dom0's log, and the line says where" \
+    eval '[ "$(grep -c "^logger -t liteqube-dropped -- work: again [1-6]$" "${W}/calls")" = 6 ] &&
+          called "Too many messages from this qube.*journalctl -t liteqube-dropped"'
 say work Error no_such_key
 check "Error right after a Message: shown" called "^notify-send --urgency=critical .*-- work no such key$"
 say home Message other_qube
@@ -231,6 +239,31 @@ forget
 for N in $(seq 1 30) ; do say flood Message "at_once_${N}" & done
 wait
 check "thirty calls at the same time: one message and the line" eval '[ "$(shown "at once")" = 1 ] && [ "$(shown .)" = 2 ]'
+# the same with time to spare between the look at the record and the new entry
+cp "${RPC}/liteqube.Message" "${W}/Message"
+sed -i 's/^    printf .*KEEP.*/    sleep 0.2\n&/' "${RPC}/liteqube.Message"
+check "(the slow copy is slow)" grep -q "^    sleep 0.2$" "${RPC}/liteqube.Message"
+forget
+for N in 1 2 3 4 ; do say slow Message "at_once_${N}" & done
+wait
+check "four slow calls at the same time: each sees the one before" eval '[ "$(shown "at once")" = 1 ] && [ "$(shown .)" = 2 ]'
+cp "${W}/Message" "${RPC}/liteqube.Message"
+# core-keys' notices, which name the qube that asks
+asks() { say core-keys Message "$1_requested_password_for_$2" ; }
+forget
+asks core-rdp server ; asks core-mail bank ; asks my_work first ; asks my_work second
+check "core-keys tells of three qubes at once, and of two requests of one: all shown" \
+    eval 'called "-- core-keys core-rdp requested password for server$" && called "-- core-keys core-mail requested password for bank$" &&
+          [ "$(shown "-- core-keys my work requested")" = 2 ]'
+for N in $(seq 1 12) ; do asks flood "flood_${N}" ; done
+asks core-mail another
+check "one qube asks core-keys too often: ten shown, the line names it, the rest in the log" \
+    eval '[ "$(shown "-- core-keys flood requested")" = 10 ] && [ "$(shown "-- core-keys Too many messages from flood,")" = 1 ] &&
+          called "^logger .*core-keys: flood requested password for flood 12$"'
+check "and another qube's request is shown meanwhile" called "-- core-keys core-mail requested password for another$"
+forget
+for N in 1 2 3 ; do say named Message "name${N}_requested_password_for_x" ; done
+check "another qube than core-keys cannot have itself counted by names of its choice" [ "$(shown "requested password")" = 1 ]
 rm -rf "${W}/run" ; : > "${W}/run"
 forget
 say work Message no_record
