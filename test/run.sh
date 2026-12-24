@@ -187,7 +187,7 @@ done
 RPC="${W}/rpc"
 mkdir -p "${RPC}" "${W}/run"
 for NAME in Message Error ; do
-    sed "s|/run/user/\$(id -u)|${W}/run|g; s|/etc/qubes-rpc/|${RPC}/|g" \
+    sed "s|/run/user/\$(id -u)|${W}/run|g; s|/etc/qubes-rpc/|${RPC}/|g; s|/var/lib/qubes/|${W}/lib/|g" \
         "${TREE}/1.Base/default/dom0/etc/qubes-rpc/liteqube.${NAME}" > "${RPC}/liteqube.${NAME}"
 done
 chmod +x "${RPC}"/*
@@ -250,7 +250,8 @@ check "four slow calls at the same time: each sees the one before" eval '[ "$(sh
 cp "${W}/Message" "${RPC}/liteqube.Message"
 # core-keys' notices, which name the qube that asks
 LONGEST="a23456789-123456789-123456789-1"   # 31 characters, as many as a qube's name may have
-printf '%s\n' core-rdp core-mail my_work flood "${LONGEST}" "${LONGEST}2" > "${W}/qubes"
+mkdir -p "${W}/lib/vm-templates/debian-core"
+for NAME in core-rdp core-mail my_work flood "${LONGEST}" "${LONGEST}2" ; do mkdir -p "${W}/lib/appvms/${NAME}" ; done
 asks() { say core-keys Message "$1_requested_password_for_$2" ; }
 forget
 asks core-rdp server ; asks core-mail bank ; asks my_work first ; asks my_work second
@@ -262,14 +263,16 @@ asks core-mail another
 check "one qube asks core-keys too often: ten shown, the line names it, the rest in the log" \
     eval '[ "$(shown "-- core-keys flood requested")" = 10 ] && [ "$(shown "-- core-keys Too many messages from flood,")" = 1 ] &&
           called "^logger .*core-keys: flood requested password for flood 12$"'
-check "dom0 is asked once whether the asking qube is there" [ "$(grep -c "^qvm-check .* flood$" "${W}/calls")" = 1 ]
 check "and another qube's request is shown meanwhile" called "-- core-keys core-mail requested password for another$"
+asks debian-core one ; asks debian-core two
+check "a template asks: counted for it as well" [ "$(shown "-- core-keys debian-core requested")" = 2 ]
 rm -rf "${W}/run/liteqube-message"
 forget
 for N in $(seq 1 40) ; do asks "invented${N}" "server" ; done
 check "core-keys names forty qubes that do not exist: limited like its other messages" \
     eval '[ "$(shown "-- core-keys invented")" -le 10 ] && [ "$(shown "-- core-keys Too many messages from this qube,")" = 1 ]'
 check "and they leave one record, core-keys' own" [ "$(ls "${W}/run/liteqube-message")" = "core-keys" ]
+check "and qubesd is not asked about them" eval '! called "^qvm-check"'
 asks core-mail bank
 check "a qube that does exist, meanwhile: shown" called "-- core-keys core-mail requested password for bank$"
 rm -rf "${W}/run/liteqube-message"
@@ -277,7 +280,12 @@ forget
 TOOLONG="$(printf 'a%.0s' $(seq 1 260))"
 for N in $(seq 1 20) ; do asks "${TOOLONG}" "s${N}" ; asks "${LONGEST}2" "s${N}" ; done
 check "names too long for a qube, or for a file: limited too" \
-    eval '[ "$(shown "requested")" -le 10 ] && [ "$(ls "${W}/run/liteqube-message")" = "core-keys" ] && ! called "^qvm-check"'
+    eval '[ "$(shown "requested")" -le 10 ] && [ "$(ls "${W}/run/liteqube-message")" = "core-keys" ]'
+rm -rf "${W}/run/liteqube-message"
+forget
+for N in $(seq 1 20) ; do asks "." "s${N}" ; asks ".." "s${N}" ; done
+check "a directory that is no qube's: limited too" \
+    eval '[ "$(shown "requested")" -le 10 ] && [ "$(ls "${W}/run/liteqube-message")" = "core-keys" ]'
 asks "${LONGEST}" one ; asks "${LONGEST}" two
 check "the longest name a qube may have: counted for that qube" [ "$(shown "-- core-keys ${LONGEST} requested")" = 2 ]
 forget

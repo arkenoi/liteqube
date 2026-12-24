@@ -33,9 +33,10 @@ SEEN="/run/user/$(id -u)/liteqube-message"
 COUNTED="${QUBE}" WHOSE="this qube" GAP="1000"
 case "${QREXEC_SERVICE_FULL_NAME}" in liteqube.Signal*) GAP="0" ;; esac
 ASKS="${1%%_requested_*}"
-# (dom0 is asked once for each qube: its file tells the next time. A "+" is in no qube's name)
+# (told by its directory, as lib.sh's vm_exists does: qvm-check costs dom0 more than all the rest here, and
+# core-keys may make up as many names as it likes. A "+" is in no qube's name)
 if [ "${QUBE}" = "core-keys" ] && [ "${ASKS}" != "${1}" ] && [[ "${ASKS}" =~ ^[A-Za-z][A-Za-z0-9_.-]{0,30}$ ]] &&
-   { [ -f "${SEEN}/${QUBE}+${ASKS}" ] || timeout 5 qvm-check --quiet -- "${ASKS}" >/dev/null 2>&1 ; } ; then
+   { [ -d "/var/lib/qubes/appvms/${ASKS}" ] || [ -d "/var/lib/qubes/vm-templates/${ASKS}" ] ; } ; then
     COUNTED="${QUBE}+${ASKS}" WHOSE="${ASKS}" GAP="0"
 fi
 if [ -n "${QREXEC_REMOTE_DOMAIN}" ] && mkdir -p "${SEEN}" 2>/dev/null && { exec 9>>"${SEEN}/${COUNTED}" ; } 2>/dev/null ; then
