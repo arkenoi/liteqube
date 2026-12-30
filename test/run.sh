@@ -20,6 +20,7 @@ for TOOL in sudo systemctl shutdown chown qvm-check qvm-create qvm-prefs qvm-rem
             qrexec-client notify-send dbus-send logger ; do
     ln -s "${HERE}/fake" "${W}/bin/${TOOL}"
 done
+REAL_PATH="${PATH}"
 export PATH="${W}/bin:${PATH}" FAKE_DIR="${W}"
 [ "$(command -v sudo)" = "${W}/bin/sudo" ] || { echo "the fake commands are not in front of the PATH" ; exit 1 ; }
 
@@ -295,6 +296,77 @@ rm -rf "${W}/run" ; : > "${W}/run"
 forget
 say work Message no_record
 check "where no record can be kept: shown" called "-- work no record$"
+
+# ---- 4.VPN: core-vpn can read the OpenVPN profiles that the installer puts into core-keys
+
+# Real owners: root and user of a user namespace. The installer's own loop with
+# lib.sh's checksum_to_vm; /home/user of core-keys and /etc/protect of
+# debian-core are directories here
+cat > "${W}/ovpn.sh" <<'END'
+set -e
+chown() { local O="$1" ; shift ; command chown "${O//user/1000}" "$@" ; }
+export -f chown
+TREE="$1" K="$2/core-keys" C="$2/debian-core"
+VM_CORE="debian-core" VM_KEYS="core-keys" VM_VPN="core-vpn"
+P="${C}/etc/protect"
+fetch()
+{
+    sed -e "s|/home/user/|${K}/home/user/|" -e 's|^/usr/bin/\(sudo\|qrexec-client-vm\) .*||' \
+        "${TREE}/1.Base/default/debian-core/etc/qubes-rpc/liteqube.SplitFile" > "$2/SplitFile"
+    QREXEC_REMOTE_DOMAIN="${VM_VPN}" setpriv --reuid 1000 --regid 1000 --clear-groups sh "$2/SplitFile" "$3"
+}
+case "$3" in
+    install)
+        if [ ! -e "${K}" ] ; then   # as 1.Base leaves them
+            mkdir -p "${K}/home/user" "${P}/checksum.core-keys/home/user"
+            chown 1000:1000 "${K}/home/user" "${P}/checksum.core-keys/home/user"
+            chmod 0750 "${K}/home/user" "${P}/checksum.core-keys/home/user"
+        fi
+        push_command()
+        {
+            case "$1" in
+                "${VM_KEYS}") bash -c "${2//\/home\/user/${K}/home/user}" ;;
+                "${VM_CORE}") bash -c "${2//\/etc\/protect/${P}}" ;;
+            esac
+        }
+        eval "$(sed -n '/^checksum_to_vm()/,/^}/p' "${TREE}/.lib/lib.sh")"
+        cd "$4"
+        eval "$(sed -n '/for FILE in \.\/files\.ovpn/,/^    done/p' "${TREE}/4.VPN/install.sh")"
+        ;;
+    boot)   # core-keys' own start, its private volume not mounted but in place
+        sed -e "s|^VM=.*|VM=core-keys|" -e "s|^BASEDIR=.*|BASEDIR='${P}'|" -e "s|^MOUNTPOINT=.*|MOUNTPOINT='${K}'|" \
+            -e '/^# Mount private volume/,/^fi$/d' -e 's/^if umount .*/if true ; then/' \
+            "${TREE}/1.Base/default/debian-core/etc/protect/vm-boot-protect.sh" > "$2/protect.sh"
+        sh "$2/protect.sh"
+        ;;
+    fetch) fetch "$1" "$2" "$4" ;;
+    modes) cd "${K}/home/user" && stat -c '%a %u:%g %n' core-vpn core-vpn/* ;;
+esac
+END
+ovpn() { env PATH="${REAL_PATH}" unshare --map-auto --map-root-user bash "${W}/ovpn.sh" "${TREE}" "${W}/ovpn" "$@" 2> "${W}/err" ; }
+if ! env PATH="${REAL_PATH}" unshare --map-auto --map-root-user true 2>/dev/null || [ "$(id -u)" != 1000 ] ; then
+    echo "SKIP 4.VPN's OpenVPN profiles: needs unshare --map-auto, as uid 1000"
+else
+    mkdir -p "${W}/ovpn" "${W}/vpn/files.ovpn"
+    chmod a+x "${W}"   # user, in there, is another than the owner
+    echo "a profile" > "${W}/vpn/files.ovpn/work.zip"
+    echo "another" > "${W}/vpn/files.ovpn/home.zip"
+    ovpn install "${W}/vpn" > "${W}/out"
+    RC=$?
+    check "OpenVPN profiles: put into core-keys" [ "${RC}" -eq 0 ]
+    check "OpenVPN profiles: core-vpn can fetch one at once" [ "$(ovpn fetch work.zip)" = "a profile" ]
+    check "OpenVPN profiles: and the other" [ "$(ovpn fetch "home.zip")" = "another" ]
+    ovpn boot > "${W}/out"
+    check "OpenVPN profiles: and after core-keys has started again" \
+        eval '[ "$(ovpn fetch work.zip)" = "a profile" ] && [ "$(ovpn fetch "home.zip")" = "another" ]'
+    check "OpenVPN profiles: nobody but user reads them" \
+        [ "$(ovpn modes)" = "$(printf '%s\n' '700 1000:1000 core-vpn' '600 1000:1000 core-vpn/home.zip' '600 1000:1000 core-vpn/work.zip')" ]
+    rm -f "${W}/vpn/files.ovpn/home.zip" ; echo "a new one" > "${W}/vpn/files.ovpn/work.zip"
+    ovpn install "${W}/vpn" > "${W}/out" ; ovpn boot > "${W}/out"
+    check "OpenVPN profiles: installed again, the new one is there and the other stays" \
+        eval '[ "$(ovpn fetch work.zip)" = "a new one" ] && [ "$(ovpn fetch "home.zip")" = "another" ]'
+    env PATH="${REAL_PATH}" unshare --map-auto --map-root-user rm -rf "${W:?}/ovpn"
+fi
 
 # -----------------------------------------------------------------------------
 

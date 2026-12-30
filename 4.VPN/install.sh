@@ -80,6 +80,11 @@ if [ -n "${VPN_OVPN}" ] ; then
     qvm-start --quiet --skip-if-running "${VM_KEYS}"
     for FILE in ./files.ovpn/*.zip ; do
         checksum_to_vm "${FILE}" "${VM_KEYS}" "/home/user/${VM_VPN}/$(basename "$FILE")"
+        # liteqube.SplitFile runs as user. The checksum's owner and mode too: core-keys gets them at its start.
+        # This file only: those of an earlier installation are immutable in core-keys
+        PROFILE="${VM_VPN}/$(basename "$FILE")"
+        push_command "${VM_KEYS}" "cd /home/user/ && chown user:user \"${VM_VPN}\" \"${PROFILE}\" && chmod 0600 \"${PROFILE}\""
+        push_command "${VM_CORE}" "cd /etc/protect/checksum.${VM_KEYS}/home/user/ && chown user:user \"${VM_VPN}\" \"${PROFILE}\" && chmod 0600 \"${PROFILE}\""
     done
 fi
 
