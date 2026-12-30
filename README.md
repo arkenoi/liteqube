@@ -206,7 +206,7 @@ You can initiate a connection on qube start (look at settings-qube.sh) and switc
 #### WireGuard unikernel
 With `VPN_WG` set in `4.VPN/settings-installer.sh`, the installer creates `core-vpn-u`, which runs qubes-mirage-vpn: qubes-mirage-firewall with a WireGuard tunnel as its only way out. It has 64 MB of memory, no Linux and no disk. It has not run on real hardware yet, and its WireGuard is a new implementation that nobody else has reviewed.
 
-To install it, put the image at `4.VPN/files.wg/qubes-vpn.xen` (it must have the sha256 in `VPN_WG_SHA256`) and your WireGuard configuration files at `4.VPN/files.wg/<name>.conf`, and run `4.VPN/install.sh`. The files go to `core-keys`, which gives them to `core-vpn-u` when it connects, and are recorded in `debian-core` by their checksums as other keys are. Then attach a qube with `qvm-prefs <qube> netvm core-vpn-u`.
+To install it, put the image at `4.VPN/files.wg/qubes-vpn.xen` (it must have the sha256 in `VPN_WG_SHA256`; the container build of [qubes-mirage-vpn](https://github.com/arkenoi/qubes-mirage-vpn) at ea39aa4 gives exactly that image) and your WireGuard configuration files at `4.VPN/files.wg/<name>.conf`, and run `4.VPN/install.sh`. The files go to `core-keys`, which gives them to `core-vpn-u` when it connects, and are recorded in `debian-core` by their checksums as other keys are. Then attach a qube with `qvm-prefs <qube> netvm core-vpn-u`.
 
  - `lq-vpn wg <name>` connects, or changes to another profile. `VPN_WG_PROFILE` names one to connect to at every start.
  - `lq-vpn wg-status` shows the tunnel's state, its last handshake and what was dropped. `lq-vpn wg-disconnect` closes the tunnel.
