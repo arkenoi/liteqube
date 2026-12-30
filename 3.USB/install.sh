@@ -179,6 +179,8 @@ if [ x"${USB_SMARTCARD}" = x"True" ] ; then
                 file_to_vm "./files/remote-pkcs11.module" "${TEMPLATE}" "/usr/share/p11-kit/modules/remote-pkcs11.module"
             ;;
             fedora)
+                # The template has p11-kit for x86_64 and i686, and rpm wants both at the same version. "install" updates x86_64 only.
+                push_command "${TEMPLATE}" "dnf -y upgrade 'p11-kit*'" || true
                 push_command "${TEMPLATE}" "dnf -y install qubes-ctap p11-kit p11-kit-client nmap-ncat"
                 push_command "${TEMPLATE}" "systemctl disable qubes-ctapproxy@${SYS_USB}"
                 push_command "${TEMPLATE}" "systemctl enable qubes-ctapproxy@${VM_SC}"
