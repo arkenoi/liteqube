@@ -153,7 +153,7 @@ core-tor and fw-tor shut down when no running qube has had them as its netvm for
 
 A firewall of your own can be tagged too. fw-net, the default netvm, is never stopped. Don't tag core-tor-u: unless its guard is pinned it takes a new one at every start, which weakens Tor's protection, and a Fata Morgana window that uses it does not show as its client. Stopping a qube changes nobody's netvm, so nothing goes out another way.
 
-dom0 keeps its clock with core-tor, the clockvm, and starts it for that now and then. It shuts down again after 10 to 15 minutes.
+core-tor is also the clockvm: every hour dom0 takes the time from it, but never starts it for that. While core-tor is down, dom0's clock runs on its own.
 
 #### Torified qubes: each on its own, or sharing fw-tor
 
