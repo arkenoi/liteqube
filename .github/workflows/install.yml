@@ -1,0 +1,33 @@
+name: Installation
+
+on:
+  push:
+    branches: [main, claude/project-thread-hdtw1e]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        tree: [main, fixes]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - if: matrix.tree == 'fixes'
+        run: |
+          git config user.name x; git config user.email x@localhost
+          git merge -q origin/fix/clean-install && git merge -q origin/fix/passwords-keys && git merge -q origin/fix/smartcards
+      - name: Install the rehearsal's tools
+        run: |
+          sudo apt-get -q -y install libarchive-tools tinyproxy
+          printf 'Port 8082\nListen 127.0.0.1\nMaxClients 100\n' | sudo tee /etc/tinyproxy/tinyproxy.conf
+          sudo systemctl restart tinyproxy
+      - name: Install Liteqube, part by part
+        run: test/install/run.sh
