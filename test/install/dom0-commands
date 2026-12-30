@@ -9,7 +9,7 @@ QUBES=/qubes
 NAME="${0##*/}"
 
 # run.sh shows the last calls when an installer stops
-trap 'echo "$? <- ${NAME} ${CALL}" >> /tmp/dom0-calls' EXIT
+trap 'echo "$? <- ${NAME} ${CALL}" >> /qubes.calls' EXIT
 CALL="$*"
 
 die() { echo "${NAME}: $*" >&2 ; exit 1 ; }
@@ -105,6 +105,7 @@ qrexec-client)      # -d QUBE USER:COMMAND
     HOME_DIR=/root
     [ "${LOGIN}" = root ] || HOME_DIR="/home/${LOGIN}"
     docker exec --user root "lq-${Q}" sh -c "${APT_WITHOUT_TOR}" || die "${Q} has no qrexec agent"
+    [ "$LOGIN" = root ] || docker exec --user "$LOGIN" "lq-$Q" sh -c "id; pwd; ls -la /home /home/user; getent passwd user; bash -l -c mktemp; echo rc \$?" >&2
     docker exec --interactive --user "${LOGIN}" --workdir "${HOME_DIR}" --env HOME="${HOME_DIR}" \
         --env SYSTEMD_OFFLINE=1 --env APT_CONFIG=/run/apt.conf --env https_proxy=http://127.0.0.1:8082 \
         "lq-${Q}" /bin/bash -l -c "${COMMAND}" < "${INPUT}"

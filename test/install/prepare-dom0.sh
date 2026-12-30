@@ -20,7 +20,9 @@ PATH=/usr/bin
 
 mkdir -p /qubes /etc/qubes/policy.d /etc/qubes-rpc/policy /var/lib/qubes/{appvms,vm-templates,vm-kernels} \
          /lib/systemd/user
-touch /etc/yum.repos.d/qubes-dom0.repo /etc/qubes/policy.d/50-config-{updates,input,u2f}.policy
+touch /qubes.calls /etc/yum.repos.d/qubes-dom0.repo /etc/qubes/policy.d/50-config-{updates,input,u2f}.policy
+
+chmod 0666 /qubes.calls
 
 # The qubes of a new Qubes OS. All templates are the minimal one here
 for TEMPLATE in debian-13-minimal debian-13-xfce whonix-gateway-18 whonix-workstation-18 ; do
