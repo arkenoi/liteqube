@@ -51,7 +51,7 @@ start()
     T="$(template_of "${Q}")"
     save_template "${T}"
     # SYS_ADMIN is for the umount below; systemd does not run in the containers
-    OPTIONS="--detach --name lq-${Q} --hostname ${Q} --network host --cap-add SYS_ADMIN
+    OPTIONS="--detach --name lq-${Q} --hostname ${Q} --network host --tmpfs /tmp:mode=1777 --tmpfs /run --cap-add SYS_ADMIN
              --security-opt apparmor=unconfined --security-opt seccomp=unconfined"
     case "$(get "${Q}" class)" in
         TemplateVM) OPTIONS="${OPTIONS} lq-${T}" ;;
