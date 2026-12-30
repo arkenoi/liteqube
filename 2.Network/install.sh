@@ -633,7 +633,8 @@ if [ x"${WHONIX_WORKSTATIONS}" = x"True" ] ; then
     # As in Whonix: a system user that may read Tor's control cookie through group debian-tor
     push_command "${VM_CORE}" "getent passwd onion-grater >/dev/null || useradd --system --user-group --home-dir /run/onion-grater --no-create-home --shell /usr/sbin/nologin onion-grater ; usermod -a -G debian-tor onion-grater ; mkdir -p /etc/onion-grater.d"
     mkdir -p ./files/onion-grater
-    echo "${ONION_GRATER_FILES}" | while read -r OG_URL OG_SHA256 OG_TARGET OG_MODE ; do
+    # the list is read from descriptor 3: the commands below, push_command first of all, would eat it from stdin
+    while read -r OG_URL OG_SHA256 OG_TARGET OG_MODE <&3 ; do
         [ -n "${OG_URL}" ] || continue
         OG_FILE="./files/onion-grater/$(basename "${OG_URL}")"
         if ! echo "${OG_SHA256}  ${OG_FILE}" | sha256sum --check --status 2>/dev/null ; then
@@ -647,7 +648,7 @@ if [ x"${WHONIX_WORKSTATIONS}" = x"True" ] ; then
         fi
         file_to_vm "${OG_FILE}" "${VM_CORE}" "${OG_TARGET}"
         push_command "${VM_CORE}" "chown root:root ${OG_TARGET} ; chmod ${OG_MODE} ${OG_TARGET}"
-    done
+    done 3<<<"${ONION_GRATER_FILES}"
     # Only now, with onion-grater in place, move the workstations; without it their clock would not sync
     qvm-ls --raw-data --tags anon-vm --fields NAME,NETVM 2>/dev/null | while IFS='|' read -r WS_VM WS_NETVM ; do
         [ x"${WS_NETVM}" = x"${SYS_WHONIX}" ] || continue
