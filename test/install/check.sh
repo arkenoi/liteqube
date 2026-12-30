@@ -1,39 +1,54 @@
 #!/bin/bash
-# Looks at the result of the rehearsal, in the container that stands for dom0: check.sh PART...
+# Looks at the result of a rehearsal, in the container that stands for dom0: check.sh PART...
 
 FAILED=0
-# check WHAT QUBE COMMAND: the command must succeed in the qube
+# check WHAT COMMAND...: the command must succeed
 check()
 {
-    if OUTPUT="$(qrexec-client -d "$2" root:"$3" 2>&1 </dev/null)" ; then
-        echo "ok      $1"
+    local WHAT="$1" OUTPUT
+    shift
+    if OUTPUT="$("$@" 2>&1 </dev/null)" ; then
+        echo "ok      ${WHAT}"
     else
-        echo "FAILED  $1"
+        echo "FAILED  ${WHAT}"
         echo "${OUTPUT}" | sed 's/^/        /'
         FAILED=1
     fi
 }
+in_core() { qrexec-client -d debian-core root:"$1" ; }
 
 qvm-start debian-core
 
-check "debian-core: no package is broken or half installed" debian-core \
-    'dpkg --audit && [ -z "$(dpkg --audit)" ] && apt-get check'
+check "debian-core: no package is broken or half installed" \
+    in_core 'dpkg --audit && [ -z "$(dpkg --audit)" ] && apt-get check'
 
 case " $* " in *" 2.Network "*)
-    check "onion-grater: program, service and profile are there" debian-core \
-        'ls /usr/lib/onion-grater /lib/systemd/system/onion-grater.service /etc/onion-grater.d/30_whonix-default.yml'
+    check "onion-grater: program, service and profile are there" \
+        in_core 'ls /usr/lib/onion-grater /lib/systemd/system/onion-grater.service /etc/onion-grater.d/30_whonix-default.yml'
 esac
 
 case " $* " in *" 3.USB "*)
-    check "p11-kit for newer smartcard clients: helper and library are there" debian-core \
-        'cd /opt/liteqube/p11-kit-*/usr && ls libexec/p11-kit/p11-kit-remote lib/x86_64-linux-gnu/libp11-kit.so.0'
+    check "p11-kit for newer smartcard clients: helper and library are there" \
+        in_core 'cd /opt/liteqube/p11-kit-*/usr && ls libexec/p11-kit/p11-kit-remote lib/x86_64-linux-gnu/libp11-kit.so.0'
 esac
 
-qvm-shutdown debian-core
+# At its start, a qube mounts directories from /rw over those of the template: Qubes' own list, and Liteqube's in
+# qubes-bind-dirs.d. The template's root is read-only, so each directory has to be there already. If one is missing,
+# those after it are not mounted either. This runs Qubes' script for it in the same way.
+mount_directories()
+{
+    sudo docker run --rm --read-only --tmpfs /run --tmpfs /tmp --tmpfs /rw --cap-add SYS_ADMIN \
+        --security-opt apparmor=unconfined --security-opt seccomp=unconfined lq-debian-core \
+        /bin/bash -c 'cp -a "/etc/protect/template.$0/." /rw/ && /usr/lib/qubes/init/bind-dirs.sh' "$1"
+}
 
-# Qubes mounts directories from /rw at the start of each qube. Liteqube's qubes have a read-only root, so all of
-# these directories have to be there already; if one is missing, those after it are not mounted either
-sudo docker run --rm --read-only --privileged --tmpfs /run --tmpfs /tmp --tmpfs /rw --tmpfs /home lq-debian-core \
-    /bin/bash -xc 'rm -rf /var/spool/cron; sed -n 1,200p /usr/lib/qubes/init/bind-dirs.sh; ls -la /usr/lib/qubes-bind-dirs.d /var/spool; cat /usr/lib/qubes-bind-dirs.d/*; mkdir -p /run/qubes; /usr/lib/qubes/init/bind-dirs.sh; echo "RC $?"; grep /rw /proc/mounts'
+QUBES_WITH_LIST="$(in_core 'cd /etc/protect && ls -d template.*/config/qubes-bind-dirs.d' | cut -d/ -f1)"
+qvm-shutdown debian-core
+qvm-start core-keys     # saves debian-core's present state as the image that mount_directories uses
+for TEMPLATE in ${QUBES_WITH_LIST:-template.core-keys} ; do
+    QUBE="${TEMPLATE#template.}"
+    check "${QUBE}: directories from /rw can be mounted" mount_directories "${QUBE}"
+done
+qvm-shutdown core-keys
 
 exit "${FAILED}"

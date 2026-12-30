@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tree: [fixes]
+        tree: [fixes, old]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -24,6 +24,10 @@ jobs:
         run: |
           git config user.name x; git config user.email x@localhost
           git merge -q origin/fix/clean-install && git merge -q origin/fix/passwords-keys && git merge -q origin/fix/smartcards && git merge -q origin/claude/installer-file-lists
+      - if: matrix.tree == 'old'
+        run: |
+          git config user.name x; git config user.email x@localhost
+          git cherry-pick 824b907
       - name: Install the rehearsal's tools
         run: |
           sudo apt-get -q update
@@ -31,4 +35,4 @@ jobs:
           printf 'Port 8082\nListen 127.0.0.1\nMaxClients 100\n' | sudo tee /etc/tinyproxy/tinyproxy.conf
           sudo systemctl restart tinyproxy
       - name: Install Liteqube, part by part
-        run: test/install/run.sh
+        run: test/install/run.sh ${{ matrix.tree == 'old' && '1.Base 2.Network 3.USB' || '' }}
