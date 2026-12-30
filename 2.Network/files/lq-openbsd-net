@@ -44,9 +44,14 @@ stop_vm()
     ! running "${1}"
 }
 start_vm() { running "${1}" || timeout 300 qvm-start --quiet "${1}" </dev/null ; }
+# Its network cards. --assignments lists those of every qube, whatever name it gets, as
+# "*core-net (required), *sys-net (required)": only lines with this one's name count
 devices_of()
 {
-    { qvm-pci list "${1}" ; qvm-pci list --assignments "${1}" ; } 2>/dev/null | awk '$1 ~ /^dom0:/ { print $1 }' | sort -u
+    { qvm-pci list "${1}" ; qvm-pci list --assignments "${1}" ; } 2>/dev/null \
+        | awk -v q="${1}" '$1 ~ /^dom0:/ {
+            n = split($0, w, /[ ,]+/)
+            for (i = 2 ; i <= n ; i++) if (w[i] == q || w[i] == "*" q) { print $1 ; next } }' | sort -u
 }
 notify() { /etc/qubes-rpc/liteqube.Message "${1}" >/dev/null 2>&1 || true ; }
 
