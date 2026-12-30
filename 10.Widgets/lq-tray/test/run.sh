@@ -1,12 +1,11 @@
 #!/bin/bash
 # Run lq-tray on a virtual screen with a small tray, send it statuses and look at the icons.
 #
-#   test/run.sh [PROGRAM]     needs xvfb, stalonetray and imagemagick; leaves pictures in test/
+#   test/run.sh     needs xvfb, stalonetray and imagemagick; leaves pictures in test/
 
 cd "$(dirname "${0}")" || exit 1
-PROGRAM="$(realpath "${1:-../lq-tray}")"
 DIR="$(mktemp -d)"
-cp "${PROGRAM}" "${DIR}/lq-tray"
+cp ../lq-tray "${DIR}/lq-tray"
 export DISPLAY=":87" XDG_RUNTIME_DIR="${DIR}/run"
 mkdir -m 700 "${XDG_RUNTIME_DIR}"
 rm -f ./*.png
