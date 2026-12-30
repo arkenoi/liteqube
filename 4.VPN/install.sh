@@ -165,13 +165,14 @@ if [ -n "${VPN_WG}" ] ; then
     add_permission "SignalVPN" "${VM_VPN_U}" "dom0" "allow"
 
     message "PUSHING WIREGUARD CONFIGURATION FILES TO ${YELLOW}${VM_KEYS}"
-    WG_DIR="/home/user/${VM_VPN_U}"
     for FILE in ./files.wg/*.conf ; do
         [ -e "${FILE}" ] || continue
-        checksum_to_vm "${FILE}" "${VM_KEYS}" "${WG_DIR}/$(basename "${FILE}")"
-        # liteqube.SplitFile runs as user; at its start core-keys gets the owners and modes of debian-core's side
-        push_command "${VM_KEYS}" "chown -R user:user ${WG_DIR} ; chmod 0700 ${WG_DIR} ; chmod 0600 ${WG_DIR}/*.conf"
-        push_command "${VM_CORE}" "cd /etc/protect/checksum.${VM_KEYS}/home/user && chown -R user:user ${VM_VPN_U} && chmod 0700 ${VM_VPN_U} && chmod 0600 ${VM_VPN_U}/*.conf"
+        PROFILE="${VM_VPN_U}/$(basename "${FILE}")"
+        checksum_to_vm "${FILE}" "${VM_KEYS}" "/home/user/${PROFILE}"
+        # liteqube.SplitFile runs as user. The checksum's owner and mode too: core-keys gets them at its start.
+        # This file only: those of an earlier installation are immutable in core-keys
+        push_command "${VM_KEYS}" "cd /home/user/ && chown user:user ${VM_VPN_U} ${PROFILE} && chmod 0700 ${VM_VPN_U} && chmod 0600 ${PROFILE}"
+        push_command "${VM_CORE}" "cd /etc/protect/checksum.${VM_KEYS}/home/user/ && chown user:user ${VM_VPN_U} ${PROFILE} && chmod 0700 ${VM_VPN_U} && chmod 0600 ${PROFILE}"
     done
 fi
 
