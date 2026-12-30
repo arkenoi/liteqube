@@ -21,6 +21,7 @@ curl -sSfL -o "${DIR}/template.rpm" "${REPO}/${RPM}"
 mkdir "${DIR}/rpm" "${DIR}/disk"
 bsdtar -x -f "${DIR}/template.rpm" -C "${DIR}/rpm"
 cat "$(dirname "$(find "${DIR}/rpm" -name 'root.img.part.00')")"/root.img.part.* | tar -x -C "${DIR}"
+find "${DIR}" | head -50; ls -la "${DIR}" ; tar -t -f "$(find "${DIR}/rpm" -name "root.img.part.00")" | head
 rm -r "${DIR}/rpm" "${DIR}/template.rpm"
 
 # The third partition is the root filesystem
