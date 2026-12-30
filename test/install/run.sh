@@ -40,7 +40,8 @@ for PART in ${PARTS} ; do
     echo "::group::${PART}"
     if ! in_dom0 "${PART}" ./install.sh ; then
         echo "::endgroup::"
-        echo "FAILED: ${PART}/install.sh stopped before its end"
+        echo "FAILED: ${PART}/install.sh stopped before its end. The last commands, with their exit codes:"
+        docker exec lq-dom0 tail -n 12 /tmp/dom0-calls
         exit 1
     fi
     echo "::endgroup::"

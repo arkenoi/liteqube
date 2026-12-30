@@ -8,6 +8,10 @@
 QUBES=/qubes
 NAME="${0##*/}"
 
+# run.sh shows the last calls when an installer stops
+trap 'echo "$? <- ${NAME} ${CALL}" >> /tmp/dom0-calls' EXIT
+CALL="$*"
+
 die() { echo "${NAME}: $*" >&2 ; exit 1 ; }
 need() { [ -d "${QUBES}/$1" ] || die "no such qube: $1" ; }
 get() { cat "${QUBES}/$1/$2" 2>/dev/null ; }
@@ -95,7 +99,6 @@ qrexec-client)      # -d QUBE USER:COMMAND
     running "${Q}" || die "${Q} is not running"
     # Like the real one, it takes all of its stdin, whether the command reads it or not
     INPUT="$(mktemp)"
-    trap 'rm -f "${INPUT}"' EXIT
     [ -t 0 ] || cat > "${INPUT}"
     # A container's root filesystem is writable from the start, and Docker does not allow this
     [ "${COMMAND}" != "mount / -o rw,remount" ] || exit 0
@@ -105,6 +108,9 @@ qrexec-client)      # -d QUBE USER:COMMAND
     docker exec --interactive --user "${LOGIN}" --workdir "${HOME_DIR}" --env HOME="${HOME_DIR}" \
         --env SYSTEMD_OFFLINE=1 --env APT_CONFIG=/run/apt.conf --env https_proxy=http://127.0.0.1:8082 \
         "lq-${Q}" /bin/bash -l -c "${COMMAND}" < "${INPUT}"
+    RESULT=$?
+    rm -f "${INPUT}"
+    exit "${RESULT}"
     ;;
 
 qvm-create)
