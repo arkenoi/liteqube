@@ -12,6 +12,10 @@ VM_TOR_U="${VM_TOR_U:-core-tor-u}"
 #sudo cp ./qubes-dom0.repo /etc/yum.repos.d
 #sudo vi /etc/yum.repos.d/qubes-templates.repo
 
+sudo systemctl disable --now liteqube-idle.timer
+sudo rm -f /etc/systemd/system/liteqube-idle.timer /etc/systemd/system/liteqube-idle.service /usr/local/bin/lq-idle
+sudo systemctl daemon-reload
+
 qvm-shutdown --quiet --wait --force "${VM_UPDATE}"
 qvm-shutdown --quiet --wait --force "${VM_FW_TOR}" 2>/dev/null
 qvm-shutdown --quiet --wait --force "${VM_TOR_U}" 2>/dev/null

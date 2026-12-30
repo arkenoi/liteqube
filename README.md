@@ -144,6 +144,17 @@ This script will create a firewall (fw-net, equivalent of sys-firewall), network
 Two firewall options are offered, linux-based firewall and mirage-firewall, with mirage-firewall installed by default. fw-net shields the whole system from core-net. To torify a qube, set its net vm to core-tor (or to core-tor-u, the experimental Tor unikernel, with `USE_MIRAGE_TOR`): each qube attached there gets circuits of its own. core-update is attached there too. A second firewall in front of the Tor qube, fw-tor, is no longer created by default: qubes behind it share their circuits. See [Torified qubes](#torified-qubes-each-on-its-own-or-sharing-fw-tor) for the tradeoff, and `USE_FW_TOR` in 2.Network/install.sh to create it anyway.
 However, mirage-firewall seems to be "fragile" to netvm restarts (and sometimes even access point changes), and needs to be restarted itself each time. I will probably add a watchdog to handle this.
 
+#### Idle qubes
+
+core-tor and fw-tor shut down when no running qube has had them as its netvm for 10 to 15 minutes, and Qubes starts them again with the next qube that needs them. The first connection then waits for Tor. `STOP_IDLE` in 2.Network/install.sh names these qubes. To change one after the installation, in dom0:
+
+    qvm-tags core-tor del lq-stop-idle     # leave it running
+    qvm-tags core-tor add lq-stop-idle     # stop it when it is idle
+
+A firewall of your own can be tagged too. fw-net, the default netvm, is never stopped. Don't tag core-tor-u: unless its guard is pinned it takes a new one at every start, which weakens Tor's protection, and a Fata Morgana window that uses it does not show as its client. Stopping a qube changes nobody's netvm, so nothing goes out another way.
+
+dom0 keeps its clock with core-tor, the clockvm, and starts it for that now and then. It shuts down again after 10 to 15 minutes.
+
 #### Torified qubes: each on its own, or sharing fw-tor
 
 The Tor qube tells its clients apart by their address, and keeps each client's streams on circuits of its own (core-tor's `IsolateClientAddr`; core-tor-u does the same). A qube attached to the Tor qube directly is a client of its own. fw-tor NATs every qube behind it to fw-tor's address, so the Tor qube sees all of them as one client. This is the tradeoff:

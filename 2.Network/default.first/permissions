@@ -41,3 +41,6 @@ drwxrwsr-x	root	root	./debian-core/etc/protect/template.core-update/usrlocal/etc
 drwxr-xr-x	root	root	./debian-core/var/spool/cron
 -rwxr-xr-x	root	root	./dom0/etc/qubes-rpc/liteqube.SignalTor
 -rwxr-xr-x	root	root	./dom0/etc/qubes-rpc/liteqube.SignalWifi
+-rwxr-xr-x	root	root	./dom0/usr/local/bin/lq-idle
+-rw-r--r--	root	root	./dom0/etc/systemd/system/liteqube-idle.service
+-rw-r--r--	root	root	./dom0/etc/systemd/system/liteqube-idle.timer

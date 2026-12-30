@@ -36,6 +36,12 @@ MIRAGE_TOR_SHA256="f76c36516aea00773c4790f98bd10e18e837352f28ef8b6b0966d923b5fdb
 MIRAGE_TOR_MEM=96
 VM_TOR_U="core-tor-u"
 
+# Network qubes to shut down when no running qube has had them as its netvm for 10 to 15 minutes. Qubes starts them
+# again when they are needed. Remove a name to leave that qube running, "" for none. To change one later:
+# qvm-tags core-tor del lq-stop-idle (or add). Leave core-tor-u out: without a pinned guard it would take a new
+# guard at every start, and a Fata Morgana window that uses it is no client that dom0 can see.
+STOP_IDLE="core-tor fw-tor"
+
 # Set to "True" to use DispVM for NetVm
 NETVM_DISPOSABLE="True"
 
@@ -685,6 +691,15 @@ sleep 2
 qvm-start --quiet --skip-if-running "${VM_FW_NET}"
 
 
+for QUBE in ${STOP_IDLE} ; do
+    vm_exists "${QUBE}" || continue
+    message "${YELLOW}${QUBE}${PREFIX} WILL SHUT DOWN WHEN IT IS IDLE"
+    qvm-tags "${QUBE}" add lq-stop-idle
+done
+sudo systemctl daemon-reload
+sudo systemctl enable --now liteqube-idle.timer
+
+
 # Torified qubes are yours to attach: say where, and what is left elsewhere
 message "TO TORIFY A QUBE, SET ITS NETVM TO ${YELLOW}${VM_TORIFY}${PREFIX}: IT GETS CIRCUITS OF ITS OWN"
 if [ x"${WITH_FW_TOR}" = x"True" ] ; then
@@ -701,7 +716,6 @@ fi
 
 
 # TODO recover Tor connection after sleep (adjust time)
-# TODO terminate firewalls and tor after X minutes of having no clients connected
 # TODO suggest saving AP on new connection
 
 
