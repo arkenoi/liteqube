@@ -20,7 +20,7 @@ USE_FW_TOR="False"
 # EXPERIMENTAL: set to "True" to make the qubes-mirage-tor unikernel (VM_TOR_U)
 # the Tor qube of torified qubes, core-update and fw-tor instead of the Debian
 # core-tor. core-tor is still created (clockvm, Whonix workstations, Tor Browser
-# control port, obfs4 bridges). The image has never booted on Xen.
+# control port, obfs4 bridges).
 USE_MIRAGE_TOR="False"
 # The image: your own at MIRAGE_TOR_IMAGE when it is there, else qubes-tor.xen
 # of the qubes-mirage-tor release MIRAGE_TOR_RELEASE, kept in
@@ -30,9 +30,9 @@ USE_MIRAGE_TOR="False"
 # image against it too. For a build of your own, put it at MIRAGE_TOR_IMAGE and
 # set MIRAGE_TOR_SHA256 to its sha256.
 MIRAGE_TOR_URL="https://github.com/arkenoi/qubes-mirage-tor/releases/download"
-MIRAGE_TOR_RELEASE="v0.2.0"
+MIRAGE_TOR_RELEASE="v0.3.0"
 MIRAGE_TOR_IMAGE="./files/qubes-tor.xen"
-MIRAGE_TOR_SHA256="f76c36516aea00773c4790f98bd10e18e837352f28ef8b6b0966d923b5fdbe1c"
+MIRAGE_TOR_SHA256="8393d65bc0ca15f015a738b7ebfe0024cf458db221b5d7957fc0baafaf0d67f8"
 MIRAGE_TOR_MEM=96
 VM_TOR_U="core-tor-u"
 
