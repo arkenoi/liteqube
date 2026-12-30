@@ -700,7 +700,6 @@ if [ -n "${TOR_OTHER_QUBES}" ] ; then
 fi
 
 
-# TODO recover Tor connection after sleep (adjust time)
 # TODO terminate firewalls and tor after X minutes of having no clients connected
 # TODO suggest saving AP on new connection
 
