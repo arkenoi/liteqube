@@ -20,8 +20,29 @@ exit_with_error() {
 # Connected qubes are in interface group 2. A chain with a lower priority runs earlier: Qubes redirects DNS at -100, so
 # our redirects are at -110.
 
-# Remove the rules. "add" makes sure that the table exists, because "delete" fails without one.
+# Other qubes may send their traffic only through a VPN. rc.local sets these rules at start, before this qube forwards
+# anything, and they stay when a VPN stops. The tunnel of OpenVPN is tun0; what ssh carries is redirected to this qube
+# itself and is not forwarded at all. A type of VPN that has to let something else out adds it to the chain "outside".
+fw_block() {
+    nft -f - <<EOF
+add table inet liteqube-vpn-block
+delete table inet liteqube-vpn-block
+table inet liteqube-vpn-block {
+    chain outside {
+    }
+    chain forward {
+        type filter hook forward priority -20 ; policy accept ;
+        iifname "vif*" oifname != "tun*" jump outside
+        iifname "vif*" oifname != "tun*" reject with icmpx admin-prohibited
+    }
+}
+EOF
+}
+
+# Remove the rules of the VPN that ran, but not those of fw_block. "add" makes sure that the table exists, because
+# "delete" fails without one.
 fw_down() {
+    nft flush chain inet liteqube-vpn-block outside || true
     nft "add table ip liteqube-vpn ; delete table ip liteqube-vpn" || true
     nft flush chain ip qubes custom-input || true
 }
@@ -82,14 +103,13 @@ ssh_start() (
         FW_PORTS="{ 9040, 9053 }"
         FW_DNS="iifgroup 2 meta l4proto { tcp, udp } th dport 53 dnat to 127.0.0.1:9053"
         FW_DNS_OWN="udp dport 53 redirect to :9053"
-        # the tunnel takes TCP and DNS, nothing else leaves this qube
-        FW_FORWARD="reject with icmp admin-prohibited"
+        FW_OUTSIDE=""
     else
         # names are looked up outside of the tunnel, by the rules of Qubes
         FW_PORTS="9040"
         FW_DNS="iifgroup 2 meta l4proto { tcp, udp } th dport 53 return"
         FW_DNS_OWN=""
-        FW_FORWARD=""
+        FW_OUTSIDE="add rule inet liteqube-vpn-block outside meta l4proto { tcp, udp } th dport 53 accept"
     fi
     fw_down
     nft -f - <<EOF
@@ -114,12 +134,8 @@ table ip liteqube-vpn {
         ct state invalid drop
         meta l4proto icmp drop
     }
-    # what does not fit through the tunnel, see FW_FORWARD
-    chain forward {
-        type filter hook forward priority -10 ; policy accept ;
-        ${FW_FORWARD}
-    }
 }
+${FW_OUTSIDE}
 add rule ip qubes custom-input iifgroup 2 ct status dnat meta l4proto { tcp, udp } th dport ${FW_PORTS} accept
 EOF
 
@@ -226,9 +242,13 @@ ovpn_stop() {
 ################################
 
 VPN_ACTION="${1}"
+if [ "${VPN_ACTION}" = "block" ] ; then
+    fw_block
+    exit 0
+fi
 VPN_TYPE="${2%%$DELIMITER*}"
 VPN_PARAMETERS="${2#*$DELIMITER}"
-[ -z "${VPN_ACTION}" ] && exit_with_error "ERROR: Unknown VPN action, needs to be either 'start' or 'stop'"
+[ -z "${VPN_ACTION}" ] && exit_with_error "ERROR: Unknown VPN action, needs to be one of 'start', 'stop' or 'block'"
 [ -z "${VPN_TYPE}" ] && exit_with_error "ERROR: Unknown VPN type, shall be one of 'ssh' or 'ssh-dns'"
 [ "${VPN_TYPE}" = "ssh-dns" -o "${VPN_TYPE}" = "ssh/dns" ] && VPN_TYPE="ssh_dns"
 [ "${VPN_TYPE}" = "ssh_dns" ] && VPN_TYPE_REAL="ssh-dns" || VPN_TYPE_REAL="${VPN_TYPE}"
