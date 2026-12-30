@@ -75,6 +75,8 @@ start()
     # Docker's own files are in the way of the qube's
     docker exec "lq-${Q}" umount /etc/hosts /etc/hostname /etc/resolv.conf 2>/dev/null
     docker exec "lq-${Q}" sh -c "${FILL_HOME}" 2>/dev/null
+    # the one service that an installer talks to, in the templates of ordinary qubes
+    docker exec "lq-${Q}" sh -c '[ ! -x /usr/sbin/cupsd ] || /usr/sbin/cupsd' 2>/dev/null
     put "${Q}" running yes
 }
 
@@ -103,9 +105,10 @@ qrexec-client)      # -d QUBE USER:COMMAND
     [ "$1" = "-d" ] || die "unexpected: $*"
     Q="$2" LOGIN="${3%%:*}" COMMAND="${3#*:}"
     running "${Q}" || die "${Q} is not running"
-    # Like the real one, it takes all of its stdin, whether the command reads it or not
+    # Like the real one, it takes all of its stdin, whether the command reads it or not. run.sh starts the installers
+    # with /dev/null, which stands for a user who answers every question with the Enter key
     INPUT="$(mktemp)"
-    [ -t 0 ] || cat > "${INPUT}"
+    if [ /dev/stdin -ef /dev/null ] ; then printf '\n\n\n\n\n' > "${INPUT}" ; else cat > "${INPUT}" ; fi
     # A container's root filesystem is writable from the start, and Docker does not allow this
     [ "${COMMAND}" != "mount / -o rw,remount" ] || exit 0
     HOME_DIR=/root

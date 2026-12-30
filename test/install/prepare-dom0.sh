@@ -25,13 +25,13 @@ touch /qubes.calls /etc/yum.repos.d/qubes-dom0.repo /etc/qubes/policy.d/50-confi
 
 chmod 0666 /qubes.calls
 
-# The qubes of a new Qubes OS. All templates are the minimal one here, the full Debian also has curl
+# The qubes of a new Qubes OS. All templates are the minimal one here, with some of what the full Debian has
 for TEMPLATE in debian-13-minimal debian-13-xfce whonix-gateway-18 whonix-workstation-18 ; do
     [ "${TEMPLATE}" = debian-13-minimal ] || docker tag lq-debian-13-minimal "lq-${TEMPLATE}"
     qvm-create --class TemplateVM --label black "${TEMPLATE}"
 done
 qvm-start debian-13-xfce
-qrexec-client -d debian-13-xfce root:"apt-get -q update && apt-get -q -y install curl" </dev/null
+qrexec-client -d debian-13-xfce root:"apt-get -q update && apt-get -q -y install curl cups qubes-ctap" </dev/null
 qvm-shutdown debian-13-xfce
 for QUBE in default-dvm sys-net sys-firewall sys-usb personal work ; do
     qvm-create --class AppVM --template debian-13-xfce --label red "${QUBE}"
