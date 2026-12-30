@@ -24,7 +24,7 @@ jobs:
       # fails when the build is not the one that lq-tray.sha256 names
       - run: ./build.sh
       - run: sudo apt-get update -q && sudo apt-get install -q -y xvfb stalonetray xdotool imagemagick
-      - run: test/run.sh ./lq-tray
+      - run: test/run.sh
       - uses: actions/upload-artifact@v4
         with:
           name: lq-tray
