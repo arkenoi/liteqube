@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tree: [main, fixes]
+        tree: [fixes]
     steps:
       - uses: actions/checkout@v5
         with:

@@ -46,6 +46,11 @@ create()
     esac
 }
 
+# At the first start of a qube, Qubes OS fills its private volume from the template, and Liteqube from /etc/protect
+FILL_HOME='for D in /home.orig /etc/protect/template.ALL/home ; do
+    [ -d /home/user ] || [ ! -d "$D/user" ] || cp -a "$D/user" /home/user
+done'
+
 start()
 {
     local Q="$1" T OPTIONS
@@ -69,6 +74,7 @@ start()
     fi
     # Docker's own files are in the way of the qube's
     docker exec "lq-${Q}" umount /etc/hosts /etc/hostname /etc/resolv.conf 2>/dev/null
+    docker exec "lq-${Q}" sh -c "${FILL_HOME}" 2>/dev/null
     put "${Q}" running yes
 }
 
@@ -105,7 +111,6 @@ qrexec-client)      # -d QUBE USER:COMMAND
     HOME_DIR=/root
     [ "${LOGIN}" = root ] || HOME_DIR="/home/${LOGIN}"
     docker exec --user root "lq-${Q}" sh -c "${APT_WITHOUT_TOR}" || die "${Q} has no qrexec agent"
-    [ "$LOGIN" = root ] || docker exec --user "$LOGIN" "lq-$Q" sh -c "id; pwd; ls -la /home /home/user; getent passwd user; bash -l -c mktemp; echo rc \$?" >&2
     docker exec --interactive --user "${LOGIN}" --workdir "${HOME_DIR}" --env HOME="${HOME_DIR}" \
         --env SYSTEMD_OFFLINE=1 --env APT_CONFIG=/run/apt.conf --env https_proxy=http://127.0.0.1:8082 \
         "lq-${Q}" /bin/bash -l -c "${COMMAND}" < "${INPUT}"
