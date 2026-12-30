@@ -20,6 +20,7 @@ get_ap_name()
 
 get_ap_status()
 {
+    [ -n "${WIFI_AP}" ] || { WIFI_STATUS="disconnected" ; return ; }
     WIFI_STATUS="$(nmcli -t -f active,state,name c show | grep -F -- "${WIFI_AP}" | grep ^yes | cut -d\: -f2 )"
     if [ x"${WIFI_STATUS}" = x"activating" ] ; then
         WIFI_STATUS="connecting"
