@@ -156,7 +156,7 @@ if [ -n "${VPN_WG}" ] ; then
     vm_configure "${VM_VPN_U}" "pvh" "${VPN_WG_MEM}" "" ""
     vm_exists "${VM_FW_NET}" && qvm-prefs --quiet --set "${VM_VPN_U}" netvm "${VM_FW_NET}" || qvm-prefs --quiet --default "${VM_VPN_U}" netvm
     qvm-prefs --quiet --set "${VM_VPN_U}" kernel mirage-vpn
-    qvm-prefs --quiet --set "${VM_VPN_U}" kernelopts "${VPN_WG_PROFILE:+--profile=${VPN_WG_PROFILE}}"
+    qvm-prefs --quiet --set -- "${VM_VPN_U}" kernelopts "${VPN_WG_PROFILE:+--profile=${VPN_WG_PROFILE}}"
     qvm-prefs --quiet --set "${VM_VPN_U}" provides_network True
     qvm-features "${VM_VPN_U}" no-default-kernelopts 1
     qvm-features "${VM_VPN_U}" skip-update 1
