@@ -52,7 +52,7 @@ ssh_start() (
         sleep "${SSH_DELAY}"
         /usr/bin/ss -Hntl 'sport = :1080' | grep -q . && break
         [ "${SSH_DELAY}" = "0" ] || continue
-        /bin/ps hww -C ssh -o pid:1,args:1 | /bin/grep "${SSH_COMMANDLINE}" | /bin/cut -d' ' -f1 | /bin/xargs -r kill
+        /bin/ps hww -C ssh -o pid:1,args:1 | /bin/grep -F -- "${SSH_COMMANDLINE}" | /bin/cut -d' ' -f1 | /bin/xargs -r kill
         /bin/systemctl stop liteqube-split-ssh.socket
         /usr/bin/qrexec-client-vm dom0 liteqube.SignalVPN+disconnected
         exit_with_error "ERROR: Failed to establish ssh connection"
@@ -69,7 +69,7 @@ ssh_start() (
             [ "${TIMEOUT}" = "0" ] || continue
             /bin/systemctl stop dnscrypt-proxy
             /bin/systemctl stop redsocks
-            /bin/ps hww -C ssh -o pid:1,args:1 | /bin/grep "${SSH_COMMANDLINE}" | /bin/cut -d' ' -f1 | /bin/xargs -r kill
+            /bin/ps hww -C ssh -o pid:1,args:1 | /bin/grep -F -- "${SSH_COMMANDLINE}" | /bin/cut -d' ' -f1 | /bin/xargs -r kill
             /usr/bin/qrexec-client-vm dom0 liteqube.SignalVPN+disconnected
             exit_with_error "ERROR: dnscrypt-proxy is not ready after 60 seconds"
         done
@@ -131,7 +131,7 @@ EOF
 ssh_stop() (
     ssh_read_parameters "${1}"
 
-    /bin/ps hww -C ssh -o pid:1,args:1 | /bin/grep "${SSH_COMMANDLINE}" | /bin/cut -d' ' -f1 | /bin/xargs -r kill
+    /bin/ps hww -C ssh -o pid:1,args:1 | /bin/grep -F -- "${SSH_COMMANDLINE}" | /bin/cut -d' ' -f1 | /bin/xargs -r kill
     /bin/systemctl stop redsocks
     [ -z "${SSH_DNS}" ] || /bin/systemctl stop dnscrypt-proxy
 
