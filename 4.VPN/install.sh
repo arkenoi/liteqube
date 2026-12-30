@@ -64,9 +64,10 @@ if [ -n "${VPN_SSH}" ] ; then
     done
 
     push_command "${VM_KEYS}" "chmod 0600 /home/user/.ssh/*"
-    push_command "${VM_KEYS}" "chown user:user /home/user/.ssh/*"
+    # the directory too: liteqube.SplitSSH runs as user
+    push_command "${VM_KEYS}" "chown user:user /home/user/.ssh /home/user/.ssh/*"
     push_command "${VM_CORE}" "chmod 0600 /etc/protect/checksum.${VM_KEYS}/home/user/.ssh/*"
-    push_command "${VM_CORE}" "chown user:user /etc/protect/checksum.${VM_KEYS}/home/user/.ssh/*"
+    push_command "${VM_CORE}" "chown user:user /etc/protect/checksum.${VM_KEYS}/home/user/.ssh /etc/protect/checksum.${VM_KEYS}/home/user/.ssh/*"
 fi
 
 if [ -n "${VPN_OVPN}" ] ; then
