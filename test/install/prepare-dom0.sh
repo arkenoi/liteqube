@@ -5,7 +5,8 @@
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
-useradd --create-home user
+groupadd qubes
+useradd --create-home --groups qubes user
 echo "user ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/user
 chmod 0440 /etc/sudoers.d/user
 mv /liteqube /home/user/liteqube
