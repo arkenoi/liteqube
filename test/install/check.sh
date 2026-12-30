@@ -31,4 +31,9 @@ esac
 
 qvm-shutdown debian-core
 
+# Qubes mounts directories from /rw at the start of each qube. Liteqube's qubes have a read-only root, so all of
+# these directories have to be there already; if one is missing, those after it are not mounted either
+sudo docker run --rm --read-only --privileged --tmpfs /run --tmpfs /tmp --tmpfs /rw --tmpfs /home lq-debian-core \
+    /bin/bash -xc 'rm -rf /var/spool/cron; sed -n 1,200p /usr/lib/qubes/init/bind-dirs.sh; ls -la /usr/lib/qubes-bind-dirs.d /var/spool; cat /usr/lib/qubes-bind-dirs.d/*; mkdir -p /run/qubes; /usr/lib/qubes/init/bind-dirs.sh; echo "RC $?"; grep /rw /proc/mounts'
+
 exit "${FAILED}"

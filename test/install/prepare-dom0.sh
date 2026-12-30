@@ -12,7 +12,7 @@ chmod 0440 /etc/sudoers.d/user
 mv /liteqube /home/user/liteqube
 chown -R user:user /home/user/liteqube
 
-for COMMAND in qrexec-client qubes-dom0-update qubes-prefs qvm-check qvm-clone qvm-create qvm-features qvm-ls qvm-pci \
+for COMMAND in lvresize qrexec-client qubes-dom0-update qubes-prefs qvm-check qvm-clone qvm-create qvm-features qvm-ls qvm-pci \
                qvm-pool qvm-prefs qvm-remove qvm-service qvm-shutdown qvm-start qvm-tags qvm-volume \
                sleep systemctl tput ; do
     ln -sf "/home/user/liteqube/${HERE#/liteqube/}/dom0-commands" "/usr/bin/${COMMAND}"

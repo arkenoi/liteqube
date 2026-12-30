@@ -13,7 +13,7 @@ trap 'echo "$? <- ${NAME} ${CALL}" >> /qubes.calls' EXIT
 CALL="$*"
 
 die() { echo "${NAME}: $*" >&2 ; exit 1 ; }
-need() { [ -d "${QUBES}/$1" ] || die "no such qube: $1" ; }
+need() { [ -n "$1" ] && [ -d "${QUBES}/$1" ] || die "no such qube: $1" ; }
 get() { cat "${QUBES}/$1/$2" 2>/dev/null ; }
 put() { echo "$3" | sudo tee "${QUBES}/$1/$2" >/dev/null ; }
 running() { [ -e "${QUBES}/$1/running" ] ; }
@@ -137,7 +137,7 @@ qvm-create)
             die "${TEMPLATE} is not a template for disposables"
     fi
     create "$1" "${CLASS}"
-    put "$1" template "${TEMPLATE}"
+    [ -z "${TEMPLATE}" ] || put "$1" template "${TEMPLATE}"
     ;;
 
 qvm-clone)          # --class TemplateVM FROM TO
@@ -254,7 +254,7 @@ qubes-prefs)        # --quiet --set PROPERTY QUBE, or --get
     [ "$2" != "--set" ] || need "$4"
     ;;
 
-qubes-dom0-update | sleep | systemctl | tput) ;;
+lvresize | qubes-dom0-update | sleep | systemctl | tput) ;;
 
 *)  die "not known here" ;;
 esac
