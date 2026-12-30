@@ -23,7 +23,7 @@ jobs:
       - if: matrix.tree == 'fixes'
         run: |
           git config user.name x; git config user.email x@localhost
-          git merge -q origin/fix/clean-install && git merge -q origin/fix/passwords-keys && git merge -q origin/fix/smartcards
+          git merge -q origin/fix/clean-install && git merge -q origin/fix/passwords-keys && git merge -q origin/fix/smartcards && git merge -q origin/claude/installer-file-lists
       - name: Install the rehearsal's tools
         run: |
           sudo apt-get -q update
