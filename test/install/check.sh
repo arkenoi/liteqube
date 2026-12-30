@@ -36,15 +36,18 @@ esac
 
 # At its start, a qube mounts directories from /rw over those of the template: Qubes' own list, and Liteqube's in
 # qubes-bind-dirs.d. The template's root is read-only, so each directory has to be there already. If one is missing,
-# those after it are not mounted either. This runs Qubes' script for it in the same way.
+# those after it are not mounted either. This fills /rw as Liteqube does and runs Qubes' script.
 mount_directories()
 {
     sudo docker run --rm --read-only --tmpfs /run --tmpfs /tmp --tmpfs /rw --cap-add SYS_ADMIN \
         --security-opt apparmor=unconfined --security-opt seccomp=unconfined lq-debian-core \
-        /bin/bash -c 'cp -a "/etc/protect/template.$0/." /rw/ && /usr/lib/qubes/init/bind-dirs.sh' "$1"
+        /bin/bash -c '
+            cp -a /etc/protect/template.ALL/. /rw/
+            [ ! -d "/etc/protect/template.$0" ] || cp -a "/etc/protect/template.$0/." /rw/
+            /usr/lib/qubes/init/bind-dirs.sh' "$1"
 }
 
-QUBES_WITH_LIST="$(in_core 'cd /etc/protect && ls -d template.*/config/qubes-bind-dirs.d' | cut -d/ -f1)"
+QUBES_WITH_LIST="$(in_core 'cd /etc/protect && ls -d template.*/config/qubes-bind-dirs.d 2>/dev/null' | cut -d/ -f1)"
 qvm-shutdown debian-core
 qvm-start core-keys     # saves debian-core's present state as the image that mount_directories uses
 for TEMPLATE in ${QUBES_WITH_LIST:-template.core-keys} ; do
