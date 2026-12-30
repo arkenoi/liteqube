@@ -92,6 +92,13 @@ if [ x"${USE_FW_TOR}" = x"True" ] || vm_exists "${VM_FW_TOR}" ; then
 else
     WITH_FW_TOR="False"
 fi
+
+# When the installer runs again, it downloads through the network qubes it configures. So fw-net keeps its netvm for now;
+# all network qubes are restarted further below.
+FW_NET_NETVM=""
+if [ x"$(qvm-prefs "${VM_FW_NET}" netvm 2>/dev/null)" = x"${VM_NET}" ] ; then
+    FW_NET_NETVM="${VM_NET}"
+fi
 set -e
 
 vm_fail_if_missing "${VM_CORE}"
@@ -226,7 +233,7 @@ if [ x"${USE_MIRAGE}" = x"True" ] ; then  # Mirage firewall
         message "VM ${YELLOW}${VM_FW_NET}${PREFIX} ALREADY EXISTS"
     fi
 
-    vm_configure ${VM_FW_NET} pvh ${MIRAGE_MEM} "" ""
+    vm_configure ${VM_FW_NET} pvh ${MIRAGE_MEM} "${FW_NET_NETVM}" ""
     qvm-prefs --quiet --set "${VM_FW_NET}" label "${COLOR_WORKERS}"
     qvm-prefs --quiet --set "${VM_FW_NET}" provides_network True
     if cat /var/lib/qubes/vm-kernels/mirage-firewall/vmlinuz | grep Solo5 >/dev/null 2>&1 ; then
@@ -257,7 +264,7 @@ if [ x"${USE_MIRAGE}" = x"True" ] ; then  # Mirage firewall
 else  # Plain linux firewall
 
     vm_create "${VM_FW_NET}" "dispvm"
-    vm_configure ${VM_FW_NET} pvh 384 "" ""
+    vm_configure ${VM_FW_NET} pvh 384 "${FW_NET_NETVM}" ""
     qvm-prefs --quiet --set "${VM_FW_NET}" provides_network True
 
     if [ x"${WITH_FW_TOR}" = x"True" ] ; then
@@ -294,7 +301,7 @@ vm_configure ${VM_NET} hvm ${NET_VM_MEMORY} "" ""
 qvm-prefs --quiet --set "${VM_NET}" provides_network True
 # need to set this early, otherwise xen virtual bridge interfaces won't properly propagate
 #
-qvm-prefs --quiet --set "${VM_FW_NET}" netvm "${VM_NET}"
+vm_set_netvm "${VM_FW_NET}" "${VM_NET}"
 
 
   

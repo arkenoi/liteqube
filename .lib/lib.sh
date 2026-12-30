@@ -95,6 +95,16 @@ vm_create()
     fi
 }
 
+# Set the netvm of qube $1 to $2. Qubes detaches and re-attaches the network card of a running qube even when the value
+# stays the same, and mirage-firewall does not pick the card up again. So do nothing if a running qube has this netvm.
+vm_set_netvm()
+{
+    if qvm-check --quiet --running "${1}" 2>/dev/null && [ x"$(qvm-prefs "${1}" netvm 2>/dev/null)" = x"${2}" ] ; then
+        return 0
+    fi
+    qvm-prefs --quiet --set "${1}" netvm "${2}"
+}
+
 vm_configure()
 {
     _VM="${1}"
@@ -103,7 +113,7 @@ vm_configure()
     qvm-prefs --quiet --set "${_VM}" virt_mode "${2}"
     qvm-prefs --quiet --set "${_VM}" maxmem 0
     qvm-prefs --quiet --set "${_VM}" memory "${3}"
-    qvm-prefs --quiet --set "${_VM}" netvm "${4}"
+    vm_set_netvm "${_VM}" "${4}"
     #qvm-prefs --quiet --set "${_VM}" guivm "${5}"
     qvm-prefs --quiet --set "${_VM}" audiovm ''
     qvm-prefs --quiet --set "${_VM}" vcpus 1
