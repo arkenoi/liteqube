@@ -179,7 +179,7 @@ If core net crashes or hangs on start (can happen if your network drivers requir
 
 #### Network qube on OpenBSD (experimental)
 
-`core-net-bsd` is a network qube on OpenBSD that can stand in for `core-net`. It uses the community template [openbsd-8](https://github.com/Nio692001/qubes-bsd-guests), which its author calls early testing. To make it, set `USE_OPENBSD_NET="True"` in `2.Network/install.sh`, or run `2.Network/install-openbsd-net.sh` in dom0 later. The template package is 650 MB; the installer takes only the pinned file, signed by the key in `2.Network/files/openbsd`. Nothing changes for the running network until you switch:
+`core-net-bsd` is a network qube on OpenBSD that can stand in for `core-net`. It uses the community template [openbsd-8](https://github.com/Nio692001/qubes-bsd-guests), which its author calls early testing. To make it, set `USE_OPENBSD_NET="True"` in `2.Network/install.sh`, or run `2.Network/install-openbsd-net.sh` in dom0 later. The template package is 650 MB; the installer takes only the pinned file, signed by the key in `2.Network/files/openbsd`. The template comes without firmware for Intel WiFi cards, so the installer adds OpenBSD's own signed packages for them to it (`BSD_FIRMWARE`). Nothing changes for the running network until you switch:
 
 - `lq-openbsd-net try` gives the network cards and every qube behind `core-net` to `core-net-bsd` for 15 minutes (or `try MINUTES`). It goes back to `core-net` by itself after that, and also when `core-net-bsd` gets no connection, before a suspend, and after a restart of dom0.
 - `lq-openbsd-net keep` ends the trial and stays with `core-net-bsd`.

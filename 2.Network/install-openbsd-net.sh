@@ -14,6 +14,12 @@ BSD_SHA256="13bb29c8a4a324048dcf14eed42d0693b50f0b86f6149293266184baca01e172"
 BSD_KEY="./files/openbsd/RPM-GPG-KEY-qubes-bsd-guests"
 BSD_FILE="./files/openbsd/qubes-template-openbsd-8-8.0.4-1.noarch.rpm"
 
+# WiFi firmware to add to the template, which comes without the big Intel ones: OpenBSD's own
+# packages. files/openbsd/SHA256.sig lists them, signed with OpenBSD's 8.0 firmware key; the
+# template checks that signature before it installs them. "" for a card that needs none.
+BSD_FIRMWARE="iwx-firmware-20251021p0.tgz iwm-firmware-20240410.tgz"
+BSD_FIRMWARE_URL="http://firmware.openbsd.org/firmware/8.0"
+
 # Memory of core-net-bsd in MB
 BSD_MEM=512
 
@@ -74,6 +80,26 @@ if ! vm_exists "${BSD_TEMPLATE}" ; then
     qvm-template --keyring "$(realpath "${BSD_KEY}")" install "$(realpath "${BSD_FILE}")"
     vm_fail_if_missing "${BSD_TEMPLATE}"
 fi
+
+# Before core-dvm-bsd exists, so that it starts with them
+for FW in ${BSD_FIRMWARE} ; do
+    push_command "${BSD_TEMPLATE}" "test -e /var/db/pkg/${FW%.tgz}" </dev/null && continue
+    message "ADDING ${YELLOW}${FW%.tgz}${PREFIX} TO ${YELLOW}${BSD_TEMPLATE}"
+    SUM="$(sed -n "s/^SHA256 (${FW}) = //p" ./files/openbsd/SHA256.sig | base64 -d | od -An -v -tx1 | tr -d ' \n')"
+    if ! echo "${SUM}  ./files/openbsd/${FW}" | sha256sum --check --status 2>/dev/null ; then
+        dom0_download "${BSD_FIRMWARE_URL}/${FW}" "./files/openbsd/${FW}"
+        if ! echo "${SUM}  ./files/openbsd/${FW}" | sha256sum --check --status ; then
+            rm -f "./files/openbsd/${FW}"
+            message "ERROR: ${YELLOW}${BSD_FIRMWARE_URL}/${FW}${PREFIX} COULD NOT BE DOWNLOADED OR IS NOT THE LISTED FILE. EXITING"
+            exit 1
+        fi
+    fi
+    push_command "${BSD_TEMPLATE}" "rm -rf /root/liteqube-fw && mkdir -m 700 /root/liteqube-fw" </dev/null
+    file_to_vm ./files/openbsd/SHA256.sig "${BSD_TEMPLATE}" /root/liteqube-fw/SHA256.sig
+    file_to_vm "./files/openbsd/${FW}" "${BSD_TEMPLATE}" "/root/liteqube-fw/${FW}"
+    push_command "${BSD_TEMPLATE}" "fw_update -p /root/liteqube-fw ${FW%%-*} ; rm -rf /root/liteqube-fw ; test -e /var/db/pkg/${FW%.tgz}" </dev/null
+done
+! qvm-check --quiet --running "${BSD_TEMPLATE}" 2>/dev/null || qvm-shutdown --quiet --wait --force "${BSD_TEMPLATE}"
 
 
 message "CONFIGURING ${YELLOW}${VM_DVM_BSD}"

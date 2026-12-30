@@ -12,6 +12,8 @@ qubesdb-read /qubes-ip >/dev/null 2>&1
 
 for S in "${LQ}"/rpc/liteqube.* ; do
     install -m 0755 -o root -g wheel "${S}" /etc/qubes-rpc/ || logger -t liteqube-net "could not install ${S}"
+    # as root: the services read and write liteqube-net's files
+    echo "force-user='root'" > "/etc/qubes/rpc-config/${S##*/}"
 done
 
 # in the background: rc.local must finish for the qube to count as started
