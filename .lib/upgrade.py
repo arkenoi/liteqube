@@ -1887,6 +1887,10 @@ def _core_write_script(actions):
             lines.append('mkdir -p "$(dirname %s)" ; rm -f %s ; ln -s %s %s'
                          % (dest, dest, shlex.quote(a['link']), dest))
         elif a['action'] == 'file':
+            if a['path'].startswith('/etc/protect/template.'):
+                # so that vm-boot-protect.sh tells the old version in a qube from a file somebody changed there
+                lines.append('if [ -f %s ] ; then sha256sum < %s | cut -d" " -f1 >> "$R/etc/protect/replaced" ; fi'
+                             % (dest, dest))
             lines.append('mkdir -p "$(dirname %s)" ; rm -f %s ; base64 -d > %s <<\'LQ_DATA\'\n%s\nLQ_DATA\n'
                          'chown %s %s ; chmod %s %s' % (dest, dest, dest, a['data'], owner, dest, mode, dest))
     return '\n'.join(lines) + '\n'
