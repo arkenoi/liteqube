@@ -1,0 +1,5 @@
+#!/bin/sh
+# core-tor asks at its start which network this is
+AP="$(cat /var/run/liteqube/ap 2>/dev/null)"
+[ -z "${AP}" ] || /usr/local/bin/qrexec-client-vm core-tor "liteqube.TorSetAP+${AP}" </dev/null
+exit 0

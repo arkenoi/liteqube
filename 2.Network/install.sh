@@ -39,6 +39,10 @@ VM_TOR_U="core-tor-u"
 # Set to "True" to use DispVM for NetVm
 NETVM_DISPOSABLE="True"
 
+# EXPERIMENTAL: set to "True" to also make core-net-bsd, a network qube on OpenBSD (a community template, 650 MB).
+# core-net stays the network qube until you run lq-openbsd-net in dom0. See install-openbsd-net.sh and README.md.
+USE_OPENBSD_NET="False"
+
 # Space-separated list of package names [with network cards firmware] to install
 FIRMWARE_PACKAGES="firmware-iwlwifi"
 
@@ -684,6 +688,9 @@ qvm-start --quiet --skip-if-running "${VM_NET}"
 sleep 2
 qvm-start --quiet --skip-if-running "${VM_FW_NET}"
 
+if [ x"${USE_OPENBSD_NET}" = x"True" ] ; then
+    ./install-openbsd-net.sh || message "core-net-bsd WAS NOT MADE. EVERYTHING ELSE IS INSTALLED; RETRY WITH ${YELLOW}./install-openbsd-net.sh"
+fi
 
 # Torified qubes are yours to attach: say where, and what is left elsewhere
 message "TO TORIFY A QUBE, SET ITS NETVM TO ${YELLOW}${VM_TORIFY}${PREFIX}: IT GETS CIRCUITS OF ITS OWN"

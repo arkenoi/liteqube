@@ -177,6 +177,23 @@ During the installation, your dom0 update source will be changed to onion Qubes 
 
 If core net crashes or hangs on start (can happen if your network drivers require more memoty than intel's), try increasing memory allocated to 'core-net' from the default 384Mb (`NET_VM_MEMORY` in `2.Network/install.sh`) to something bigger.
 
+#### Network qube on OpenBSD (experimental)
+
+`core-net-bsd` is a network qube on OpenBSD that can stand in for `core-net`. It uses the community template [openbsd-8](https://github.com/Nio692001/qubes-bsd-guests), which its author calls early testing. To make it, set `USE_OPENBSD_NET="True"` in `2.Network/install.sh`, or run `2.Network/install-openbsd-net.sh` in dom0 later. The template package is 650 MB; the installer takes only the pinned file, signed by the key in `2.Network/files/openbsd`. Nothing changes for the running network until you switch:
+
+- `lq-openbsd-net try` gives the network cards and every qube behind `core-net` to `core-net-bsd` for 15 minutes (or `try MINUTES`). It goes back to `core-net` by itself after that, and also when `core-net-bsd` gets no connection, before a suspend, and after a restart of dom0.
+- `lq-openbsd-net keep` ends the trial and stays with `core-net-bsd`.
+- `lq-openbsd-net rollback` goes back to `core-net`. `lq-openbsd-net status` shows who has the network.
+
+WiFi settings are the same NetworkManager files as for `core-net`, but in `core-keys` under `/home/user/core-net-bsd`; the installer copies those of `core-net` there, and their names to `/rw/config/liteqube/networks` in `core-dvm-bsd`, in order of preference. Those with a password never pass through dom0.
+
+What it does not do:
+
+- WiFi: only open networks and WPA2 with a passphrase. No WPA3-only networks, no enterprise login, and no 802.11ax speeds.
+- Network names with characters outside printable ASCII are skipped.
+- OpenBSD cannot suspend as a Qubes guest, so `core-net-bsd` is shut down before a suspend and started again after it. Expect a longer wait for the network than with `core-net`.
+- `upgrade.sh` does not know it: run `install-openbsd-net.sh` of the new release again.
+
 ### USB
 This will create core-usb disposable qube and assign all sys-usb devises to it. [Usbguard](https://usbguard.github.io/) is deployed by default in permissive mode. 
 To configure it more restrictively you will need to tweak `/etc/usbguard/rules.conf` in debian-core.

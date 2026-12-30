@@ -1,0 +1,19 @@
+#!/bin/sh
+# Liteqube's OpenBSD network qube: run as root by /etc/rc.local at every start.
+# Only in the qube that provides the network and has no netvm of its own; the
+# disposable template itself starts none of this.
+
+PATH=/bin:/usr/bin:/sbin:/usr/sbin:/usr/local/bin:/usr/local/sbin
+LQ=/rw/config/liteqube
+
+qubesdb-read /qubes-netvm-gateway >/dev/null 2>&1 || exit 0
+qubesdb-read /qubes-ip >/dev/null 2>&1
+[ $? -eq 2 ] || exit 0
+
+for S in "${LQ}"/rpc/liteqube.* ; do
+    install -m 0755 -o root -g wheel "${S}" /etc/qubes-rpc/ || logger -t liteqube-net "could not install ${S}"
+done
+
+# in the background: rc.local must finish for the qube to count as started
+/bin/ksh "${LQ}/liteqube-net" </dev/null >/dev/null 2>&1 &
+exit 0

@@ -1,0 +1,298 @@
+#!/bin/ksh
+# liteqube-net: joins the WiFi networks whose settings are in core-keys, keeps the
+# connection, and reports it to dom0 and core-tor as the Linux core-net does.
+#
+# The names of the settings files in core-keys are in /rw/config/liteqube/networks,
+# one a line, in order of preference. The files are NetworkManager's, as in the
+# Linux core-net. What they hold stays in this shell's memory: never in a file, an
+# argument, or the log.
+#
+# Wired cards need nothing from here: the template's qubes-uplink sets them up.
+
+PATH=/bin:/usr/bin:/sbin:/usr/sbin:/usr/local/bin:/usr/local/sbin
+LIST=${LQ_NETWORKS:-/rw/config/liteqube/networks}
+RUN=${LQ_RUN:-/var/run/liteqube}
+LATE=${LQ_LATE:-/var/run/qubes/qubes-late.done}
+KEYS=${LQ_KEYS:-core-keys}
+TOR=${LQ_TOR:-core-tor}
+TICK=${LQ_TICK:-5}           # seconds between two looks at the link
+ROUNDS=${LQ_ROUNDS:-0}       # 0: forever; tests stop after this many
+NL='
+'
+TAB='	'
+umask 077
+set -f
+
+log() { logger -t liteqube-net "$*"; }
+call() { # QUBE SERVICE: its answer is dropped
+    qrexec-client-vm "$1" "$2" </dev/null >/dev/null 2>&1
+}
+signal() { call dom0 "liteqube.SignalWifi+$1"; }
+
+# A name as qrexec takes it in an argument
+argname() {
+    typeset n=$1 o="" c
+    while [[ -n $n ]] ; do
+        c=${n%"${n#?}"} ; n=${n#?}
+        case $c in [A-Za-z0-9_.-]) o=$o$c ;; *) o=${o}_ ;; esac
+    done
+    print -r -- "$o"
+}
+
+# NetworkManager's escapes: \s \t \n \r \\ and, in lists, \;   Result in VALUE.
+unescape() {
+    typeset s=$1 c
+    VALUE=""
+    while [[ $s = *\\* ]] ; do
+        VALUE=$VALUE${s%%\\*} ; s=${s#*\\}
+        c=${s%"${s#?}"} ; s=${s#?}
+        case $c in
+            s) VALUE="$VALUE " ;;
+            t) VALUE=$VALUE$TAB ;;
+            n|r) return 1 ;;
+            *) VALUE=$VALUE$c ;;
+        esac
+    done
+    VALUE=$VALUE$s
+}
+
+# A network name: text, or bytes as "77;121;". Bytes outside printable ASCII are
+# refused: the template's helper takes the name as one line of text.
+ssid_of() {
+    typeset s=$1 b h
+    case $s in
+        *[!0-9\;]*|"") unescape "$s" ; return ;;
+        *\;) ;;
+        *) VALUE=$s ; return 0 ;;
+    esac
+    VALUE=""
+    while [[ -n $s ]] ; do
+        b=${s%%\;*} ; s=${s#*\;}
+        case $b in ''|????*) return 1 ;; esac
+        [ "$b" -ge 32 ] && [ "$b" -le 126 ] || return 1
+        h=$(( b / 64 * 100 + b / 8 % 8 * 10 + b % 8 ))
+        while [ ${#h} -lt 3 ] ; do h=0$h ; done
+        VALUE=$VALUE$(print -n -- "\\0$h" ; print -n .)
+        VALUE=${VALUE%.}
+    done
+}
+
+# One settings file from core-keys into ID[N] SSID[N] PSK[N] HIDDEN[N]
+N=0
+add_network() {
+    typeset f=$1 t l sec="" k v id="" ssid="" psk="" mgmt="" hidden="" type="" mode=""
+    t=$(qrexec-client-vm "$KEYS" "liteqube.SplitFile+$f" </dev/null 2>/dev/null)
+    [[ -n $t ]] || { log "$f: no answer from $KEYS" ; return 2 ; }
+    while [[ -n $t ]] ; do
+        l=${t%%"$NL"*}
+        if [[ $t = *"$NL"* ]] ; then t=${t#*"$NL"} ; else t="" ; fi
+        case $l in
+            '#'*|'') continue ;;
+            '['*']') sec=$l ; continue ;;
+            *=*) k=${l%%=*} ; v=${l#*=} ;;
+            *) continue ;;
+        esac
+        case "$sec$k" in
+            '[connection]id') id=$v ;;
+            '[connection]type') type=$v ;;
+            '[wifi]ssid'|'[802-11-wireless]ssid') ssid=$v ;;
+            '[wifi]hidden'|'[802-11-wireless]hidden') hidden=$v ;;
+            '[wifi]mode'|'[802-11-wireless]mode') mode=$v ;;
+            '[wifi-security]psk'|'[802-11-wireless-security]psk') psk=$v ;;
+            '[wifi-security]key-mgmt'|'[802-11-wireless-security]key-mgmt') mgmt=$v ;;
+        esac
+    done
+    case $type in wifi|802-11-wireless) ;; *) log "$f: not a WiFi network, skipped" ; return 1 ;; esac
+    case $mode in ''|infrastructure) ;; *) log "$f: mode $mode, skipped" ; return 1 ;; esac
+    case $mgmt in
+        '') psk="" ;;
+        wpa-psk) ;;
+        *) log "$f: key management $mgmt is not supported here, skipped" ; return 1 ;;
+    esac
+    unescape "$psk" || { log "$f: unusable key, skipped" ; return 1 ; }
+    psk=$VALUE
+    if [[ -n $mgmt ]] && [ ${#psk} -lt 8 -o ${#psk} -gt 63 ] ; then
+        log "$f: the key must be a passphrase of 8 to 63 characters, skipped" ; return 1
+    fi
+    ssid_of "$ssid" && [[ -n $VALUE ]] || { log "$f: unusable network name, skipped" ; return 1 ; }
+    ssid=$VALUE
+    unescape "$id" || VALUE=$ssid
+    ID[N]=$VALUE ; SSID[N]=$ssid ; PSK[N]=$psk ; HIDDEN[N]=$hidden
+    N=$((N + 1))
+}
+
+# core-keys may be busy, or not up yet: a file that did not come is asked for again
+load_networks() {
+    typeset f try left todo=""
+    [ -r "$LIST" ] || { log "no $LIST" ; return ; }
+    while IFS= read -r f ; do
+        case $f in ''|'#'*) continue ;; *[!A-Za-z0-9_.-]*) log "bad name in $LIST" ; continue ;; esac
+        todo="$todo $f"
+    done < "$LIST"
+    for try in 1 2 3 4 5 ; do
+        left=""
+        for f in $todo ; do
+            add_network "$f"
+            [ $? -ne 2 ] || left="$left $f"
+        done
+        todo=$left
+        [[ -n $todo ]] || break
+        sleep $((TICK * try))
+    done
+    log "$N WiFi networks known"
+}
+
+wifi_card() {
+    ifconfig -a | awk '/^[a-z][a-z0-9]*[0-9]: flags=/ { sub(":", "", $1) ; c = $1 }
+        $1 == "ieee80211:" { print c ; exit }'
+}
+default_card() { route -n get -inet default 2>/dev/null | awk '$1 == "interface:" { print $2 ; exit }' ; }
+
+# ifconfig shows a name bare, "quoted" (with spaces) or as 0xhex
+shown_as() { # NAME: as ifconfig shows it, both ways for a plain one
+    case $1 in *' '*) print -r -- "\"$1\"" ;; *) print -r -- "$1" ;; esac
+}
+
+# LINK=yes when associated with an address; NOW=the network's name as shown; SIGNAL=1..100
+look() {
+    typeset o l
+    LINK=no NOW="" SIGNAL=""
+    o=$(ifconfig "$IF" 2>/dev/null) || return 1
+    case $o in *"status: active"*) ;; *) return 0 ;; esac
+    l=${o#*ieee80211: } ; l=${l%%"$NL"*}
+    case $l in
+        *'nwid "'*) NOW=${l#*nwid \"} ; NOW=\"${NOW%%\"*}\" ;;
+        *'nwid '*) NOW=${l#*nwid } ; NOW=${NOW%% *} ;;
+    esac
+    case $l in
+        *dBm*) SIGNAL=${l%%dBm*} ; SIGNAL=${SIGNAL##* } ; SIGNAL=$(( (SIGNAL + 100) * 2 )) ;;
+        *[0-9]%*) SIGNAL=${l%%%*} ; SIGNAL=${SIGNAL##* } ;;
+    esac
+    case $SIGNAL in ''|*[!0-9-]*) SIGNAL="" ;; *)
+        [ "$SIGNAL" -le 100 ] || SIGNAL=100
+        [ "$SIGNAL" -ge 1 ] || SIGNAL=1 ;;
+    esac
+    case $o in *"${NL}${TAB}inet "[1-9]*) LINK=yes ;; esac
+    return 0
+}
+
+id_now() { # the settings' name for the network we are on
+    typeset i=0
+    while [ $i -lt $N ] ; do
+        if [ "$(shown_as "${SSID[i]}")" = "$NOW" ] ; then print -r -- "${ID[i]}" ; return ; fi
+        i=$((i + 1))
+    done
+    typeset n=${NOW#\"} ; print -r -- "${n%\"}"
+}
+
+# Join the first known network in range, hidden ones last. The template's helper
+# sets a MAC address of its own for each network and start, then the key.
+connect() {
+    typeset i seen pass out
+    [ $N -gt 0 ] || return 1
+    qubes-wifi-mac scan "$IF" >/dev/null 2>&1 || { log "$IF: no private MAC address, not scanning" ; return 1 ; }
+    seen=$(ifconfig "$IF" scan 2>/dev/null)
+    for pass in seen hidden ; do
+        i=0
+        while [ $i -lt $N ] ; do
+            if [ $pass = seen ] ; then
+                case $seen in *"nwid $(shown_as "${SSID[i]}") chan "*) ;; *) i=$((i + 1)) ; continue ;; esac
+            else
+                [ "${HIDDEN[i]}" = true ] || { i=$((i + 1)) ; continue ; }
+            fi
+            [ -e "$RUN/off" ] && return 1
+            report connecting
+            out=$({ print -r -- "${SSID[i]}" ; print -r -- "${PSK[i]}" ; } | qubes-wifi-join 2>&1)
+            # JOINED or JOIN-FAILED, a hash of the name, the lease or the reason
+            log "$IF: network $((i + 1)) of $N: ${out%%"$NL"*}"
+            case $out in JOINED*) ifconfig "$IF" inet6 autoconf >/dev/null 2>&1 ; return 0 ;; esac
+            i=$((i + 1))
+        done
+    done
+    return 1
+}
+
+STATE="" AP="" TORAP=""
+report() { # off | disconnected | connecting | connected
+    typeset new=$1 old=$STATE ap
+    if [ "$new" != "$old" ] ; then
+        STATE=$new
+        case $new in
+            off) signal EN-0 ; AP="" ; return ;;
+            *) case $old in ''|off) signal EN-1 ;; esac ;;
+        esac
+        case $new in
+            disconnected) AP="" ; signal ST-0 ;;
+            connecting) signal ST-30 ;;
+        esac
+    fi
+    [ "$new" = connected ] || return 0
+    ap=$(argname "$(id_now)")
+    if [ "$ap" != "$AP" -o "$new" != "$old" ] ; then
+        AP=$ap ; signal "AP-$AP" ; signal ST-100
+    fi
+}
+
+# core-tor keeps its guards per network and drops them when the name changes, so it
+# hears a name only when there is one, and each once: the WiFi network's, or the
+# card's when the default route is wired.
+tell_tor() {
+    typeset d n
+    d=$(default_card)
+    case $d in
+        '') return ;;
+        "$IF") [ "$STATE" = connected ] || return ; n=$AP ;;
+        *) n=$d ;;
+    esac
+    print -r -- "$n" > "$RUN/ap"
+    if [[ -n $n && $n != "$TORAP" ]] && call "$TOR" "liteqube.TorSetAP+$n" ; then TORAP=$n ; fi
+}
+
+# --- start ---
+mkdir -p "$RUN" && rm -f "$RUN/report"
+print -r -- $$ > "$RUN/pid"
+load_networks
+
+# the template's own network setup first: it gives a WiFi card a random address
+i=0
+while [ ! -e "$LATE" ] && [ $i -lt 60 ] ; do sleep 1 ; i=$((i + 1)) ; done
+i=0
+while pgrep -U 0 -f /usr/local/sbin/qubes-uplink >/dev/null 2>&1 && [ $i -lt 30 ] ; do sleep 1 ; i=$((i + 1)) ; done
+
+IF=$(wifi_card)
+[[ -n $IF ]] && log "WiFi card $IF" || log "no WiFi card"
+
+round=0 down=99 since=0 wait=0
+while : ; do
+    round=$((round + 1))
+    if [ -e "$RUN/report" ] ; then rm -f "$RUN/report" ; STATE="" ; AP="" ; fi
+    if [[ -z $IF ]] ; then
+        IF=$(wifi_card)
+    elif [ -e "$RUN/off" ] ; then
+        [ "$STATE" = off ] || { ifconfig "$IF" down >/dev/null 2>&1 ; report off ; }
+        down=99 wait=0
+    else
+        look
+        if [ $LINK = yes ] ; then
+            down=0 wait=0
+            report connected
+            since=$((since + 1))
+            if [ $((since * TICK)) -ge 60 ] ; then since=0 ; [[ -z $SIGNAL ]] || signal "SI-$SIGNAL" ; fi
+        else
+            # a short loss is the driver's to repair; then look for a network,
+            # less often the longer there is none (at most once a minute)
+            down=$((down + 1))
+            if [ $down -ge $((3 + wait)) ] ; then
+                report disconnected
+                down=0
+                if connect ; then wait=0 ; else
+                    report disconnected
+                    wait=$((wait + 2)) ; [ $((wait * TICK)) -le 60 ] || wait=$((60 / TICK))
+                fi
+            fi
+        fi
+    fi
+    tell_tor
+    [ "$ROUNDS" -eq 0 ] || [ $round -lt "$ROUNDS" ] || break
+    sleep "$TICK"
+done
