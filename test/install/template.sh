@@ -25,5 +25,6 @@ rm -r "${DIR}/rpm" "${DIR}/template.rpm"
 
 # The third partition is the root filesystem
 START="$(sfdisk --dump "${DIR}/root.img" | sed -n 's/.*img3 : start= *\([0-9]*\),.*/\1/p')"
-sudo mount -o "ro,loop,offset=$((START * 512))" "${DIR}/root.img" "${DIR}/disk"
+sfdisk --dump "${DIR}/root.img"; sudo dumpe2fs -h "${DIR}/root.img?offset=$((START * 512))" || true
+sudo mount -o "ro,loop,offset=$((START * 512))" "${DIR}/root.img" "${DIR}/disk"|| { sudo dmesg | tail -5; exit 1; }
 sudo tar -c -C "${DIR}/disk" . | docker import - lq-debian-13-minimal
