@@ -609,7 +609,7 @@ push_from_dir "./default.torify" "dom0"
 message "TORIFYING ${YELLOW}${VM_CORE}${PREFIX} UPDATES"
 qvm-start --quiet --skip-if-running "${VM_CORE}"
 sleep 3
-push_command "${VM_CORE}" "rm /etc/apt/sources.list.d/qubes-r4.list"
+push_command "${VM_CORE}" "rm -f /etc/apt/sources.list.d/qubes-r4.list"
 push_from_dir "./default.torify" "${VM_CORE}"
 IP="$(qvm-prefs ${VM_TOR} | grep '^ip ' | cut -c26-)"
 #add_line ${VM_CORE} "/etc/tinyproxy/tinyproxy-updates.conf" "Upstream socks5 ${IP}:9050"
