@@ -34,6 +34,8 @@ drwxrwsr-x	root	root	./debian-core/etc/protect/template.core-update/usrlocal/etc
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.WifiMonitor
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.WifiRequestAP
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.WifiSetState
+drwxr-xr-x	root	root	./debian-core/lib/systemd/system/NetworkManager.service.d
+-rw-r--r--	root	root	./debian-core/lib/systemd/system/NetworkManager.service.d/30-liteqube.conf
 -rw-r--r--	root	root	./debian-core/lib/systemd/system/liteqube-tor-monitor.service
 -rw-r--r--	root	root	./debian-core/lib/systemd/system/liteqube-tor-shutdown.service
 -rw-r--r--	root	root	./debian-core/lib/systemd/system/liteqube-wifi-monitor-signal.service
