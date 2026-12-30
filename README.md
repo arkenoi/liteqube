@@ -231,6 +231,11 @@ To automatically check mail every 30 minutes (configurable), a systemd user serv
 
 Liteqube mail support also includes a replacement for split-gpg pre-configured to work with core-keys.
 
+### Widgets
+Tray icons for WiFi, Tor, VPN and sound, in dom0's panel. An icon is grey until its qube has answered, and has a line across when it is not connected or switched off. The WiFi icon shows the signal strength, Tor's fills up while it connects.
+
+The program is `lq-tray`. It gets the same liteqube.Signal* calls that the dom0 notifications come from. Its source is in `10.Widgets/lq-tray`, and `src/main.rs` begins with a guide to it. It depends on one library, x11rb. `install.sh` downloads the program and checks that it is the file that `lq-tray.sha256` names; `lq-tray/build.sh` builds the same file on any computer. The settings are in `/etc/liteqube/lq-tray.conf` in dom0.
+
 ### Templating mechanism
 This is the key service allowing Liteqube to run different disposable qubes off the same template. It runs very early on boot and checks private partition to ensure it contains only the files needed. Any file not fitting the configuration is put into quarantine or deleted.
 Setup is driven by `/etc/protect` folder that has 4 components:

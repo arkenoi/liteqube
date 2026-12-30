@@ -12,4 +12,7 @@ awesome()
 
 awesome "sound_state('${1}')"
 
+# The same for Liteqube's tray icons (10.Widgets), if they are installed
+[ ! -x /usr/local/bin/lq-tray ] || /usr/local/bin/lq-tray signal SignalSound "${1}" 2>/dev/null
+
 exit 0

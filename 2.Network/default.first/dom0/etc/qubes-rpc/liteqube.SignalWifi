@@ -48,4 +48,7 @@ case ${1:0:2} in
         ;;
 esac
 
+# The same for Liteqube's tray icons (10.Widgets), if they are installed
+[ ! -x /usr/local/bin/lq-tray ] || /usr/local/bin/lq-tray signal SignalWifi "${1}" 2>/dev/null
+
 exit 0

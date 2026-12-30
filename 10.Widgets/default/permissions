@@ -1,0 +1,2 @@
+-rw-r--r--	root	root	./dom0/etc/xdg/autostart/lq-tray.desktop
+-rwxr-xr-x	root	root	./dom0/usr/local/bin/lq-tray-call
