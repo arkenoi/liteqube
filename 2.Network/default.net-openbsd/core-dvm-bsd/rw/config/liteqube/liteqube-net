@@ -12,7 +12,9 @@
 PATH=/bin:/usr/bin:/sbin:/usr/sbin:/usr/local/bin:/usr/local/sbin
 LIST=${LQ_NETWORKS:-/rw/config/liteqube/networks}
 RUN=${LQ_RUN:-/var/run/liteqube}
-LATE=${LQ_LATE:-/var/run/qubes/qubes-late.done}
+# the template's qubes-wifi-mac makes its MAC addresses from these, and takes these names
+MACSECRET=${QUBES_UPLINK_CONF:-/rw/config/qubes-uplink}/mac-secret
+BOOTSEED=${QUBES_BOOT_SEED:-/var/run/qubes-boot-seed}
 KEYS=${LQ_KEYS:-core-keys}
 TOR=${LQ_TOR:-core-tor}
 TICK=${LQ_TICK:-5}           # seconds between two looks at the link
@@ -248,16 +250,27 @@ tell_tor() {
     if [[ -n $n && $n != "$TORAP" ]] && call "$TOR" "liteqube.TorSetAP+$n" ; then TORAP=$n ; fi
 }
 
+# qubes-wifi-mac cannot make these itself: it calls "mv -n", which OpenBSD does not
+# have, and without them no network is joined (template 8.0.4)
+seed() { # FILE BYTES
+    [ -s "$1" ] && return
+    mkdir -p "${1%/*}" && od -An -N"$2" -tx1 /dev/random | tr -d ' \n' > "$1.new" && mv -f "$1.new" "$1" \
+        || log "could not make $1"
+}
+
 # --- start ---
 mkdir -p "$RUN" && rm -f "$RUN/report"
 print -r -- $$ > "$RUN/pid"
+seed "$MACSECRET" 32
+seed "$BOOTSEED" 16
 load_networks
 
-# the template's own network setup first: it gives a WiFi card a random address
+# the template's own network setup first: it gives a WiFi card a random address.
+# (Its qubes-late.done never comes in a qube without a desktop.)
 i=0
-while [ ! -e "$LATE" ] && [ $i -lt 60 ] ; do sleep 1 ; i=$((i + 1)) ; done
-i=0
-while pgrep -U 0 -f /usr/local/sbin/qubes-uplink >/dev/null 2>&1 && [ $i -lt 30 ] ; do sleep 1 ; i=$((i + 1)) ; done
+while pgrep -U 0 -f 'qubes-late-start|/usr/local/sbin/qubes-uplink' >/dev/null 2>&1 && [ $i -lt 60 ] ; do
+    sleep 1 ; i=$((i + 1))
+done
 
 IF=$(wifi_card)
 [[ -n $IF ]] && log "WiFi card $IF" || log "no WiFi card"
