@@ -234,7 +234,9 @@ Liteqube mail support also includes a replacement for split-gpg pre-configured t
 ### Widgets
 Tray icons for WiFi, Tor, VPN and sound, in dom0's panel. An icon is grey until its qube has answered, and has a line across when it is not connected or switched off. The WiFi icon shows the signal strength, Tor's fills up while it connects.
 
-The program is `lq-tray`. It gets the same liteqube.Signal* calls that the dom0 notifications come from. Its source is in `10.Widgets/lq-tray`, and `src/main.rs` begins with a guide to it. It depends on one library, x11rb. `install.sh` downloads the program and checks that it is the file that `lq-tray.sha256` names; `lq-tray/build.sh` builds the same file on any computer. The settings are in `/etc/liteqube/lq-tray.conf` in dom0.
+Click an icon for what can be done: choose among the saved WiFi networks, switch WiFi off, connect the WireGuard unikernel, set the volume. The mouse wheel over the sound icon changes the volume, the middle button mutes. Escape or a second click closes the window.
+
+The program is `lq-tray`. It gets the same liteqube.Signal* calls that the dom0 notifications come from. Its source is in `10.Widgets/lq-tray`, and `src/main.rs` begins with a guide to it. It depends on two libraries: x11rb for the X server and fontdue for the letters. `install.sh` downloads the program and checks that it is the file that `lq-tray.sha256` names; `lq-tray/build.sh` builds the same file on any computer. The settings are in `/etc/liteqube/lq-tray.conf` in dom0.
 
 ### Templating mechanism
 This is the key service allowing Liteqube to run different disposable qubes off the same template. It runs very early on boot and checks private partition to ensure it contains only the files needed. Any file not fitting the configuration is put into quarantine or deleted.
@@ -283,7 +285,11 @@ Within this service, several status updates are signaled to dom0 via liteqube.Si
 
 Now dom0 handler is a simple notification, but it could be used to make a meter widget in the future.
 
-liteqube.WifiSetState takes "off" argument to turn the wifi off on core-net, it is not currenlty used by any other script.
+These three are what the tray icons (10.Widgets) call:
+
+- liteqube.WifiSetState+off, +on: switch WiFi off or on in core-net
+- liteqube.WifiList: the networks in reach, one per line: name in hexadecimal digits, signal, security, UUID of the saved connection or "-", and whether it is in use
+- liteqube.WifiConnect+UUID: connect to a saved network
 
 tor status
 liteqube.SignalTor to dom0

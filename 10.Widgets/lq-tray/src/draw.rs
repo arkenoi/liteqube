@@ -1,6 +1,7 @@
 //! A picture in memory: rectangles, icons and text. The X server only gets the finished pixels.
 
 use crate::icons::Ink;
+use fontdue::Font;
 
 /// 0xAARRGGBB, the colours already multiplied with the opacity AA, as X wants it
 pub type Pixel = u32;
@@ -46,6 +47,36 @@ impl Canvas {
                 let sum: f32 = (0..FINE * FINE).map(strength).sum();
                 self.blend(left + x, top + y, color, sum / (FINE * FINE) as f32);
             }
+        }
+    }
+
+    pub fn rectangle(&mut self, left: usize, top: usize, width: usize, height: usize, color: u32) {
+        for y in top..top + height {
+            for x in left..left + width {
+                self.blend(x, y, color, 1.0);
+            }
+        }
+    }
+
+    /// Write a line of text on the base line `bottom`, cut off with "…" where `room` pixels end
+    pub fn text(&mut self, font: &Font, size: f32, left: usize, bottom: usize, room: usize, color: u32, text: &str) {
+        let width = |c: char| font.metrics(c, size).advance_width;
+        let mut text: Vec<char> = text.chars().collect();
+        if text.iter().map(|&c| width(c)).sum::<f32>() > room as f32 {
+            while text.iter().map(|&c| width(c)).sum::<f32>() + width('…') > room as f32 && text.pop().is_some() {}
+            text.push('…');
+        }
+        let mut at = left as f32;
+        for c in text {
+            let (shape, opacities) = font.rasterize(c, size);
+            let first = (at as i32 + shape.xmin, bottom as i32 - shape.ymin - shape.height as i32);
+            for (n, opacity) in opacities.iter().enumerate() {
+                let (x, y) = (first.0 + (n % shape.width) as i32, first.1 + (n / shape.width) as i32);
+                if x >= 0 && y >= 0 {
+                    self.blend(x as usize, y as usize, color, *opacity as f32 / 255.0);
+                }
+            }
+            at += shape.advance_width;
         }
     }
 }

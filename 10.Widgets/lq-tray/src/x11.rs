@@ -6,6 +6,7 @@
 use crate::draw::Canvas;
 use std::error::Error;
 use x11rb::connection::Connection;
+use x11rb::properties::{WmSizeHints, WmSizeHintsSpecification};
 use x11rb::protocol::xproto::*;
 use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
@@ -20,6 +21,10 @@ x11rb::atom_manager! {
         _NET_WM_NAME,
         _NET_SYSTEM_TRAY_OPCODE,
         _NET_SYSTEM_TRAY_VISUAL,
+        _NET_WM_WINDOW_TYPE,
+        _NET_WM_WINDOW_TYPE_DIALOG,
+        WM_DELETE_WINDOW,
+        WM_PROTOCOLS,
         _XEMBED_INFO,
     }
 }
@@ -114,6 +119,72 @@ impl Display {
 
     pub fn show(&self, icon: &Icon, canvas: &Canvas) -> Result<()> {
         self.put(icon.window, icon.gc, if icon.see_through { 32 } else { 24 }, canvas)
+    }
+
+    /// How much larger than usual to draw: 2 on a screen with very small pixels
+    pub fn scale(&self) -> usize {
+        (self.screen.height_in_pixels as usize / 1300 + 1).min(3)
+    }
+
+    /// Open an ordinary window of this size near a point of the screen, where an icon was clicked.
+    /// It has the frame that Qubes puts around windows, so one can see which qube it belongs to.
+    pub fn open_window(&self, title: &str, near: (i16, i16), size: (u16, u16)) -> Result<Window> {
+        let c = &self.connection;
+        let (width, height) = (self.screen.width_in_pixels as i32, self.screen.height_in_pixels as i32);
+        let left = (near.0 as i32 - size.0 as i32 / 2).min(width - size.0 as i32 - 8).max(8);
+        // below a panel at the top of the screen, above one at the bottom
+        let gap = 32 * self.scale() as i32;
+        let top = if (near.1 as i32) < height / 2 { near.1 as i32 + gap } else { near.1 as i32 - size.1 as i32 - gap };
+        let events = EventMask::EXPOSURE | EventMask::BUTTON_PRESS | EventMask::BUTTON_RELEASE | EventMask::POINTER_MOTION
+            | EventMask::LEAVE_WINDOW | EventMask::KEY_PRESS;
+        let attributes = CreateWindowAux::new().event_mask(events);
+        let (window, copy) = (c.generate_id()?, COPY_FROM_PARENT);
+        let (x, y) = (left as i16, top.max(8) as i16);
+        c.create_window(24, window, self.screen.root, x, y, size.0, size.1, 0, WindowClass::INPUT_OUTPUT, copy, &attributes)?;
+        self.set_title(window, title)?;
+        c.change_property8(PropMode::REPLACE, window, AtomEnum::WM_NAME, AtomEnum::STRING, title.as_bytes())?;
+        c.change_property8(PropMode::REPLACE, window, AtomEnum::WM_CLASS, AtomEnum::STRING, b"lq-tray\0lq-tray\0")?;
+        let a = &self.atoms;
+        c.change_property32(PropMode::REPLACE, window, a._NET_WM_WINDOW_TYPE, AtomEnum::ATOM, &[a._NET_WM_WINDOW_TYPE_DIALOG])?;
+        c.change_property32(PropMode::REPLACE, window, a.WM_PROTOCOLS, AtomEnum::ATOM, &[a.WM_DELETE_WINDOW])?;
+        self.fix_size(window, size)?;
+        c.map_window(window)?;
+        c.flush()?;
+        Ok(window)
+    }
+
+    pub fn resize(&self, window: Window, size: (u16, u16)) -> Result<()> {
+        self.fix_size(window, size)?;
+        self.connection.configure_window(window, &ConfigureWindowAux::new().width(size.0 as u32).height(size.1 as u32))?;
+        Ok(())
+    }
+
+    /// Tell the window manager that only we change the size, and that we have chosen the position
+    fn fix_size(&self, window: Window, size: (u16, u16)) -> Result<()> {
+        let size = Some((size.0 as i32, size.1 as i32));
+        let hints = WmSizeHints { position: Some((WmSizeHintsSpecification::UserSpecified, 0, 0)), min_size: size, max_size: size, ..Default::default() };
+        hints.set_normal_hints(&self.connection, window)?;
+        Ok(())
+    }
+
+    pub fn paint(&self, window: Window, canvas: &Canvas) -> Result<()> {
+        self.put(window, self.gc, 24, canvas)
+    }
+
+    pub fn close(&self, window: Window) -> Result<()> {
+        self.connection.destroy_window(window)?;
+        self.connection.flush()?;
+        Ok(())
+    }
+
+    /// Does this message say that the user closes a window?
+    pub fn is_close(&self, message: &ClientMessageEvent) -> bool {
+        message.type_ == self.atoms.WM_PROTOCOLS && message.data.as_data32()[0] == self.atoms.WM_DELETE_WINDOW
+    }
+
+    pub fn is_escape(&self, key: &KeyPressEvent) -> Result<bool> {
+        const ESCAPE: Keysym = 0xff1b;
+        Ok(self.connection.get_keyboard_mapping(key.detail, 1)?.reply()?.keysyms.first() == Some(&ESCAPE))
     }
 
     /// Send the picture, in stripes: one request has room for 256 KiB
