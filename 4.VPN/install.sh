@@ -80,6 +80,12 @@ if [ -n "${VPN_OVPN}" ] ; then
     qvm-start --quiet --skip-if-running "${VM_KEYS}"
     for FILE in ./files.ovpn/*.zip ; do
         checksum_to_vm "${FILE}" "${VM_KEYS}" "/home/user/${VM_VPN}/$(basename "$FILE")"
+        # liteqube.SplitFile runs as user, so user has to own the profile. core-keys takes owner and mode from the
+        # checksum in debian-core when it starts, so set them there too. Only for this file: profiles of an earlier
+        # installation are immutable in core-keys, and chown would fail on them.
+        PROFILE="${VM_VPN}/$(basename "$FILE")"
+        push_command "${VM_KEYS}" "cd /home/user/ && chown user:user \"${VM_VPN}\" \"${PROFILE}\" && chmod 0600 \"${PROFILE}\""
+        push_command "${VM_CORE}" "cd /etc/protect/checksum.${VM_KEYS}/home/user/ && chown user:user \"${VM_VPN}\" \"${PROFILE}\" && chmod 0600 \"${PROFILE}\""
     done
 fi
 
