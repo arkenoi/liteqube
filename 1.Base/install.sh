@@ -108,6 +108,10 @@ LQ_CPP
 push_command "${VM_CORE}" "apt-get -q -y purge --autoremove dbus-x11"
 push_command "${VM_CORE}" "apt-get -q -y dist-upgrade"
 push_command "${VM_CORE}" "apt-get -q -y autoremove --purge"
+# This directory was removed together with cron, but Qubes still bind-mounts it from /rw when a qube starts. The root
+# is read-only, so the bind-dirs service cannot create it. It then stops, and no other bind-dir is mounted either, such
+# as the WiFi connections of core-net.
+push_command "${VM_CORE}" "mkdir -p /var/spool/cron/crontabs"
 
 message "ENABLING TEMPLATING SERVICE IN ${YELLOW}${VM_CORE}"
 push_command "${VM_CORE}" "systemctl enable liteqube-vm-template >/dev/null 2>&1" >/dev/null 2>&1
