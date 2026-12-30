@@ -59,7 +59,8 @@ ssh_read_parameters() {
     SSH_PORT="${SSH_SERVER##*$DELIMITER}"
     [ -z "${SSH_PORT}" -o "${SSH_PORT}" = "${SSH_SERVER}" ] && SSH_PORT="22"
     SSH_SERVER="${SSH_SERVER%$DELIMITER*}"
-    SSH_COMMANDLINE="-D 127.0.0.1:1080 -o StrictHostKeyChecking=no -q -C -N -p ${SSH_PORT} ${SSH_USER}@${SSH_SERVER}"
+    # ServerAlive: ssh ends 45 seconds after the server stops answering, as after sleep, and systemd starts it again
+    SSH_COMMANDLINE="-D 127.0.0.1:1080 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=no -q -C -N -p ${SSH_PORT} ${SSH_USER}@${SSH_SERVER}"
 }
 
 ssh_start() (
