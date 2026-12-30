@@ -112,6 +112,17 @@ vm_configure()
     qvm-features "${_VM}" expert-mode 1
 }
 
+# Shut down qube $1 and wait for it. A qube that has only just started can miss the request: qvm-shutdown then waits
+# for the whole timeout and fails, and the qube keeps running. It happens mostly to the clockvm, because starting any
+# other qube starts it too. So ask up to three times.
+vm_shutdown()
+{
+    for _VSD_TRY in 1 2 3 ; do
+        qvm-shutdown --quiet --wait --force --timeout 60 "${1}" && return 0
+    done
+    return 1
+}
+
 vm_resize_private()
 {
     _VRP_VM="${1}"

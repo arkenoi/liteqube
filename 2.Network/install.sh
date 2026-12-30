@@ -366,7 +366,7 @@ if [ x"${NETVM_WIFI}" = x"True" ] ; then
     else
         qvm-start --quiet --skip-if-running "${VM_NET}"
         sleep 3
-        qvm-shutdown --quiet --wait --force "${VM_NET}"
+        vm_shutdown "${VM_NET}"
         mkdir -p "default.net-appvm/core-net/rw/bind-dirs/var/lib/NetworkManager" \
                  "default.net-appvm/debian-core/etc/protect/checksum.core-net/bind-dirs/var/lib/NetworkManager"
         cat ./files/RandomSeed > "default.net-appvm/core-net/rw/bind-dirs/var/lib/NetworkManager/secret_key"
@@ -415,8 +415,8 @@ add_line "${VM_CORE}" "/etc/hosts" "127.0.1.1       ${VM_NET}"
 add_line "${VM_CORE}" "/etc/hosts" "127.0.1.1       ${VM_TOR}"
 add_line "${VM_CORE}" "/etc/hosts" "127.0.1.1       ${VM_UPDATE}"
 
-qvm-shutdown --quiet --wait --force "${VM_CORE}"
-qvm-shutdown --quiet --wait --force "${VM_NET}"
+vm_shutdown "${VM_CORE}"
+vm_shutdown "${VM_NET}"
 
 if [ x"${VM_NET_CREATED}" = x"true" ]  && [ x"${NETVM_DISPOSABLE}" != x"True" ] ; then
 
@@ -424,10 +424,10 @@ if [ x"${VM_NET_CREATED}" = x"true" ]  && [ x"${NETVM_DISPOSABLE}" != x"True" ] 
     qvm-start --quiet --skip-if-running "${VM_NET}"
     push_command "${VM_NET}" "rm -rf /rw/QUARANTINE"
     sleep 3
-    qvm-shutdown --quiet --wait --force "${VM_NET}"
+    vm_shutdown "${VM_NET}"
 fi
 
-qvm-shutdown --quiet --wait --force "${VM_KEYS}"
+vm_shutdown "${VM_KEYS}"
 
 push_command "${VM_CORE}" "rm -rf /etc/network/interfaces.d ; ln -sf /run/interfaces.d /etc/network/interfaces.d"
 
@@ -437,7 +437,7 @@ for SERVICE in qubes-network-uplink qubes-network systemd-resolved qubes-updates
     push_command "${VM_CORE}" "systemctl disable ${SERVICE} >/dev/null 2>&1" >/dev/null 2>&1 || true
 done
 push_command "${VM_CORE}" "systemctl enable qubes-firewall"
-qvm-shutdown --quiet --wait --force "${VM_CORE}"
+vm_shutdown "${VM_CORE}"
 
 
 message "CONFIGURING ${YELLOW}dom0"
@@ -453,9 +453,9 @@ dom0_command lq-connect
 
 if vm_exists "${SYS_NET}" ; then
     message "ATTACHING ${YELLOW}${SYS_NET}${PREFIX} DEVICES TO ${YELLOW}${VM_NET}"
-    qvm-shutdown --quiet --wait --force "${SYS_WHONIX}" 2>/dev/null || true
-    qvm-shutdown --quiet --wait --force "${SYS_FIREWALL}" 2>/dev/null || true
-    qvm-shutdown --quiet --wait --force "${SYS_NET}" 2>/dev/null || true
+    vm_shutdown "${SYS_WHONIX}" 2>/dev/null || true
+    vm_shutdown "${SYS_FIREWALL}" 2>/dev/null || true
+    vm_shutdown "${SYS_NET}" 2>/dev/null || true
     if [ x"${NET_NO_STRICT_RESET}" = x"True" ] ; then
         OPTIONS="--option no-strict-reset=true"
     fi
@@ -493,12 +493,12 @@ vm_configure ${VM_TOR} pvh 512 ${VM_FW_NET} ""
 qvm-prefs --quiet --set "${VM_TOR}" provides_network True
 # A running qube cannot be put on a halted netvm (qubesd refuses), so fw-tor goes down first
 if [ x"${WITH_FW_TOR}" = x"True" ] ; then
-    qvm-shutdown --quiet --wait --force "${VM_FW_TOR}" 2>/dev/null || true
+    vm_shutdown "${VM_FW_TOR}" 2>/dev/null || true
     qvm-prefs --quiet --set "${VM_FW_TOR}" netvm "${VM_TOR}"
 fi
-qvm-shutdown --quiet --wait --force "${VM_TOR}"
+vm_shutdown "${VM_TOR}"
 qvm-start --quiet --skip-if-running "${VM_TOR}"
-qvm-shutdown --quiet --wait --force "${VM_TOR}"
+vm_shutdown "${VM_TOR}"
 
 if [ x"${VM_TOR_CREATED}" = x"true" ] ; then
 
@@ -509,7 +509,7 @@ fi
 qvm-start --quiet --skip-if-running "${VM_TOR}"
 sleep 10 
 push_command "${VM_TOR}" "rm -rf /rw/QUARANTINE"
-qvm-shutdown --quiet --wait --force "${VM_TOR}"
+vm_shutdown "${VM_TOR}"
 
 
 if [ x"${USE_MIRAGE_TOR}" = x"True" ] ; then  # Tor unikernel instead of core-tor for torified qubes
@@ -537,7 +537,7 @@ if [ x"${USE_MIRAGE_TOR}" = x"True" ] ; then  # Tor unikernel instead of core-to
     qvm-features "${VM_TOR_U}" no-default-kernelopts 1
     qvm-features "${VM_TOR_U}" skip-update 1
     if [ x"${WITH_FW_TOR}" = x"True" ] ; then
-        qvm-shutdown --quiet --wait --force "${VM_FW_TOR}" 2>/dev/null || true
+        vm_shutdown "${VM_FW_TOR}" 2>/dev/null || true
         qvm-prefs --quiet --set "${VM_FW_TOR}" netvm "${VM_TOR_U}"
     fi
     # The unikernel sends dom0 the Tor status notices core-tor sends
@@ -556,14 +556,14 @@ fi
 
 message "CONFIGURING ${YELLOW}dom0"
 if vm_exists "${SYS_WHONIX}" ; then
-    qvm-shutdown --quiet --wait --force "${SYS_WHONIX}"
+    vm_shutdown "${SYS_WHONIX}"
     qvm-prefs --default "${SYS_WHONIX}" autostart
 fi
 
 vm_create ${VM_UPDATE} dispvm
 # down first: it may be running (an update, or a download of this run), and a running qube cannot be put on a
 # halted netvm
-qvm-shutdown --quiet --wait --force "${VM_UPDATE}" 2>/dev/null || true
+vm_shutdown "${VM_UPDATE}" 2>/dev/null || true
 # on the Tor qube directly: circuits of its own, not shared with qubes behind fw-tor
 vm_configure ${VM_UPDATE} pvh 4096 ${VM_TORIFY} ""
 qvm-prefs --quiet --set "${VM_UPDATE}" vcpus 2
@@ -577,12 +577,12 @@ add_line dom0 "/etc/qubes/policy.d/50-config-updates.policy" "qubes.UpdatesProxy
 
 
 message "SHUTTING DOWN NETWORK QUBES"
-qvm-shutdown --quiet --wait --force "${SYS_FIREWALL}"
-qvm-shutdown --quiet --wait --force "${SYS_NET}"
-[ x"${WITH_FW_TOR}" != x"True" ] || qvm-shutdown --quiet --wait --force "${VM_FW_TOR}"
-qvm-shutdown --quiet --wait --force "${VM_TOR}"
-qvm-shutdown --quiet --wait --force "${VM_FW_NET}"
-qvm-shutdown --quiet --wait --force "${VM_NET}"
+vm_shutdown "${SYS_FIREWALL}"
+vm_shutdown "${SYS_NET}"
+[ x"${WITH_FW_TOR}" != x"True" ] || vm_shutdown "${VM_FW_TOR}"
+vm_shutdown "${VM_TOR}"
+vm_shutdown "${VM_FW_NET}"
+vm_shutdown "${VM_NET}"
 sleep 3
 
 
@@ -609,12 +609,12 @@ IP="$(qvm-prefs ${VM_TOR} | grep '^ip ' | cut -c26-)"
 # one Tor proxy line, for the qube that serves SOCKS now (a re-run may switch between core-tor and core-tor-u)
 sudo sed -i -E '/^proxy=socks5h:\/\/[0-9.]+:9050$/d' /etc/dnf/dnf.conf
 add_line dom0 "/etc/dnf/dnf.conf" "proxy=socks5h://$(qvm-prefs ${VM_TOR_SOCKS} | grep '^ip ' | cut -c26-):9050"
-qvm-shutdown --quiet --wait --force --timeout 60 "${VM_CORE}"
-qvm-shutdown --quiet --wait --force --timeout 60 "${VM_UPDATE}"
-[ x"${WITH_FW_TOR}" != x"True" ] || qvm-shutdown --quiet --wait --force --timeout 60 "${VM_FW_TOR}"
-qvm-shutdown --quiet --wait --force --timeout 60 "${VM_TOR}"
-qvm-shutdown --quiet --wait --force --timeout 60 "${VM_FW_NET}"
-qvm-shutdown --quiet --wait --force --timeout 60 "${VM_NET}"
+vm_shutdown "${VM_CORE}"
+vm_shutdown "${VM_UPDATE}"
+[ x"${WITH_FW_TOR}" != x"True" ] || vm_shutdown "${VM_FW_TOR}"
+vm_shutdown "${VM_TOR}"
+vm_shutdown "${VM_FW_NET}"
+vm_shutdown "${VM_NET}"
 qvm-start --quiet --skip-if-running "${VM_NET}"
 sleep 60
 qvm-start --quiet --skip-if-running "${VM_CORE}"
@@ -660,20 +660,20 @@ message "CUSTOMISING INSTALLATION"
 if [ -x ./custom/custom.sh ] ; then
     . ./custom/custom.sh
 fi
-qvm-shutdown --quiet --wait --force "${VM_CORE}"
+vm_shutdown "${VM_CORE}"
 qvm-start --quiet --skip-if-running "${VM_CORE}"
 sleep 3
 push_command "${VM_CORE}" "rm -rf /rw/QUARANTINE"
-qvm-shutdown --quiet --wait --force "${VM_CORE}"
+vm_shutdown "${VM_CORE}"
 message "DONE CUSTOMISING"
 
 
 message "ADJUSTING MEMORY REQUIREMENTS"
-qvm-shutdown --quiet --wait --force --timeout 60 "${VM_UPDATE}"
-[ x"${WITH_FW_TOR}" != x"True" ] || qvm-shutdown --quiet --wait --force --timeout 60 "${VM_FW_TOR}"
-qvm-shutdown --quiet --wait --force --timeout 60 "${VM_TOR}"
-qvm-shutdown --quiet --wait --force --timeout 60 "${VM_FW_NET}"
-qvm-shutdown --quiet --wait --force --timeout 60 "${VM_NET}"
+vm_shutdown "${VM_UPDATE}"
+[ x"${WITH_FW_TOR}" != x"True" ] || vm_shutdown "${VM_FW_TOR}"
+vm_shutdown "${VM_TOR}"
+vm_shutdown "${VM_FW_NET}"
+vm_shutdown "${VM_NET}"
 if [ x"${USE_MIRAGE}" != x"True" ] ; then  
     qvm-prefs --quiet --set "${VM_FW_NET}" memory "${FW_VM_MEMORY}"
     [ x"${WITH_FW_TOR}" != x"True" ] || qvm-prefs --quiet --set "${VM_FW_TOR}" memory "${FW_VM_MEMORY}"
