@@ -17,7 +17,7 @@ jobs:
       matrix:
         tree: [main, fixes]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
       - if: matrix.tree == 'fixes'
@@ -26,6 +26,7 @@ jobs:
           git merge -q origin/fix/clean-install && git merge -q origin/fix/passwords-keys && git merge -q origin/fix/smartcards
       - name: Install the rehearsal's tools
         run: |
+          sudo apt-get -q update
           sudo apt-get -q -y install libarchive-tools tinyproxy
           printf 'Port 8082\nListen 127.0.0.1\nMaxClients 100\n' | sudo tee /etc/tinyproxy/tinyproxy.conf
           sudo systemctl restart tinyproxy
