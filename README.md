@@ -195,11 +195,30 @@ liteqube.pkcs11  *         work  core-usb  ask default_target=core-usb
 Put such rules in a policy file that sorts before `40-config-liteqube.policy`, since the first matching rule wins. **This is a convenience filter, not a security boundary.** The name is reported by the client qube, and any process there can claim any name, so a rule on it guards against accidents and unwanted prompts, not against a compromised qube. Programs that must not reach the smartcard belong in qubes that have no access to it. SMARTCARD_MODCONFIG in the installer can add `enable-in:` or `disable-in:` to the client module so that other programs never contact core-usb at all; that is decided inside the client qube as well.
 
 ### VPN
-The intent is to create a fire-and-forget qube that connects to VPN server once started and routes and acts as netvm for any connected qubes, routing all traffic through VPN. There are 3 vpn types currently supported:
+The intent is to create a fire-and-forget qube that connects to VPN server once started and routes and acts as netvm for any connected qubes, routing all traffic through VPN. There are 4 vpn types currently supported:
 1. OpenVpn. Only password authentication is currently supported.
 2. Redirection of tcp traffic through SSH connection; local dns is used. Only ssh key authentication is currently supported.
 3. Redirection of tcp traffic through SSH connection; dns-over-http (DoH) is used for dns lookups. Only ssh key authentication is currently supported.
+4. WireGuard, in a unikernel qube of its own (experimental, off by default), see below.
+
 You can initiate a connection on qube start (look at settings-qube.sh) and switch to another connection on the fly (look at lq-vpn command installed to dom0). Have a look at 'lq-addkey' command if you need to add keys to keys qube (core-keys) after installation. 
+
+#### WireGuard unikernel
+With `VPN_WG` set in `4.VPN/settings-installer.sh`, the installer creates `core-vpn-u`, which runs qubes-mirage-vpn: qubes-mirage-firewall with a WireGuard tunnel as its only way out. It has 64 MB of memory, no Linux and no disk. It has not run on real hardware yet, and its WireGuard is a new implementation that nobody else has reviewed.
+
+To install it, put the image at `4.VPN/files.wg/qubes-vpn.xen` (it must have the sha256 in `VPN_WG_SHA256`) and your WireGuard configuration files at `4.VPN/files.wg/<name>.conf`, and run `4.VPN/install.sh`. The files go to `core-keys`, which gives them to `core-vpn-u` when it connects, and are recorded in `debian-core` by their checksums as other keys are. Then attach a qube with `qvm-prefs <qube> netvm core-vpn-u`.
+
+ - `lq-vpn wg <name>` connects, or changes to another profile. `VPN_WG_PROFILE` names one to connect to at every start.
+ - `lq-vpn wg-status` shows the tunnel's state, its last handshake and what was dropped. `lq-vpn wg-disconnect` closes the tunnel.
+ - `lq-addkey file core-vpn-u <qube>:<path>/<name>.conf` adds a profile later.
+
+What to know about it:
+ - **It fails closed.** Without a tunnel (no profile, server gone, wrong key, disconnected) everything the qubes behind it send is dropped, DNS included. What does leave `core-vpn-u` outside the tunnel is WireGuard itself, and DNS questions for the server's name when `Endpoint` is a name; use an address there to have none.
+ - DNS goes to the `DNS` servers of the profile, through the tunnel. A profile without `DNS` gives the qubes no name resolution.
+ - The profile has one `[Peer]`. Packets to addresses outside its `AllowedIPs` are dropped, not sent around the tunnel. There is no IPv6 for the qubes. `PostUp` and the like are ignored.
+ - The qubes' own `qvm-firewall` rules are applied, as in mirage-firewall.
+ - `core-vpn-u`'s own rules are applied by `fw-net`. To have a second lock, allow it the server only: `qvm-firewall core-vpn-u reset`, then `qvm-firewall core-vpn-u add --before 0 accept dsthost=<server> proto=udp dstports=<port>`, and `qvm-firewall core-vpn-u del --rule-no 1`, which deletes the rule that accepts the rest. The endpoint must be an address then.
+ - After uninstalling, the qubes that were behind it have no netvm, not the default one.
 
 ### Storage
 This creates a set of qubes that provide secure and transparent access to encrypted storage devices like usb sticks. The approach is based on 3 layers, separating device access, decryption and working with decrypted filesystem:
@@ -308,6 +327,8 @@ No special handling on dom0 side exists.
 **VPN**
 liteqube.SignalVPN is another generic dom0 notifier service (status: connecting/connected/disconnected)
 
+core-vpn-u answers three services, to dom0 only: liteqube.VpnConnect+<name>, liteqube.VpnDisconnect and liteqube.VpnStatus. They are what lq-vpn calls. It makes two calls itself: liteqube.SplitFile+<name>.conf to core-keys and liteqube.SignalVPN to dom0.
+
 **RDP**
 
 liteqube.RDP is called on RDP qube to run a gui remote destkop client (rdp or vnc, split xorg is not used), optionally using split-ssh as tunnel and core-keys to store the password.
@@ -367,7 +388,7 @@ The following components will be added after 1.0 release:
  - Base: add plausible deniability support for luks password, core-keys and vault qubes
  - Base: add secure boot support and ability to store luks key on TPM chip
  - GUI: create core-gui qube that works with video card directly
- - VPN: mirage-vpn support, make sure VPN "hard fails"
+ - VPN: make sure the Debian core-vpn "hard fails" too (core-vpn-u, the WireGuard unikernel, does)
  - Tor: rework architecure, move transparent redirection to firewall qube and disable packet forwarding in core-tor, making the whole system more secure and failsafe.
 
  
