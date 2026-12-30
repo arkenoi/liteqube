@@ -20,7 +20,8 @@ curl -sSfL -o "${DIR}/template.rpm" "${REPO}/${RPM}"
 # The package holds the disk image as a tar file cut into pieces
 mkdir "${DIR}/rpm" "${DIR}/disk"
 bsdtar -x -f "${DIR}/template.rpm" -C "${DIR}/rpm"
-cat "$(dirname "$(find "${DIR}/rpm" -name 'root.img.part.00')")"/root.img.part.* | tar -x -C "${DIR}" --transform 's,.*/,,'
+cat "${DIR}"/rpm/var/lib/qubes/vm-templates/debian-13-minimal/root.img.part.* |
+    tar -x -C "${DIR}" --transform 's,.*/,,'
 rm -r "${DIR}/rpm" "${DIR}/template.rpm"
 
 # The third partition is the root filesystem

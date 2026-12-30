@@ -12,9 +12,9 @@ chmod 0440 /etc/sudoers.d/user
 mv /liteqube /home/user/liteqube
 chown -R user:user /home/user/liteqube
 
-for COMMAND in lvresize qrexec-client qubes-dom0-update qubes-prefs qvm-check qvm-clone qvm-create qvm-features qvm-ls qvm-pci \
-               qvm-pool qvm-prefs qvm-remove qvm-service qvm-shutdown qvm-start qvm-tags qvm-volume \
-               sleep systemctl tput ; do
+for COMMAND in qvm-check qvm-clone qvm-create qvm-features qvm-ls qvm-pci qvm-pool qvm-prefs qvm-remove qvm-service \
+               qvm-shutdown qvm-start qvm-tags qvm-volume qrexec-client qubes-dom0-update qubes-prefs \
+               lvresize sleep systemctl tput ; do
     ln -sf "/home/user/liteqube/${HERE#/liteqube/}/dom0-commands" "/usr/bin/${COMMAND}"
 done
 PATH=/usr/bin
@@ -22,7 +22,6 @@ PATH=/usr/bin
 mkdir -p /qubes /etc/qubes/policy.d /etc/qubes-rpc/policy /var/lib/qubes/{appvms,vm-templates,vm-kernels} \
          /lib/systemd/user
 touch /qubes.calls /etc/yum.repos.d/qubes-dom0.repo /etc/qubes/policy.d/50-config-{updates,input,u2f}.policy
-
 chmod 0666 /qubes.calls
 
 # The qubes of a new Qubes OS. All templates are the minimal one here, with some of what the full Debian has

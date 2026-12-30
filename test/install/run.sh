@@ -7,7 +7,7 @@
 # The installers run as they are, in a container that stands for dom0. Qubes' commands there are dom0-commands, which
 # starts a container for each qube, with the real debian-13-minimal template of Qubes OS in it. So files, packages and
 # the order of the steps are real. Xen, the network between qubes, services and hardware are not: for those there is
-# a real laptop, see test/RELEASE.md.
+# a real laptop, see test/README.md.
 #
 # Needs Docker, bsdtar and sudo, and an HTTP proxy at 127.0.0.1:8082, where a template expects Qubes' updates proxy.
 # It removes the containers, images and volumes whose names begin with "lq-", except the template's image.
@@ -20,7 +20,8 @@ test/install/template.sh
 
 docker ps --all --quiet --filter name=^lq- | xargs -r docker rm --force >/dev/null
 docker volume ls --quiet --filter name=^lq- | xargs -r docker volume rm >/dev/null
-docker image ls --format '{{.Repository}}' 'lq-*' | grep -vx lq-debian-13-minimal | xargs -r docker rmi --force >/dev/null
+docker image ls --format '{{.Repository}}' 'lq-*' | grep -vx lq-debian-13-minimal |
+    xargs -r docker rmi --force >/dev/null
 
 docker run --detach --name lq-dom0 --network host --volume /var/run/docker.sock:/var/run/docker.sock \
     --volume "$(command -v docker):/usr/bin/docker:ro" fedora:41 sleep infinity >/dev/null
