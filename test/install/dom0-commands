@@ -59,9 +59,9 @@ start()
     [ -z "$(get "${Q}" netvm)" ] || start "$(get "${Q}" netvm)"
     T="$(template_of "${Q}")"
     save_template "${T}"
-    # SYS_ADMIN is for the umount below; systemd does not run in the containers
-    OPTIONS="--detach --name lq-${Q} --hostname ${Q} --network host --tmpfs /tmp:mode=1777 --tmpfs /run --cap-add SYS_ADMIN
-             --security-opt apparmor=unconfined --security-opt seccomp=unconfined"
+    # The last three are for the umount below. systemd does not run in the containers
+    OPTIONS="--detach --name lq-${Q} --hostname ${Q} --network host --tmpfs /tmp:mode=1777 --tmpfs /run
+             --cap-add SYS_ADMIN --security-opt apparmor=unconfined --security-opt seccomp=unconfined"
     case "$(get "${Q}" class)" in
         TemplateVM) OPTIONS="${OPTIONS} lq-${T}" ;;
         DispVM)     OPTIONS="${OPTIONS} --rm lq-${T}" ;;
@@ -105,12 +105,12 @@ qrexec-client)      # -d QUBE USER:COMMAND
     [ "$1" = "-d" ] || die "unexpected: $*"
     Q="$2" LOGIN="${3%%:*}" COMMAND="${3#*:}"
     running "${Q}" || die "${Q} is not running"
+    # A container's root filesystem is writable from the start, and Docker does not allow this
+    [ "${COMMAND}" != "mount / -o rw,remount" ] || exit 0
     # Like the real one, it takes all of its stdin, whether the command reads it or not. run.sh starts the installers
     # with /dev/null, which stands for a user who answers every question with the Enter key
     INPUT="$(mktemp)"
     if [ /dev/stdin -ef /dev/null ] ; then printf '\n\n\n\n\n' > "${INPUT}" ; else cat > "${INPUT}" ; fi
-    # A container's root filesystem is writable from the start, and Docker does not allow this
-    [ "${COMMAND}" != "mount / -o rw,remount" ] || exit 0
     HOME_DIR=/root
     [ "${LOGIN}" = root ] || HOME_DIR="/home/${LOGIN}"
     docker exec --user root "lq-${Q}" sh -c "${APT_WITHOUT_TOR}" || die "${Q} has no qrexec agent"

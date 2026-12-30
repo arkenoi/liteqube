@@ -5,6 +5,10 @@ on:
     branches: [main, claude/project-thread-hdtw1e]
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -15,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tree: [fixes, old]
+        tree: [fixes, old, all]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -24,6 +28,12 @@ jobs:
         run: |
           git config user.name x; git config user.email x@localhost
           git merge -q origin/fix/clean-install && git merge -q origin/fix/passwords-keys && git merge -q origin/fix/smartcards && git merge -q origin/claude/installer-file-lists
+      - if: matrix.tree == 'all'
+        run: |
+          git config user.name x; git config user.email x@localhost
+          for B in fix/clean-install fix/passwords-keys fix/smartcards fix/vpn-nftables claude/installer-file-lists $(git branch -r | grep -oE 'claude/(project-thread-(162ss2|2e1hbd|h0hkak)|liteqube-quiet-updates|liteqube-after-sleep|harden-networkmanager|remote-ssh-server-key|vpn-ssh-server-key)$') ; do
+              git merge -q --no-edit origin/$B >/dev/null && echo "merged $B" || { echo "CONFLICT $B"; git merge --abort; }
+          done
       - if: matrix.tree == 'old'
         run: |
           git config user.name x; git config user.email x@localhost
@@ -35,4 +45,4 @@ jobs:
           printf 'Port 8082\nListen 127.0.0.1\nMaxClients 100\n' | sudo tee /etc/tinyproxy/tinyproxy.conf
           sudo systemctl restart tinyproxy
       - name: Install Liteqube, part by part
-        run: test/install/run.sh ${{ matrix.tree == 'old' && '1.Base 2.Network 3.USB' || '' }}
+        run: test/install/run.sh ${{ matrix.tree == 'old' && '1.Base 2.Network' || '' }}

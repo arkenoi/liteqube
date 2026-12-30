@@ -1,5 +1,5 @@
 #!/bin/bash
-# Looks at the result of a rehearsal, in the container that stands for dom0: check.sh PART...
+# Looks at debian-core after an installer has run, in the container that stands for dom0: check.sh PART
 
 FAILED=0
 # check WHAT COMMAND...: the command must succeed
@@ -22,14 +22,16 @@ qvm-start debian-core
 check "debian-core: no package is broken or half installed" \
     in_core 'dpkg --audit && [ -z "$(dpkg --audit)" ] && apt-get check'
 
-case " $* " in *" 2.Network "*)
-    check "onion-grater: program, service and profile are there" \
-        in_core 'ls /usr/lib/onion-grater /lib/systemd/system/onion-grater.service /etc/onion-grater.d/30_whonix-default.yml'
-esac
-
-case " $* " in *" 3.USB "*)
-    check "p11-kit for newer smartcard clients: helper and library are there" \
-        in_core 'cd /opt/liteqube/p11-kit-*/usr && ls libexec/p11-kit/p11-kit-remote lib/x86_64-linux-gnu/libp11-kit.so.0'
+# What an installer downloads and puts in place file by file
+case "$1" in
+    2.Network)
+        check "onion-grater: program, service and profile are there" in_core \
+            'cd / && ls usr/lib/onion-grater lib/systemd/system/onion-grater.service etc/onion-grater.d/30_whonix-default.yml'
+        ;;
+    3.USB)
+        check "p11-kit for newer smartcard clients: helper and library are there" in_core \
+            'cd /opt/liteqube/p11-kit-*/usr && ls libexec/p11-kit/p11-kit-remote lib/x86_64-linux-gnu/libp11-kit.so.0'
+        ;;
 esac
 
 # At its start, a qube mounts directories from /rw over those of the template: Qubes' own list, and Liteqube's in

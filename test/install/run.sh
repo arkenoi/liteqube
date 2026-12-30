@@ -36,6 +36,7 @@ in_dom0()
         '"$2"
 }
 
+FAILED=0
 for PART in ${PARTS} ; do
     echo "::group::${PART}"
     if ! in_dom0 "${PART}" ./install.sh ; then
@@ -46,6 +47,6 @@ for PART in ${PARTS} ; do
     fi
     echo "::endgroup::"
     echo "${PART} is installed"
+    in_dom0 test/install "./check.sh ${PART}" || FAILED=1
 done
-
-in_dom0 test/install "./check.sh ${PARTS}"
+exit "${FAILED}"
