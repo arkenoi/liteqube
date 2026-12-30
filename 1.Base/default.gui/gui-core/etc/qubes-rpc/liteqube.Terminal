@@ -1,0 +1,24 @@
+#!/bin/sh
+
+# The window of a terminal. The shell is in another qube (liteqube.Shell): what it prints comes in on
+# stdin, what is typed goes out on stdout. $1 is the title, the name of that qube.
+
+export DISPLAY="${DISPLAY:-:0}"
+
+DIR="$(mktemp -d)"
+mkfifo "${DIR}/in" "${DIR}/out"
+
+exec 3<&0
+cat <&3 >"${DIR}/in" &
+IN="$!"
+cat <"${DIR}/out" &
+OUT="$!"
+
+# In the window, the keys go to the shell as they are, and the window closes when the shell ends.
+# The size is the one that liteqube.Shell sets. It is not told when the window gets another one.
+stterm -c Stterm -T "${1}" -f terminus-12 -g 120x36 -e /bin/sh -c \
+    "stty raw -echo ; cat </dev/tty >'${DIR}/out' & cat <'${DIR}/in'"
+
+kill "${IN}" "${OUT}" 2>/dev/null
+rm -rf "${DIR}"
+exit 0

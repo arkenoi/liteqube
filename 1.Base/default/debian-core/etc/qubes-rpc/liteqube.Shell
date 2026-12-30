@@ -1,0 +1,28 @@
+#!/bin/bash
+
+# The inner end of a terminal: a root shell in this qube, or the command $1. The window is in a
+# disposable qube (liteqube.Terminal), and dom0 connects the two, see lq-xterm. There is no policy
+# rule for this service, so only dom0 can call it.
+
+export TERM="xterm-256color" LANG="C.UTF-8"
+# As many rows and columns as the window has
+COMMAND="stty rows 36 cols 120 ; cd ; exec ${1:-/bin/bash -l}"
+
+# "script" gives the command a terminal device
+# without "set -m" bash makes background jobs deaf to Ctrl-C
+set -m
+# also when this script is told to end, go on below
+trap : HUP TERM
+DIR="$(mktemp -d)"
+mkfifo "${DIR}/keys"
+exec 3<&0
+cat <&3 >"${DIR}/keys" &
+script --quiet --command "${COMMAND}" /dev/null <"${DIR}/keys" &
+
+# "cat" ends when the window is closed, "script" when the shell is left. Then the other one has to go,
+# too: a program that waits for a key wouldn't notice that the window is gone.
+wait -n
+kill $(jobs -p) 2>/dev/null
+wait
+rm -r "${DIR}"
+exit 0

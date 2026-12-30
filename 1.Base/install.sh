@@ -13,6 +13,7 @@ DEFAULT_EDITOR_PKG="vim-tiny"
 # installs $VN_BASE template if missing
 # creates $VM_CORE and VM_DVM templates
 # creates $VM_XORG and VM_KEYS VMs
+# creates the template $VM_GUI and its disposables (install-gui.sh)
 # installs lq-xterm command to ~/bin
 # installs parted, gdisk, e2fsprogs
 # creates liteqube polocy file in /etc/qubes/policy.d/
@@ -229,6 +230,9 @@ sleep 3
 push_command "${VM_CORE}" "rm -rf /rw/QUARANTINE"
 qvm-shutdown --quiet --wait --force "${VM_CORE}"
 message "DONE CUSTOMISING"
+
+
+./install-gui.sh
 
 
 message "DONE!"

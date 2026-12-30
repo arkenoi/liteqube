@@ -79,6 +79,7 @@ drwx------	user	user	./debian-core/etc/protect/checksum.core-keys/home/user/.ssh
 -rwx------	root	root	./debian-core/etc/protect/vm-boot-protect.sh
 drwxr-xr-x	root	root	./debian-core/etc/qubes/protected-files.d
 -rw-r--r--	root	root	./debian-core/etc/qubes/protected-files.d/liteqube
+-rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.Shell
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.SplitFile
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.SplitPassword
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.SplitPasswordChecksum

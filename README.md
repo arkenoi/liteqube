@@ -61,7 +61,7 @@ Here is the same install with Liteqube taking over network, firewall, tor and us
 You can see significantly reduced memory consumption, boot time and amount of disk writes.
 
 Here is how this level of efficiency is achieved:
- - Minimised Debian template is used to run the service qubes, spinned off from debian-13-minimal. It does not have a single package installed that's not required for the setup to work. Base system takes around 800Mb of disk space, it then goes up as additional services (e.g. tor, network-manager) are installed. This is the only template qube used so keeping the whole setup up-to-date is easy.
+ - Minimised Debian template is used to run the service qubes, spinned off from debian-13-minimal. It does not have a single package installed that's not required for the setup to work. Base system takes around 800Mb of disk space, it then goes up as additional services (e.g. tor, network-manager) are installed.
  - Most services run in disposable qubes ensuring these qubes are completely stateless. Notable exceptions are tor qube that needs to update guard nodes, and mail-receiving qube that needs to keep what's received in case power fails, Qubes OS crashes, or any other disaster occurs.
  - To initialise disposable qubes based on single template, a qube templating & boot-time check mechanism is used, inspired by vm-boot-protect project.
  - Qubes that don't need xorg for operation (most of them, really) run headless. A custom split-xorg setup is used in case you need an emergency shell.
@@ -124,11 +124,13 @@ If you reboot into the upgrade and have no keyboard: in the GRUB menu press `e`,
 Here is a detailed description of the installation process (if needed) and qubes installed by each of the components.
 
 ### Base
-The foundation of Liteqube is debian-core qube. This is the only TemplateVM used, which makes system updates easy by limiting it to a single qube update. debian-core has a minimised package set (smaller than debian-minimal) and therefore minimal footprint and attack surface.
+The foundation of Liteqube is debian-core qube. All service qubes are based on this template. A second one, gui-core, is a clone of it for qubes that show windows, so there are two templates to update. debian-core has a minimised package set (smaller than debian-minimal) and therefore minimal footprint and attack surface.
 
 Liteqube uses custom qube templating service called 'liteqube-vm-template', it is heavily inspired by [vm-boot-protect](https://github.com/tasket/Qubes-VM-hardening). This service recreates specified qube configuration early at boot stage, as described in `/etc/protect` folder, and also quarantines (to `/rw/QUARANTINE`) or deletes any files not fitting the described configuration. In case of quarantine you will see a 'Files quarantined' notification during qube start.
 
-Most qubes based on debian-core run headless. To run a shell when needed, a qube called core-xorg is created and other qubes can use it to show graphical apps (mainly terminal) to the user using split-xorg mechanism. `lq-xterm` script is put into dom0 to seamlessly run a terminal in any of Liteqube vms, headless or not.
+Most qubes based on debian-core run headless. `lq-xterm` in dom0 opens a root terminal in any of them: the shell runs in that qube (liteqube.Shell), the window in a disposable qube based on gui-core (liteqube.Terminal), and dom0 connects the two. When one ends, so does the other. Each terminal has a disposable of its own, so it takes some seconds to open. Its size is fixed at 120 columns and 36 rows, because the shell isn't told when the window changes. core-xorg and split-xorg, which did this before, are still installed.
+
+An installation from before gui-core gets it with `./install-gui.sh` in 1.Base, after `upgrade.sh`. Until then `lq-xterm` works as before.
 
 To support creation of disposable qubes, a template qube called core-dvm is created. It has no function and if run it will remove any files from its private storage (therefore ensuring a blank starting point) and then immediately shut down.
 
@@ -260,6 +262,8 @@ Here are some details on the underlying setup in case you want to do some custom
 - liteqube.SplitSSH: this is based on ability of ssh to use ssh-agent over a socket that can be passed from a different qube. You store your ssh keys in core-keys in `/home/user/.ssh` as you would do normally. In a qube that needs to use these keys you should start `liteqube-split-ssh.socket` and you should *not* start local ssh-agent.
 
 **xorg**
+
+liteqube.Shell is the inner end of a terminal and liteqube.Terminal its window. dom0 calls both (`lq-xterm`); no policy rule allows them to another qube.
 
 liteqube.SplitXorg simply exposes xorg socket on the traget qube (core-xorg) via qubes rpc connection.
 
