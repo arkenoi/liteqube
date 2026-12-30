@@ -26,7 +26,8 @@ check "debian-core: no package is broken or half installed" \
 case "$1" in
     2.Network)
         check "onion-grater: program, service and profile are there" in_core \
-            'cd / && ls usr/lib/onion-grater lib/systemd/system/onion-grater.service etc/onion-grater.d/30_whonix-default.yml'
+            'ls /usr/lib/onion-grater /etc/onion-grater.d/30_whonix-default.yml \
+                /lib/systemd/system/onion-grater.service'
         ;;
     3.USB)
         check "p11-kit for newer smartcard clients: helper and library are there" in_core \
