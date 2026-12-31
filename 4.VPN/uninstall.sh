@@ -6,6 +6,15 @@
 
 
 
+# The profiles in core-keys may be the only copies, so this doesn't delete them but tells you about them at the end.
+# Looked up now: once debian-core is restored below, core-keys moves them away when it starts.
+WITH_PROFILES=""
+for VPN in "${VM_VPN}" "${VM_VPN_U}" ; do
+    if vm_exists "${VM_KEYS}" && push_command "${VM_KEYS}" "[ -d /home/user/${VPN} ]" ; then
+        WITH_PROFILES="${WITH_PROFILES} ${VPN}"
+    fi
+done
+
 message "UNSET ${YELLOW}${VM_VPN}${PREFIX} AS NETVM"
 # Every qube using it, disposables included, gets the default netvm back. ${VM_VPN}-ssh is the
 # SSH VPN qube of older releases.
@@ -60,6 +69,10 @@ else
     message "ROLLBACK DIRECTORY NOT FOUND"
 fi
 remove_permissions_of "${VM_VPN}" "${VM_VPN}-ssh" "${VM_VPN_U}"
+
+for VPN in ${WITH_PROFILES} ; do
+    message "THE PROFILES OF ${YELLOW}${VPN}${PREFIX} STAY IN ${YELLOW}${VM_KEYS}${PREFIX}, PRIVATE KEYS INCLUDED. README.md SAYS WHERE, AND HOW TO DELETE THEM"
+done
 
 message "DONE"
 exit 0

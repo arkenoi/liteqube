@@ -218,6 +218,16 @@ What to know about it:
  - `core-vpn-u`'s own rules are applied by `fw-net`. To have a second lock, allow it the server only: `qvm-firewall core-vpn-u reset`, then `qvm-firewall core-vpn-u add --before 0 accept dsthost=<server> proto=udp dstports=<port>`, and `qvm-firewall core-vpn-u del --rule-no 1`, which deletes the rule that accepts the rest. The endpoint must be an address then.
  - After uninstalling, the qubes that were behind it have no netvm, not the default one.
 
+Uninstalling the VPN part doesn't delete your profiles and the private keys in them, because they may be the only copies. They stay in `core-keys`, in `/home/user/core-vpn-u`, and those for OpenVPN in `/home/user/core-vpn`. To delete the first, run this in dom0:
+
+    qvm-run --no-gui -u root core-keys "chattr -R -i /home/user/core-vpn-u ; rm -r /home/user/core-vpn-u"
+    qvm-run --no-gui -u root debian-core "rm -r /etc/protect/checksum.core-keys/home/user/core-vpn-u"
+    qvm-shutdown --wait debian-core
+
+If the uninstaller found a rollback directory, `debian-core` may have forgotten the profiles. `core-keys` then moves them to `/rw/QUARANTINE` the next time it starts, so look there too.
+
+SSH keys stay in `/home/user/.ssh` of `core-keys`. Other parts, such as RDP, may use the same ones.
+
 ### Storage
 This creates a set of qubes that provide secure and transparent access to encrypted storage devices like usb sticks. The approach is based on 3 layers, separating device access, decryption and working with decrypted filesystem:
  1. Storage device qubes, either usb qube for external devices or disposable network-connected qube fo online storage.
