@@ -1,0 +1,17 @@
+#!/bin/bash
+
+# The window of a terminal. The shell is in another qube (liteqube.Shell): what it prints comes in on
+# stdin, what is typed goes out on stdout. $1 is the title, the name of that qube.
+
+export DISPLAY="${DISPLAY:-:0}"
+
+DIR="$(mktemp -d)"
+trap 'rm -r "${DIR}"' EXIT
+
+# Selected text goes where Ctrl+Shift+C of Qubes finds it. The other qube can't change the title
+xterm -T "${1}" -xrm "*selectToClipboard: true" -xrm "*allowTitleOps: false" \
+    -fa Terminus -fs 12 -bg black -fg gray90 -geometry 120x36 -e /bin/sh -c "
+        until [ -S '${DIR}/shell' ] ; do sleep 0.05 ; done
+        exec socat file:/dev/tty,rawer UNIX-CONNECT:'${DIR}/shell'" &
+# Give up when no window opens
+socat -t0 "UNIX-LISTEN:${DIR}/shell,accept-timeout=30" STDIO

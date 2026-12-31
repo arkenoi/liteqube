@@ -33,6 +33,8 @@ done
 systemctl enable qubes-bind-dirs 2>/dev/null
 systemctl enable qubes-firewall 2>/dev/null
 systemctl add-wants smartcard.target pcscd.service 2>/dev/null
+# gui-core is a clone of debian-core for qubes with windows: there the GUI agent starts by itself
+[ ! -d /etc/protect/template.gui-dvm ] || systemctl enable qubes-gui-agent 2>/dev/null
 
 IFS="${NEWLINE}"
 for TIMER in $(systemctl list-units | grep '\.timer' | cut -d' ' -f3 | grep -v "qubes-sync-time.timer") ; do
