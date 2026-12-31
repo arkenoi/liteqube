@@ -28,7 +28,7 @@ drwxrwsr-x	root	root	./debian-core/etc/protect/template.core-update/usrlocal/etc
 drwxrwsr-x	root	root	./debian-core/etc/protect/template.core-update/usrlocal/etc/qubes
 drwxrwsr-x	root	root	./debian-core/etc/protect/template.core-update/usrlocal/etc/qubes/rpc-config
 -rw-r--r--	root	root	./debian-core/etc/protect/template.core-update/usrlocal/etc/qubes/rpc-config/qubes.UpdatesProxy
--rwxr-xr-x	root	root	./debian-core/etc/qubes/suspend-post.d/liteqube-network.sh
+-rwxr-xr-x	root	root	./debian-core/etc/qubes/suspend-post.d/liteqube-wifi.sh
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.TorMonitor
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.TorRestart
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.TorSetAP
