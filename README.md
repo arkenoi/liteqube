@@ -227,6 +227,8 @@ Liteqube mail setup assumes you have offline qube with mail reader (e.g. Thunder
 
 Since some mail readers (e.g. Thunderbird) cannot use command line to receive and send mail, a small adapter is created, that emulates pop3 and smtp server on ports 1110 and 1025 respectively. The adapter is put into `/home/user/.mail` folder in your mail qube. To use it, run Thunderbird through it (`~/.mail/lq-mailer thunderbird`) and create an account that receives mail via pop3 on localhost:1110 (you can use any username and password) and sends mail through localhost:1025 {Connection security: None, Authentication method: No authentication}.
 
+Claws Mail works the same way (`~/.mail/lq-mailer claws-mail`), with the same account settings; when it asks for a password, type anything. Give it more time: it stops waiting after 60 seconds, which is short when a mail qube has to start first and you have to answer its question for a password. It then says that the mail wasn't sent although it may still go out. Set Configuration > Preferences > Other > Miscellaneous > Socket I/O timeout to 130 seconds.
+
 To automatically check mail every 30 minutes (configurable), a systemd user service can be created in dom0.
 
 Liteqube mail support also includes a replacement for split-gpg pre-configured to work with core-keys.
