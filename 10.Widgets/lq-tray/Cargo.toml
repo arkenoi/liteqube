@@ -1,0 +1,21 @@
+[package]
+name = "lq-tray"
+version = "0.3.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Liteqube's tray icons: WiFi, Tor, VPN and sound"
+
+[dependencies]
+# speaks to the X server, in Rust all the way: no C library is needed
+x11rb = { version = "0.14", default-features = false }
+
+# turns the letters of the font into pixels
+ab_glyph = { version = "0.2", default-features = false, features = ["std"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+# a bug should end the program, not one thread of it
+panic = "abort"
