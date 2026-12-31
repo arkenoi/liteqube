@@ -16,6 +16,20 @@ for S in "${LQ}"/rpc/liteqube.* ; do
     echo "force-user='root'" > "/etc/qubes/rpc-config/${S##*/}"
 done
 
+# Programs of the template that a network qube without a desktop has no use for: the mail server, sshd, the log
+# of blocked packets, the sound agent, and all login prompts but the first. Only the template's qubes-late-start
+# starts the sound agent, so wait for that. The disposable qube forgets all this when it stops.
+(
+    i=0
+    while pgrep -U 0 -f qubes-late-start >/dev/null && [ $i -lt 60 ] ; do
+        sleep 1 ; i=$((i + 1))
+    done
+    for D in smtpd sshd pflogd qubes_audio ; do
+        rcctl stop "${D}"
+    done
+    sed -i '/^ttyC[1-9]/s/[[:space:]]on[[:space:]]/ off /' /etc/ttys && kill -HUP 1
+) </dev/null >/dev/null 2>&1 &
+
 # in the background: rc.local must finish for the qube to count as started
 /bin/ksh "${LQ}/liteqube-net" </dev/null >/dev/null 2>&1 &
 exit 0
