@@ -454,6 +454,11 @@ setup_permissions "${VM_TOR}" xorg
 add_permission "SignalTor" "${VM_TOR}" "dom0" "allow"
 add_permission "TorSetAP" "${VM_NET}" "${VM_TOR}" "allow"
 add_permission "WifiRequestAP" "${VM_TOR}" "${VM_NET}" "allow"
+# core-net tells core-tor the name of each new network, because core-tor keeps its guards per network. The Tor unikernel
+# doesn't, so with it that call must not start core-tor: it gets through only while core-tor is running anyway
+TOR_SET_AP="allow"
+[ x"${USE_MIRAGE_TOR}" != x"True" ] || TOR_SET_AP="allow autostart=no"
+sudo sed -i "/^liteqube\.TorSetAP\t/s/\tallow.*/\t${TOR_SET_AP}/" "${LQ_POLICYFILE}"
 setup_permissions "${VM_UPDATE}" xorg
 dom0_command lq-connect
 
