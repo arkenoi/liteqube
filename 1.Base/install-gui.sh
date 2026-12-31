@@ -41,8 +41,22 @@ else
 fi
 vm_configure "${VM_GUI_DVM}" 'pvh' 300 '' ''
 qvm-prefs --quiet "${VM_GUI_DVM}" template_for_dispvms True
-# Its only start: it empties its private storage and shuts down, as core-dvm does
-qvm-start --quiet --skip-if-running "${VM_GUI_DVM}" || true
+
+# Its disposables need a private disk with a file system. The first start makes it and puts
+# rc.local there, the second one runs rc.local, which empties the disk and shuts the qube down.
+# qvm-start may complain that the qube is gone before it could talk to it.
+message "PREPARING THE DISK OF ${YELLOW}${VM_GUI_DVM}"
+qvm-start --quiet --skip-if-running "${VM_GUI_DVM}" 2>/dev/null || true
+vm_shutdown "${VM_GUI_DVM}" || true
+qvm-start --quiet --skip-if-running "${VM_GUI_DVM}" 2>/dev/null || true
+for TRY in $(seq 60) ; do
+    qvm-check --quiet --running "${VM_GUI_DVM}" 2>/dev/null || break
+    sleep 1
+done
+if qvm-check --quiet --running "${VM_GUI_DVM}" 2>/dev/null ; then
+    message "ERROR: ${YELLOW}${VM_GUI_DVM}${PREFIX} DID NOT SHUT DOWN BY ITSELF, ITS DISPOSABLES WOULD NOT WORK"
+    exit 1
+fi
 
 message "DONE!"
 exit 0

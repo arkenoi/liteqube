@@ -1,0 +1,2 @@
+# The disposable has only just started: wait for its X server
+wait-for-session=1
