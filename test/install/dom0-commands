@@ -1,0 +1,263 @@
+#!/bin/bash
+# Stands in for dom0's Qubes commands in the rehearsal (see run.sh), under the name it is called with.
+#
+# A qube is a directory in /qubes with one file for each property. A running qube is a Docker container "lq-NAME".
+# What the installers send to a qube with qrexec-client is really run there; the rest is only written down.
+# Where dom0 refuses something, this refuses it too, so that the installer stops as it would there.
+
+QUBES=/qubes
+NAME="${0##*/}"
+
+# run.sh shows the last calls when an installer stops
+trap 'echo "$? <- ${NAME} ${CALL}" >> /qubes.calls' EXIT
+CALL="$*"
+
+die() { echo "${NAME}: $*" >&2 ; exit 1 ; }
+need() { [ -n "$1" ] && [ -d "${QUBES}/$1" ] || die "no such qube: $1" ; }
+get() { cat "${QUBES}/$1/$2" 2>/dev/null ; }
+put() { echo "$3" | sudo tee "${QUBES}/$1/$2" >/dev/null ; }
+running() { [ -e "${QUBES}/$1/running" ] ; }
+docker() { sudo docker "$@" ; }
+
+# The template at the end of the chain: core-xorg -> core-dvm -> debian-core
+template_of()
+{
+    local Q="$1"
+    while [ -n "$(get "${Q}" template)" ] ; do Q="$(get "${Q}" template)" ; done
+    echo "${Q}"
+}
+
+# Other qubes see a template as it was when it was last shut down
+save_template()
+{
+    [ -e "${QUBES}/$1/changed" ] || return 0
+    docker commit "lq-$1" "lq-$1" >/dev/null || die "cannot save $1"
+    sudo rm "${QUBES}/$1/changed"
+}
+
+create()
+{
+    [ ! -d "${QUBES}/$1" ] || die "$1 exists already"
+    sudo mkdir -p "${QUBES}/$1"
+    put "$1" class "$2"
+    case "$2" in
+        TemplateVM) sudo mkdir -p "/var/lib/qubes/vm-templates/$1" ;;
+        *) sudo mkdir -p "/var/lib/qubes/appvms/$1" ;;
+    esac
+}
+
+# At the first start of a qube, Qubes OS fills its private volume from the template, and Liteqube from /etc/protect
+FILL_HOME='for D in /home.orig /etc/protect/template.ALL/home ; do
+    [ -d /home/user ] || [ ! -d "$D/user" ] || cp -a "$D/user" /home/user
+done'
+
+start()
+{
+    local Q="$1" T OPTIONS
+    need "${Q}"
+    running "${Q}" && return
+    [ -z "$(get "${Q}" netvm)" ] || start "$(get "${Q}" netvm)"
+    T="$(template_of "${Q}")"
+    save_template "${T}"
+    # The last three are for the umount below. systemd does not run in the containers
+    OPTIONS="--detach --name lq-${Q} --hostname ${Q} --network host --tmpfs /tmp:mode=1777 --tmpfs /run
+             --cap-add SYS_ADMIN --security-opt apparmor=unconfined --security-opt seccomp=unconfined"
+    case "$(get "${Q}" class)" in
+        TemplateVM) OPTIONS="${OPTIONS} lq-${T}" ;;
+        DispVM)     OPTIONS="${OPTIONS} --rm lq-${T}" ;;
+        *)          OPTIONS="${OPTIONS} --rm --volume lq-${Q}-rw:/rw --volume lq-${Q}-home:/home lq-${T}" ;;
+    esac
+    if ! docker image inspect "lq-${T}" >/dev/null 2>&1 ; then
+        :   # a unikernel: there is nothing to run
+    elif ! docker start "lq-${Q}" >/dev/null 2>&1 ; then
+        docker run ${OPTIONS} sleep infinity >/dev/null || die "cannot start ${Q}"
+    fi
+    # Docker's own files are in the way of the qube's
+    docker exec "lq-${Q}" umount /etc/hosts /etc/hostname /etc/resolv.conf 2>/dev/null
+    docker exec "lq-${Q}" sh -c "${FILL_HOME}" 2>/dev/null
+    # the one service that an installer talks to, in the templates of ordinary qubes
+    docker exec "lq-${Q}" sh -c '[ ! -x /usr/sbin/cupsd ] || /usr/sbin/cupsd' 2>/dev/null
+    put "${Q}" running yes
+}
+
+stop()
+{
+    need "$1"
+    running "$1" || return 0
+    docker stop --time 0 "lq-$1" >/dev/null 2>&1
+    sudo rm "${QUBES}/$1/running"
+    [ "$(get "$1" class)" != TemplateVM ] || put "$1" changed yes
+}
+
+# apt goes through the Tor qube at the end of 2.Network. There is no Tor here: the same packages come from the same
+# archives' ordinary addresses. Liteqube's lists of sources stay as they are, apt gets a copy
+APT_WITHOUT_TOR='
+mkdir -p /run/apt.d
+echo "Dir::Etc::sourcelist \"/run/apt.list\"; Dir::Etc::sourceparts \"/run/apt.d\";" > /run/apt.conf
+for F in /etc/apt/sources.list /etc/apt/sources.list.d/* ; do cat "$F" ; echo ; done 2>/dev/null | sed \
+    -e "s|tor+http://[a-z0-9]*.onion/debian|https://deb.debian.org/debian|" \
+    -e "s|tor+http://deb.[a-z0-9]*.onion/r4|https://deb.qubes-os.org/r4|" > /run/apt.list
+'
+
+case "${NAME}" in
+
+qrexec-client)      # -d QUBE USER:COMMAND
+    [ "$1" = "-d" ] || die "unexpected: $*"
+    Q="$2" LOGIN="${3%%:*}" COMMAND="${3#*:}"
+    running "${Q}" || die "${Q} is not running"
+    # A container's root filesystem is writable from the start, and Docker does not allow this
+    [ "${COMMAND}" != "mount / -o rw,remount" ] || exit 0
+    # Like the real one, it takes all of its stdin, whether the command reads it or not. run.sh starts the installers
+    # with /dev/null, which stands for a user who answers every question with the Enter key
+    INPUT="$(mktemp)"
+    if [ /dev/stdin -ef /dev/null ] ; then printf '\n\n\n\n\n' > "${INPUT}" ; else cat > "${INPUT}" ; fi
+    HOME_DIR=/root
+    [ "${LOGIN}" = root ] || HOME_DIR="/home/${LOGIN}"
+    docker exec --user root "lq-${Q}" sh -c "${APT_WITHOUT_TOR}" || die "${Q} has no qrexec agent"
+    docker exec --interactive --user "${LOGIN}" --workdir "${HOME_DIR}" --env HOME="${HOME_DIR}" \
+        --env SYSTEMD_OFFLINE=1 --env APT_CONFIG=/run/apt.conf --env https_proxy=http://127.0.0.1:8082 \
+        "lq-${Q}" /bin/bash -l -c "${COMMAND}" < "${INPUT}"
+    RESULT=$?
+    rm -f "${INPUT}"
+    exit "${RESULT}"
+    ;;
+
+qvm-create)
+    CLASS=AppVM TEMPLATE=
+    while [ $# -gt 1 ] ; do
+        case "$1" in
+            --class) CLASS="$2" ; shift 2 ;;
+            --template) TEMPLATE="$2" ; shift 2 ;;
+            --label) shift 2 ;;
+            --quiet) shift ;;
+            *) die "unexpected: $*" ;;
+        esac
+    done
+    [ "${CLASS}" != DispVM ] || [ -n "${TEMPLATE}" ] || TEMPLATE=default-dvm
+    if [ -n "${TEMPLATE}" ] ; then
+        need "${TEMPLATE}"
+        [ "${CLASS}" != DispVM ] || [ "$(get "${TEMPLATE}" template_for_dispvms)" = True ] ||
+            die "${TEMPLATE} is not a template for disposables"
+    fi
+    create "$1" "${CLASS}"
+    [ -z "${TEMPLATE}" ] || put "$1" template "${TEMPLATE}"
+    ;;
+
+qvm-clone)          # --class TemplateVM FROM TO
+    need "$3"
+    save_template "$3"
+    create "$4" TemplateVM
+    docker tag "lq-$3" "lq-$4"
+    ;;
+
+qvm-remove)         # --force QUBE
+    need "$2"
+    ! running "$2" || die "$2 is running"
+    ! grep -qx "$2" "${QUBES}"/*/template "${QUBES}"/*/netvm || die "$2 is in use"
+    docker rm "lq-$2" >/dev/null 2>&1
+    docker volume rm "lq-$2-rw" "lq-$2-home" >/dev/null 2>&1
+    sudo rm -r "${QUBES:?}/$2" "/var/lib/qubes/appvms/$2" "/var/lib/qubes/vm-templates/$2" 2>/dev/null
+    true
+    ;;
+
+qvm-start | qvm-shutdown)
+    for Q in "$@" ; do
+        case "${Q}" in
+            --* | [0-9]*) ;;    # an option, or the seconds of --timeout
+            *) if [ "${NAME}" = qvm-start ] ; then start "${Q}" ; else stop "${Q}" ; fi ;;
+        esac
+    done
+    ;;
+
+qvm-check)          # --quiet --running QUBE
+    running "$3"
+    ;;
+
+qvm-prefs)          # [--set|--get|--default] QUBE [PROPERTY [VALUE]]
+    ACTION=
+    while : ; do
+        case "$1" in
+            --default) ACTION=default ; shift ;;
+            --quiet | --set | --get) shift ;;
+            --) shift ; break ;;
+            --*) die "unexpected: $*" ;;
+            *) break ;;
+        esac
+    done
+    need "$1"
+    if [ $# -eq 1 ] ; then      # the installers look for the address in this list
+        printf '%-20s  %s  %s\n' ip D 10.137.0.99
+        exit 0
+    fi
+    case "$2" in
+        audiovm | autostart | kernel | kernelopts | label | maxmem | memory | netvm | provides_network | template | \
+        template_for_dispvms | vcpus | virt_mode) ;;
+        *) die "no such property: $2" ;;
+    esac
+    if [ "${ACTION}" = default ] ; then
+        sudo rm -f "${QUBES}/$1/$2"
+    elif [ $# -eq 2 ] ; then
+        [ -s "${QUBES}/$1/$2" ] || [ "$2" != template ] || die "$1 has no template"
+        get "$1" "$2"
+    else
+        if [ "$2" = netvm ] && [ -n "$3" ] ; then
+            need "$3"
+            [ "$(get "$3" provides_network)" = True ] || die "$3 does not provide network"
+            ! running "$1" || running "$3" || die "$1 is running and $3 is not"
+        fi
+        put "$1" "$2" "$3"
+    fi
+    ;;
+
+qvm-features)       # QUBE FEATURE VALUE
+    need "$1"
+    put "$1" "feature-$2" "$3"
+    ;;
+
+qvm-service)        # --enable QUBE SERVICE
+    need "$2"
+    put "$2" "feature-service.$3" 1
+    ;;
+
+qvm-tags)           # QUBE list
+    get "$1" tags
+    ;;
+
+qvm-ls)
+    case "$*" in
+        "--class TemplateVM --raw-list") grep -lx TemplateVM "${QUBES}"/*/class | cut -d/ -f3 ;;
+        *NAME,NETVM)
+            for D in "${QUBES}"/* ; do
+                Q="${D##*/}"
+                case "$*" in *"--tags anon-vm"*) [ "$(get "${Q}" tags)" = anon-vm ] || continue ;; esac
+                echo "${Q}|$(get "${Q}" netvm)"
+            done ;;
+        *) die "unexpected: $*" ;;
+    esac
+    ;;
+
+qvm-pci)
+    case "$1" in
+        attach) need "$2" ; echo "$3 $2" | sudo tee -a /qubes.pci >/dev/null ;;
+        *) cat /qubes.pci ;;
+    esac
+    ;;
+
+qvm-volume)
+    case "$1" in
+        info) printf 'pool               vm-pool\n' ;;
+    esac
+    ;;
+
+qvm-pool)           # no LVM here: the installers skip shrinking the disks
+    printf 'driver             file-reflink\n'
+    ;;
+
+qubes-prefs)        # --quiet --set PROPERTY QUBE, or --get
+    [ "$2" != "--set" ] || need "$4"
+    ;;
+
+lvresize | qubes-dom0-update | sleep | systemctl | tput) ;;
+
+*)  die "not known here" ;;
+esac

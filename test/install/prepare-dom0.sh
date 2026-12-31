@@ -1,0 +1,64 @@
+#!/bin/bash
+# Turns a Fedora container into a dom0 after a fresh installation of Qubes OS, as far as Liteqube's installers look
+# at it. Runs in that container as root.
+
+set -e
+HERE="$(cd "$(dirname "$0")" && pwd)"
+
+groupadd qubes
+useradd --create-home --groups qubes user
+echo "user ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/user
+chmod 0440 /etc/sudoers.d/user
+mv /liteqube /home/user/liteqube
+chown -R user:user /home/user/liteqube
+
+for COMMAND in qvm-check qvm-clone qvm-create qvm-features qvm-ls qvm-pci qvm-pool qvm-prefs qvm-remove qvm-service \
+               qvm-shutdown qvm-start qvm-tags qvm-volume qrexec-client qubes-dom0-update qubes-prefs \
+               lvresize sleep systemctl tput ; do
+    ln -sf "/home/user/liteqube/${HERE#/liteqube/}/dom0-commands" "/usr/bin/${COMMAND}"
+done
+PATH=/usr/bin
+
+mkdir -p /qubes /etc/qubes/policy.d /etc/qubes-rpc/policy /var/lib/qubes/{appvms,vm-templates,vm-kernels} \
+         /lib/systemd/user
+touch /qubes.calls /etc/yum.repos.d/qubes-dom0.repo /etc/qubes/policy.d/50-config-{updates,input,u2f}.policy
+chmod 0666 /qubes.calls
+
+# The qubes of a new Qubes OS. All templates are the minimal one here, with some of what the full Debian has
+for TEMPLATE in debian-13-minimal debian-13-xfce whonix-gateway-18 whonix-workstation-18 ; do
+    [ "${TEMPLATE}" = debian-13-minimal ] || docker tag lq-debian-13-minimal "lq-${TEMPLATE}"
+    qvm-create --class TemplateVM --label black "${TEMPLATE}"
+done
+qvm-start debian-13-xfce
+qrexec-client -d debian-13-xfce root:"apt-get -q update && apt-get -q -y install curl cups qubes-ctap" </dev/null
+qvm-shutdown debian-13-xfce
+for QUBE in default-dvm sys-net sys-firewall sys-usb personal work ; do
+    qvm-create --class AppVM --template debian-13-xfce --label red "${QUBE}"
+done
+qvm-create --class AppVM --template whonix-gateway-18 --label black sys-whonix
+qvm-create --class AppVM --template whonix-workstation-18 --label red anon-whonix
+echo anon-vm > /qubes/anon-whonix/tags
+qvm-prefs default-dvm template_for_dispvms True
+for QUBE in sys-net sys-firewall sys-whonix ; do qvm-prefs "${QUBE}" provides_network True ; done
+qvm-prefs sys-firewall netvm sys-net
+qvm-prefs sys-whonix netvm sys-firewall
+qvm-prefs anon-whonix netvm sys-whonix
+qvm-prefs personal netvm sys-firewall
+qvm-prefs work netvm sys-firewall
+cat > /qubes.pci <<'END'
+dom0:00_14.0  USB controller: Intel Corporation   sys-usb
+dom0:00_14.3  Network controller: Intel Corporation   sys-net
+dom0:00_1f.3  Audio device: Intel Corporation
+END
+
+# A WiFi network that sys-net knows
+qvm-start sys-net
+qrexec-client -d sys-net root:"mkdir -p /etc/NetworkManager/system-connections ;
+    printf '[connection]\nid=Home\ntype=wifi\n[wifi-security]\npsk=not a secret\n' \
+        > /etc/NetworkManager/system-connections/Home.nmconnection" </dev/null
+
+# What a user puts into the installers' folders
+cd /home/user/liteqube
+mkdir -p 5.Storage/files/open-iscsi/nodes/target
+echo "node.name = target" > 5.Storage/files/open-iscsi/nodes/target/default
+chown -R user:user 5.Storage/files
