@@ -22,8 +22,8 @@ if ! vm_exists "${VM_GUI}" ; then
     # among them. They have no place in qubes with windows. A deleted file can still be read from the
     # disk, so overwrite them first.
     qvm-start --quiet --skip-if-running "${VM_GUI}"
+    push_command "${VM_GUI}" "mount / -o rw,remount"
     push_command "${VM_GUI}" "/bin/sh -e" <<'EOF'
-mount / -o rw,remount
 cd /etc/protect
 for F in template.* checksum.* whitelist.* settings.* ; do
     case "${F#*.}" in
