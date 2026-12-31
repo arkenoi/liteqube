@@ -25,3 +25,5 @@ drwxr-xr-x	root	root	./core-net/rw/bind-dirs/var
 drwxr-xr-x	root	root	./core-net/rw/bind-dirs/var/lib
 drwxr-xr-x	root	root	./core-net/rw/bind-dirs/var/lib/NetworkManager
 -rw-------	root	root	./core-net/rw/bind-dirs/var/lib/NetworkManager/secret_key
+-rwxr-xr-x	root	root	./debian-core/usr/lib/NetworkManager/dispatcher.d/30-liteqube
+-rw-r--r--	root	root	./debian-core/usr/lib/NetworkManager/conf.d/30-liteqube.conf

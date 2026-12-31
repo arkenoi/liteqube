@@ -1,0 +1,4 @@
+# Read by ../install.sh, in this folder
+TITLE="remote desktops"
+NEEDS="base network"
+QUBES="${VM_RDP}"

@@ -84,12 +84,34 @@ install_packages ${VM_CORE} stterm fonts-terminus-otb kmod localepurge parted qu
 push_command "${VM_CORE}" "apt-get -q -y remove apt-utils cpio cron haveged cron-daemon-common debconf-i18n dirmngr eatmydata gnupg gnupg-l10n gpg gpg-agent gpgconf gpgsm ifupdown iputils-ping less libassuan9:amd64 libbpf1:amd64 libcap2-bin libeatmydata1:amd64 libencode-locale-perl libfdisk1:amd64 libfile-basedir-perl libfile-desktopentry-perl libfile-mimeinfo-perl libgcrypt20:amd64 libgnutls30t64:amd64 libgpg-error0:amd64 libidn2-0:amd64 libipc-system-simple-perl libjansson4:amd64 libksba8:amd64 libldap2:amd64 libmnl0:amd64 libnftables1:amd64 libnftnl11:amd64 libnpth0t64:amd64 libp11-kit0:amd64 libsasl2-2:amd64 libsasl2-modules-db:amd64 libtasn1-6:amd64 libtext-iconv-perl:amd64 libtirpc-common libtirpc3t64:amd64 liburi-perl libutempter0:amd64 libxtables12:amd64 logrotate nano pinentry-curses tasksel tasksel-data vim-tiny xbitmaps"
 
 install_packages ${VM_CORE} ${DEFAULT_EDITOR_PKG}
-# x11-server-utils depend on this, but we can still remove
-push_command "${VM_CORE}" "apt-mark hold cpp cpp-14 cpp-x86-64-linux-gnu cpp-14-x86-64-linux-gnu"
-push_command "${VM_CORE}" "dpkg -r --force-depends cpp cpp-14 cpp-x86-64-linux-gnu cpp-14-x86-64-linux-gnu"
+# x11-xserver-utils depends on cpp, for xrdb only, and works without it. apt does nothing at all while a
+# dependency is missing, so an empty package that provides cpp takes its place.
+push_command "${VM_CORE}" "/bin/sh -e" <<'LQ_CPP'
+D="$(mktemp -d /root/liteqube-no-cpp.XXXXXX)"
+mkdir "${D}/DEBIAN"
+cat >"${D}/DEBIAN/control" <<'EOF'
+Package: liteqube-no-cpp
+Version: 1
+Architecture: all
+Maintainer: Liteqube <liteqube@localhost>
+Provides: cpp
+Conflicts: cpp
+Description: empty stand-in for the C preprocessor
+ Satisfies the dependency of x11-xserver-utils without installing cpp.
+EOF
+chmod 0755 "${D}" "${D}/DEBIAN"
+dpkg-deb --root-owner-group --build "${D}" "${D}.deb" </dev/null
+apt-mark unhold cpp cpp-14 cpp-x86-64-linux-gnu cpp-14-x86-64-linux-gnu </dev/null || true
+apt-get -q -y install "${D}.deb" cpp- cpp-14- cpp-x86-64-linux-gnu- cpp-14-x86-64-linux-gnu- </dev/null
+rm -rf "${D}" "${D}.deb"
+LQ_CPP
 push_command "${VM_CORE}" "apt-get -q -y purge --autoremove dbus-x11"
 push_command "${VM_CORE}" "apt-get -q -y dist-upgrade"
 push_command "${VM_CORE}" "apt-get -q -y autoremove --purge"
+# This directory was removed together with cron, but Qubes still bind-mounts it from /rw when a qube starts. The root
+# is read-only, so the bind-dirs service cannot create it. It then stops, and no other bind-dir is mounted either, such
+# as the WiFi connections of core-net.
+push_command "${VM_CORE}" "mkdir -p /var/spool/cron/crontabs"
 
 message "ENABLING TEMPLATING SERVICE IN ${YELLOW}${VM_CORE}"
 push_command "${VM_CORE}" "systemctl enable liteqube-vm-template >/dev/null 2>&1" >/dev/null 2>&1

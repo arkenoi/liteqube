@@ -1,0 +1,16 @@
+# Read by ../install.sh, in this folder
+TITLE="network, firewall, Tor and updates"
+NEEDS="base"
+QUBES="${VM_NET} ${VM_FW_NET} ${VM_TOR} ${VM_UPDATE}"
+
+component_check()
+{
+    OLD_NET="$(setting SYS_NET install.sh)"
+    if ! vm_exists "${OLD_NET}" ; then
+        problem "There is no ${OLD_NET} to take the network devices from. Set SYS_NET in 2.Network/install.sh"
+    elif ! has_pci_device "${OLD_NET}" ; then
+        problem "${OLD_NET} has no network device to hand over to ${VM_NET}"
+    fi
+    note "The network will be down for some minutes, and qubes with a network may have to be restarted"
+    [ x"$(setting NETVM_WIFI install.sh)" != x"True" ] || note "It stops once and waits for you, about WiFi networks"
+}
