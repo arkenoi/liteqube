@@ -51,6 +51,7 @@ if [ x"${1}" = x"remove" ] ; then
     qvm-shutdown --quiet --wait --force "${VM_KEYS}"
     qvm-shutdown --quiet --wait --force "${VM_CORE}"
     [ ! -e ~/bin/lq-openbsd-net ] || rm ~/bin/lq-openbsd-net
+    sudo rm -rf /var/lib/qubes/lq-openbsd-net       # its notes, and the copy of itself for the way back
     message "DONE. THE TEMPLATE STAYS: ${YELLOW}qvm-template remove ${BSD_TEMPLATE}"
     exit 0
 fi
