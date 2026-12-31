@@ -1530,7 +1530,8 @@ def plan_policy(mods):
     services.update(r[0] for r in parse_rules(text))
     every_service = '*' in services
     wanted, order = {}, []
-    obsolete, replaced = set(), {}
+    obsolete = set()
+    replaced = {rule[:3]: rule[3] for module in mods.values() for rule in module.get('replaced', [])}
     for module in MODULES:
         for svc, src, dst, action in mods.get(module, {}).get('rules', []):
             key = (svc, '*', src, dst)
@@ -1539,8 +1540,6 @@ def plan_policy(mods):
             wanted[key] = action
         for svc, src, dst, action in mods.get(module, {}).get('obsolete', []):
             obsolete.add((svc, '*', src, dst, action))
-        for svc, dst, action, new_action in mods.get(module, {}).get('replaced', []):
-            replaced[(svc, dst, action)] = new_action
     out, seen, changes, kept, missing = [], set(), [], [], []
     liteqube_keys = set(wanted) | {o[:4] for o in obsolete}
     for line in text.splitlines():
