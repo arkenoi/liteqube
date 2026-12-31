@@ -377,6 +377,7 @@ dom0_download()
 install_packages()
 {
     _VM="${1}"
+    _PACKAGES_TO_INSTALL=""
 
     shift
     # TODO: skip already installed in dom0
@@ -385,7 +386,8 @@ install_packages()
     else
         qvm-start --quiet --skip-if-running "${_VM}"
         for _PACKAGE in $@ ; do
-            qrexec-client -d "${_VM}" root:"[ -e /var/lib/dpkg/info/${_PACKAGE}.list ]" || _PACKAGES_TO_INSTALL="${_PACKAGES_TO_INSTALL} ${_PACKAGE}"
+            # A package that was removed but not purged still has its .list file, so ask dpkg for the state
+            qrexec-client -d "${_VM}" root:"[ x\"\$(dpkg-query -W -f='\${db:Status-Status}' ${_PACKAGE} 2>/dev/null)\" = x\"installed\" ]" || _PACKAGES_TO_INSTALL="${_PACKAGES_TO_INSTALL} ${_PACKAGE}"
         done
         [ -z "${_PACKAGES_TO_INSTALL}" ] || qrexec-client -d "${_VM}" root:"apt -q -y install ${_PACKAGES_TO_INSTALL}"
     fi
