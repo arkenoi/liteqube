@@ -24,9 +24,10 @@ done
     while pgrep -U 0 -f qubes-late-start >/dev/null && [ $i -lt 60 ] ; do
         sleep 1 ; i=$((i + 1))
     done
-    for D in smtpd sshd pflogd qubes_audio ; do
+    for D in smtpd sshd pflogd ; do
         rcctl stop "${D}"
     done
+    pkill -f qubes-audio            # rcctl stop does not find it: it runs as a user of its own
     sed -i '/^ttyC[1-9]/s/[[:space:]]on[[:space:]]/ off /' /etc/ttys && kill -HUP 1
 ) </dev/null >/dev/null 2>&1 &
 
