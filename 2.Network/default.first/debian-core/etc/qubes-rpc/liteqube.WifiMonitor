@@ -20,12 +20,13 @@ get_radio_status()
 
 get_ap_name()
 {
-    WIFI_AP="$(nmcli -t -f state,name c show | grep ^activated | grep -v :lo | grep -v :vif | cut -d\: -f2 )"
+    WIFI_AP="$(nmcli -t -f state,name c show | grep ^activated | grep -v ':lo$' | grep -v :vif | cut -d\: -f2 )"
 }
 
 get_ap_status()
 {
-    WIFI_STATUS="$(nmcli -t -f active,state,name c show | grep ^yes | grep ${WIFI_AP}| cut -d\: -f2 )"
+    [ -n "${WIFI_AP}" ] || { WIFI_STATUS="disconnected" ; return ; }
+    WIFI_STATUS="$(nmcli -t -f active,state,name c show | grep ^yes | grep -F -- "${WIFI_AP}" | cut -d\: -f2 )"
     if [ x"${WIFI_STATUS}" = x"activating" ] ; then
         WIFI_STATUS="connecting"
     elif [ x"${WIFI_STATUS}" = x"activated" ] ; then
@@ -52,7 +53,7 @@ else
         qrexec-client-vm -tT dom0 "liteqube.SignalWifi+AP-${WIFI_AP}"
         qrexec-client-vm -tT dom0 "liteqube.SignalWifi+ST-100"
         get_signal_strength
-        [ -z "${WIFI_SIGNAL}" ] || WIFI_SIGNAL="0"
+        [ -n "${WIFI_SIGNAL}" ] || WIFI_SIGNAL="0"
         qrexec-client-vm -tT dom0 "liteqube.SignalWifi+SI-${WIFI_SIGNAL}"
     else
         [ x"${WIFI_STATUS}" = x"disconnected" ] && qrexec-client-vm -tT dom0 "liteqube.SignalWifi+ST-0"

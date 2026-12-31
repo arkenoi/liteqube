@@ -1,5 +1,8 @@
 #!/bin/sh
 
+# Only root can read the log of Tor
+[ "$(id -u)" -eq 0 ] || exec sudo "${0}" "${1}"
+
 #/bin/systemctl restart liteqube-tor-monitor
 
 sleep 3
@@ -19,6 +22,6 @@ for STATE in $(/bin/journalctl -t Tor | grep --line-buffered -e Bootstrapped -e 
             ;;
     esac
 done
-[ "${FINAL_STATE}" = "200" ] || qrexec-client-vm dom0 "liteqube.SignalTor+${FINAL_STATE}"
+qrexec-client-vm dom0 "liteqube.SignalTor+${FINAL_STATE}"
 
 exit 0
