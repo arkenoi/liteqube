@@ -44,6 +44,7 @@ for F in template.* checksum.* whitelist.* settings.* ; do
 done
 EOF
 push_from_dir "./default.gui" "${VM_GUI}"
+push_command "${VM_GUI}" "apt-get -q update"
 install_packages "${VM_GUI}" xterm
 add_line "${VM_GUI}" "/etc/hosts" "127.0.1.1       ${VM_GUI}"
 add_line "${VM_GUI}" "/etc/hosts" "127.0.1.1       ${VM_GUI_DVM}"
