@@ -13,4 +13,5 @@ xterm -T "${1}" -xrm "*selectToClipboard: true" -xrm "*allowTitleOps: false" \
     -fa Terminus -fs 12 -bg black -fg gray90 -geometry 120x36 -e /bin/sh -c "
         until [ -S '${DIR}/shell' ] ; do sleep 0.05 ; done
         exec socat file:/dev/tty,rawer UNIX-CONNECT:'${DIR}/shell'" &
-socat -t0 "UNIX-LISTEN:${DIR}/shell" STDIO
+# Give up when no window opens
+socat -t0 "UNIX-LISTEN:${DIR}/shell,accept-timeout=30" STDIO
