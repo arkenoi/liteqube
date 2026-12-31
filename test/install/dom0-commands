@@ -122,6 +122,11 @@ qrexec-client)      # -d QUBE USER:COMMAND
     exit "${RESULT}"
     ;;
 
+qvm-run)            # --quiet --no-gui QUBE COMMAND
+    start "$3"
+    qrexec-client -d "$3" "user:$4"
+    ;;
+
 qvm-create)
     CLASS=AppVM TEMPLATE=
     while [ $# -gt 1 ] ; do
@@ -259,8 +264,9 @@ qvm-pool)           # no LVM here: the installers skip shrinking the disks
     printf 'driver             file-reflink\n'
     ;;
 
-qubes-prefs)        # --quiet --set PROPERTY QUBE, or --get
+qubes-prefs)        # --quiet --set PROPERTY QUBE, --get, or updatevm
     [ "$2" != "--set" ] || need "$4"
+    [ "$1" != updatevm ] || echo sys-firewall
     ;;
 
 lvresize | qubes-dom0-update | sleep | systemctl | tput) ;;

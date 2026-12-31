@@ -12,13 +12,14 @@ chmod 0440 /etc/sudoers.d/user
 mv /liteqube /home/user/liteqube
 chown -R user:user /home/user/liteqube
 
-for COMMAND in qvm-check qvm-clone qvm-create qvm-features qvm-ls qvm-pci qvm-pool qvm-prefs qvm-remove qvm-service \
-               qvm-shutdown qvm-start qvm-tags qvm-volume qrexec-client qubes-dom0-update qubes-prefs \
+for COMMAND in qvm-check qvm-clone qvm-create qvm-features qvm-ls qvm-pci qvm-pool qvm-prefs qvm-remove qvm-run \
+               qvm-service qvm-shutdown qvm-start qvm-tags qvm-volume qrexec-client qubes-dom0-update qubes-prefs \
                lvresize sleep systemctl tput ; do
     ln -sf "/home/user/liteqube/${HERE#/liteqube/}/dom0-commands" "/usr/bin/${COMMAND}"
 done
 PATH=/usr/bin
 
+echo "Qubes release 4.3 (R4.3)" > /etc/qubes-release
 mkdir -p /qubes /etc/qubes/policy.d /etc/qubes-rpc/policy /var/lib/qubes/{appvms,vm-templates,vm-kernels} \
          /lib/systemd/user /etc/systemd/system /etc/xdg/autostart
 touch /qubes.calls /etc/yum.repos.d/qubes-dom0.repo /etc/qubes/policy.d/50-config-{updates,input,u2f}.policy
@@ -62,3 +63,5 @@ cd /home/user/liteqube
 mkdir -p 5.Storage/files/open-iscsi/nodes/target
 echo "node.name = target" > 5.Storage/files/open-iscsi/nodes/target/default
 chown -R user:user 5.Storage/files
+echo "not an example any more" | tee -a 4.VPN/files.ssh/id_rsa >> 4.VPN/files.ovpn/server.zip
+sed -i 's/A\{64\}/BBBB/ ; s/\(your\|another\)\.address@/somebody@/g' 4.VPN/files.ssh/id_rsa 9.Mail/settings-installer.sh

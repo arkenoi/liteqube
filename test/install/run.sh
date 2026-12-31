@@ -1,8 +1,8 @@
 #!/bin/bash
 # Rehearses a new installation of Liteqube on a computer without Qubes OS:
 #
-#   test/install/run.sh                     all parts, one after the other
-#   test/install/run.sh 1.Base 2.Network    only these
+#   test/install/run.sh                 all parts, and one that breaks off: see install-parts.sh
+#   test/install/run.sh network usb     only these, and what they need
 #
 # The installers run as they are, in a container that stands for dom0. Qubes' commands there are dom0-commands, which
 # starts a container for each qube, with the real debian-13-minimal template of Qubes OS in it. So files, packages and
@@ -14,7 +14,6 @@
 
 set -e
 cd "$(dirname "$0")/../.."
-PARTS="${*:-1.Base 2.Network 3.USB 4.VPN 5.Storage 6.RDP 7.Audio 8.Print 9.Mail}"
 
 test/install/template.sh
 
@@ -28,26 +27,15 @@ docker run --detach --name lq-dom0 --network host --volume /var/run/docker.sock:
 docker cp --quiet . lq-dom0:/liteqube
 docker exec lq-dom0 /liteqube/test/install/prepare-dom0.sh
 
-# "read INPUT" is where an installer waits for the Enter key
-in_dom0()
-{
-    docker exec --user user --workdir "/home/user/liteqube/$1" lq-dom0 bash -c '
-        read() { [ "$*" = INPUT ] || builtin read "$@" ; }
-        export -f read
-        '"$2"
-}
-
-FAILED=0
-for PART in ${PARTS} ; do
-    echo "::group::${PART}"
-    if ! in_dom0 "${PART}" ./install.sh ; then
-        echo "::endgroup::"
-        echo "FAILED: ${PART}/install.sh stopped before its end. The last commands, with their exit codes:"
-        docker exec lq-dom0 tail -n 12 /qubes.calls
-        exit 1
-    fi
-    echo "::endgroup::"
-    echo "${PART} is installed"
-    in_dom0 test/install "./check.sh ${PART}" || FAILED=1
-done
-exit "${FAILED}"
+# "read INPUT" is where an installer waits for the Enter key, the other question is install.sh's "Go on?"
+docker exec --user user --workdir /home/user/liteqube lq-dom0 bash -c '
+    read()
+    {
+        case "$*" in
+            INPUT) ;;
+            *"Go on?"*) ANSWER=y ;;
+            *) builtin read "$@" ;;
+        esac
+    }
+    export -f read
+    test/install/install-parts.sh "$@"' run.sh "$@"

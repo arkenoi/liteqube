@@ -3,7 +3,7 @@
 | What | Where it runs | How long |
 |---|---|---|
 | `test/check-files.sh`: scripts can be parsed, the lists of files to install are complete | anywhere | seconds |
-| `test/install/run.sh`: all nine installers, in a stand-in for dom0 | Linux with Docker | 8 minutes |
+| `test/install/run.sh`: `install.sh` with all nine parts, in a stand-in for dom0 | Linux with Docker | 10 minutes |
 
 GitHub runs both for every pull request, and once a week, because an update of Debian or of the Qubes template can break
 the installation too.
@@ -17,6 +17,8 @@ It installs Liteqube on a computer without Qubes OS:
   `sys-whonix`, `personal` and so on.
 - The installers run in that container as they are. `dom0-commands` stands in for `qvm-start`, `qrexec-client` and the
   other commands of dom0. Each qube is a container too, and commands sent to a qube really run there.
+- `install-parts.sh` uses the `install.sh` at the top as you would. It lets 3.USB break off once, to see that
+  `install.sh` stops, refuses to go on, and installs it after its `uninstall.sh` has run.
 - `check.sh` looks at `debian-core` after each part.
 
 **Real:** the installers, the template, all packages, the files that are pushed, the order of the steps.
