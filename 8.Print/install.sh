@@ -76,14 +76,14 @@ for VM in ${QUBES_ALLOWED_TO_PRINT} ; do
         TEMPLATE_TYPE="$(vm_type "${TEMPLATE}")"
         case "${TEMPLATE_TYPE}" in
             debian)
-                push_command "${TEMPLATE}" "apt-get install printer-driver-cups-pdf"
+                push_command "${TEMPLATE}" "apt-get -q -y install printer-driver-cups-pdf"
                 push_command "${TEMPLATE}" "lpadmin -p Qubes_Printer -v cups-pdf:/ -E -P /usr/share/ppd/cups-pdf/CUPS-PDF_opt.ppd"
                 push_command "${TEMPLATE}" "lpoptions -p Qubes_Printer -o PostProcessing=/usr/bin/liteqube-print"
                 push_command "${TEMPLATE}" "lpadmin -d Qubes_Printer"
                 file_to_vm "./files/liteqube-print" "${TEMPLATE}" "/usr/bin/liteqube-print"
                 ;;
             fedora)
-                push_command "${TEMPLATE}" "dnf install cups-pdf"
+                push_command "${TEMPLATE}" "dnf -q -y install cups-pdf"
                 push_command "${TEMPLATE}" "lpadmin -p Qubes_Printer -v cups-pdf:/ -E -P /usr/share/ppd/cupsfilters/Generic-PDF_Printer-PDF.ppd"
                 push_command "${TEMPLATE}" "lpoptions -p Qubes_Printer -o PostProcessing=/usr/bin/liteqube-print"
                 push_command "${TEMPLATE}" "lpadmin -d Qubes_Printer"
