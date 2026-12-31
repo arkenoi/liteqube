@@ -18,20 +18,6 @@ if ! vm_exists "${VM_GUI}" ; then
     # them the first start would put the clone's own files into quarantine.
     vm_shutdown "${VM_CORE}"
     qvm-clone --class TemplateVM "${VM_CORE}" "${VM_GUI}"
-    # On an existing installation /etc/protect also has the files of the other qubes, WiFi passwords
-    # among them. They have no place in qubes with windows. A deleted file can still be read from the
-    # disk, so overwrite them first.
-    qvm-start --quiet --skip-if-running "${VM_GUI}"
-    push_command "${VM_GUI}" "mount / -o rw,remount"
-    push_command "${VM_GUI}" "/bin/sh -e" <<'EOF'
-cd /etc/protect
-for F in template.* checksum.* whitelist.* settings.* ; do
-    case "${F#*.}" in
-        ALL|debian-core*|gui-*|"*") ;;
-        *) find "${F}" -type f -exec shred {} + ; rm -rf "${F}" ;;
-    esac
-done
-EOF
 else
     message "VM ${YELLOW}${VM_GUI}${PREFIX} ALREADY EXISTS"
 fi
@@ -41,6 +27,18 @@ setup_permissions "${VM_GUI}"
 message "CONFIGURING ${YELLOW}${VM_GUI}"
 qvm-start --quiet --skip-if-running "${VM_GUI}"
 push_command "${VM_GUI}" "mount / -o rw,remount"
+# On an existing installation /etc/protect came with the files of the other qubes, WiFi passwords among
+# them. They have no place in qubes with windows. A deleted file can still be read from the disk, so
+# overwrite them first. core-control is the qube of the tray icons, it is based on gui-core.
+push_command "${VM_GUI}" "/bin/sh -e" <<'EOF'
+cd /etc/protect
+for F in template.* checksum.* whitelist.* settings.* ; do
+    case "${F#*.}" in
+        ALL|debian-core*|gui-*|core-control|"*") ;;
+        *) find "${F}" -type f -exec shred {} + ; rm -rf "${F}" ;;
+    esac
+done
+EOF
 push_from_dir "./default.gui" "${VM_GUI}"
 add_line "${VM_GUI}" "/etc/hosts" "127.0.1.1       ${VM_GUI}"
 add_line "${VM_GUI}" "/etc/hosts" "127.0.1.1       ${VM_GUI_DVM}"
