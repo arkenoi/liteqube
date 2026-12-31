@@ -13,7 +13,7 @@ fllesystem control, the rest is optional. Also you may reduce networking qube fu
 If you have USB audio, install 7.Audio also, but it was significantly less tested.
 Downsides: you will lose most of the fancy widgets, including the volume control and network icon. I will do my best to bring it back soon.
 
-Unpack to dom0, go to 1.Base, 2.Network and 3.USB and run install.sh script there, in that sequence. If anything fails, run uninstall.sh and retry,
+Unpack to dom0 and run `./install.sh base network usb`. If anything fails, run uninstall.sh in the folder it names and retry,
 maybe you need to restart your firewall vm to restore network connectivity.
 
 Liteqube was created by Alex Barinov in 2017 to run Qubes on a rather low-spec GPD Win 2 (Core m3-7Y30, 8Gb RAM). Taking 2Gb of RAM to run dom0 and fully torified set of services, it allowed me to use a device with 8GB of RAM quite comfortably.
@@ -71,8 +71,8 @@ Here is how this level of efficiency is achieved:
 ### How to install:
  1. Download liteqube-0.98.tar.gz [here:](https://github.com/arkenoi/liteqube/releases/tag/0.98).
  2. Transfer it to dom0 and unpack to a folder of your choice.
- 3. Go to '1.Base' folder, review, edit / change settings as needed and run `install.sh` script there.
- 4. Once base system is installed, proceed with installation of the components you need from other folders.
+ 3. Review the settings of the components you want and change them as needed. They are at the top of `install.sh` in the folder of the component, or in its `settings-installer.sh`.
+ 4. Run `./install.sh`. It asks which components you want, adds the ones they need, and checks all of them before it changes anything. `./install.sh --check` only checks. You can run it again later to add components. The `install.sh` scripts in the folders still work on their own, if you prefer to go step by step.
  5. All components have `uninstall.sh` script to remove all the qubes created. The uninstall scripts are to be run in the reverse order with base uninstall to be run last, it will remove any remmants of Liteqube.
  6. All components have `custom` folder that allows you to automate installation customisation. There is a `README.md` file is these folders helping you to create a custom install overlay.
 
