@@ -52,16 +52,13 @@ directory. Change only the settings that the laptop needs (WiFi or wired, VPN, i
     qvm-run --pass-io QUBE 'cat liteqube-VERSION.tar.gz' > liteqube.tar.gz
     tar -xf liteqube.tar.gz
 
-**3. Install** one part after the other, and keep what they print:
+**3. Install** all parts in one go, and keep what they print:
 
     cd ~/liteqube
-    for PART in 1.Base 2.Network 3.USB 4.VPN 5.Storage 6.RDP 7.Audio 8.Print 9.Mail ; do
-        (cd ${PART} && ./install.sh 2>&1 ; echo "exit code $?") | tee ~/install-${PART}.log
-        tail -n 1 ~/install-${PART}.log | grep -qx 'exit code 0' || break
-    done
+    ./install.sh base network usb vpn storage rdp audio print mail 2>&1 | tee ~/install.log
 
-An installer has to end with `DONE!` and exit code 0. If one stops, note the last lines, fix the fault in the
-repository, and begin again with step 1. A run that was repaired by hand does not count.
+It has to end with `DONE. INSTALLED:` and the names of all these parts. If it stops, note the last lines, fix the fault
+in the repository, and begin again with step 1. A run that was repaired by hand does not count.
 
 **4. Restart the laptop** and touch nothing for two minutes. Then:
 
