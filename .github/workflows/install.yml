@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tree: [fixes, old, all]
+        tree: [all, new]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -32,6 +32,12 @@ jobs:
         run: |
           git config user.name x; git config user.email x@localhost
           for B in fix/clean-install fix/passwords-keys fix/smartcards fix/vpn-nftables claude/installer-file-lists $(git branch -r | grep -oE 'claude/(project-thread-(162ss2|2e1hbd|h0hkak)|liteqube-quiet-updates|liteqube-after-sleep|harden-networkmanager|remote-ssh-server-key|vpn-ssh-server-key)$') ; do
+              git merge -q --no-edit origin/$B >/dev/null && echo "merged $B" || { echo "CONFLICT $B"; git merge --abort; }
+          done
+      - if: matrix.tree == 'new'
+        run: |
+          git config user.name x; git config user.email x@localhost
+          for B in fix/clean-install fix/passwords-keys fix/smartcards claude/installer-file-lists fix/vpn-nftables claude/liteqube-vpn-after-sleep claude/remote-ssh-server-key claude/remote-rdp-certificate claude/status-calls claude/tray-icons claude/gui-core claude/project-thread-162ss2 ; do
               git merge -q --no-edit origin/$B >/dev/null && echo "merged $B" || { echo "CONFLICT $B"; git merge --abort; }
           done
       - if: matrix.tree == 'old'
