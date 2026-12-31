@@ -126,7 +126,7 @@ Here is a detailed description of the installation process (if needed) and qubes
 ### Base
 The foundation of Liteqube is debian-core qube. All service qubes are based on this template. A second one, gui-core, is a clone of it for qubes that show windows, so there are two templates to update. debian-core has a minimised package set (smaller than debian-minimal) and therefore minimal footprint and attack surface.
 
-Liteqube uses custom qube templating service called 'liteqube-vm-template', it is heavily inspired by [vm-boot-protect](https://github.com/tasket/Qubes-VM-hardening). This service recreates specified qube configuration early at boot stage, as described in `/etc/protect` folder, and also quarantines (to `/rw/QUARANTINE`) or deletes any files not fitting the described configuration. In case of quarantine you will see a 'Files quarantined' notification during qube start.
+Liteqube uses custom qube templating service called 'liteqube-vm-template', it is heavily inspired by [vm-boot-protect](https://github.com/tasket/Qubes-VM-hardening). This service recreates specified qube configuration early at boot stage, as described in `/etc/protect` folder, and also quarantines (to `/rw/QUARANTINE`) or deletes any files not fitting the described configuration. In case of quarantine you will see a 'Files quarantined' notification during qube start. A file that only `upgrade.sh` has replaced is not reported: the qube gets the new version without a quarantine.
 
 Most qubes based on debian-core run headless. `lq-xterm` in dom0 opens a root terminal in any of them: the shell runs in that qube (liteqube.Shell), the window in a disposable qube based on gui-core (liteqube.Terminal), and dom0 connects the two. When one ends, so does the other. Each terminal has a disposable of its own, so it takes some seconds to open; `TERMINALS_READY` in `install-gui.sh` keeps one started for the next terminal. After you change the size of the window, the shell uses it from its next prompt on. Text that you select can be copied to other qubes with Ctrl+Shift+C. core-xorg and split-xorg, which did this before, are still installed.
 
@@ -227,6 +227,8 @@ In addition to creating core-print qube, setup script can create "Qubes Printer"
 ### Mail
 Liteqube mail setup assumes you have offline qube with mail reader (e.g. Thunderbird) that uses two separate qubes, core-getmail and core-sendmail to receive and sent mail; getmail and msmtp are used for this. Installer will create needed configs for you, and you can tweak those later if desired. Getmail configs are in core-getmail qube in `/home/user/getmail` dir; with one dir per account and `getmailrc`config file in each folder. Please note that default config assumes deleting received mail from server. Msmtp config is located in `/etc/protect/template.core-sendmail/home/user/.msmtprc.`in debian-core qube.
 
+core-getmail accepts only the `getmailrc` files it had when they were last allowed, so that somebody who breaks in through a mail can't redirect your mail for good. To change one, run `chattr -i getmailrc` as root in core-getmail and edit it. Then run `lq-pin-getmailrc` in dom0 while core-getmail is still running, and shut down debian-core. The installer does this once for every account; on an older installation, run `lq-pin-getmailrc` yourself.
+
 Since some mail readers (e.g. Thunderbird) cannot use command line to receive and send mail, a small adapter is created, that emulates pop3 and smtp server on ports 1110 and 1025 respectively. The adapter is put into `/home/user/.mail` folder in your mail qube. To use it, run Thunderbird through it (`~/.mail/lq-mailer thunderbird`) and create an account that receives mail via pop3 on localhost:1110 (you can use any username and password) and sends mail through localhost:1025 {Connection security: None, Authentication method: No authentication}.
 
 To automatically check mail every 30 minutes (configurable), a systemd user service can be created in dom0.
@@ -235,11 +237,24 @@ Liteqube mail support also includes a replacement for split-gpg pre-configured t
 
 ### Templating mechanism
 This is the key service allowing Liteqube to run different disposable qubes off the same template. It runs very early on boot and checks private partition to ensure it contains only the files needed. Any file not fitting the configuration is put into quarantine or deleted. If a file can't be quarantined, or the check fails in another way, you will see a 'Boot check had errors' notification. If the private disk is damaged, full or can't be cleaned, the qube starts without it, with only Liteqube's own files in `/rw`. The disk is then `/dev/xvdb.unsafe` in the qube: repair it with `fsck.ext4 /dev/xvdb.unsafe` or mount it to make room, then restart the qube.
+The critical 'Files quarantined' notification is only about files from this start. While older files are still in quarantine, each start shows a plain 'Quarantine is not empty' message instead. After you have looked at them, empty it as root in the qube: `chattr -R -i /rw/QUARANTINE ; rm -rf /rw/QUARANTINE`.
+
 Setup is driven by `/etc/protect` folder that has 4 components:
  - Main script `vm-boot-protect.sh`, and per-vm `settings.<vm name>` is where you can set global or vm-specific settings. Main script is reasonably well-documented.
  - File dispatcher: `template.ALL` and `template.<qube name>` hold files that shall be present in `/rw` folder. Permissions and content of the files/folders will be set exactly as in `/etc/protect` folder. Qube-specific files take precedence over `template.ALL` files.
  - File checker: `checksum.ALL` and `checksum.<vm name>` hold checksums of the files that shall be present in `/rw` folder but cannot be held in debian-core for confidentiality reasons. Permissions of the files/folders will be set exactly as in `/etc/protect` folder. Each checksum file contains 2 lines, sha256 and sha512 checksum. Vm-specific files take precedence over `checksum.ALL` files.
  - In case you need to ignore a file, it shall be put into `whitelist.<vm name>`. To ignore all files or all dirs in a certain dir, put `.any_file` or `.any_dir` file into a dir.
+
+**What it protects from, and what it doesn't**
+
+The boot check takes away the easy ways to stay in a qube across restarts, such as a changed `rc.local`. That matters for the qubes that keep their private disk: core-keys, core-tor, core-getmail, and core-net if you made it a normal appvm. A disposable qube loses its disk anyway; there the mechanism only delivers the files.
+
+It does not:
+ - check what is inside the files that `whitelist` allows
+ - stop somebody who comes back through the same hole, or what they do while the qube runs
+ - protect debian-core or dom0
+
+So if you think that somebody broke into a qube, don't rely on it: delete the qube, run the installer of that part again, and change the passwords and keys the qube could use.
 
 ### Liteqube RPC API
 
@@ -295,6 +310,10 @@ liteqube.SignalTor to dom0
 
 Access point changes are also set from core-net to core-tor (liteqube.TorSetAP) On this notification, when access point changes, the service shuts Tor
 down, backs up the guard node configuration and restores AP-specific for new access point if one already exists, to prevent cross-AP fingerprinting.
+
+core-tor-u, the experimental Tor unikernel, does not do this, on purpose. It has no liteqube.TorSetAP and uses the same guard node on every network, so somebody who watches two networks
+can recognise you by it. It also picks a new guard at each start, unless you pin one with `--guard=FINGERPRINT` in its kernelopts. If you need a guard per access point, stay with core-tor.
+With `USE_MIRAGE_TOR`, core-net's call reaches core-tor only while core-tor is running, and never starts it.
 
 On the first run of Tor service, liteqube.WifiRequestAP is called in opposite direction (from core-tor to core-net), just to prepare initial TorSetAP before Tor
 is initialized.

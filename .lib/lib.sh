@@ -318,9 +318,10 @@ file_to_vm()
 {
     _LOCALFILE="${1}"
     _VM="${2}"
-    _REMOTEFILE="${3}"
+    # %q: the name of a WiFi network can have any characters
+    _REMOTEFILE="$(printf '%q' "${3}")"
 
-    cat "${_LOCALFILE}" | push_command "${_VM}" "cat > \"${_REMOTEFILE}\""
+    cat "${_LOCALFILE}" | push_command "${_VM}" "cat > ${_REMOTEFILE}"
 }
 
 dir_to_vm()
@@ -337,12 +338,14 @@ checksum_to_vm()
 {
     _LOCALFILE="${1}"
     _VM="${2}"
-    _REMOTEFILE="${3}"
+    # %q: the name of a WiFi network can have any characters
+    _REMOTEFILE="$(printf '%q' "${3}")"
+    _REMOTEDIR="$(printf '%q' "$(dirname "${3}")")"
 
-    cat "${_LOCALFILE}" | push_command "${_VM}" "mkdir -p -m 700 \"$(dirname ${_REMOTEFILE})\" ; chattr -i \"${_REMOTEFILE}\" ; cat > \"${_REMOTEFILE}\""
+    cat "${_LOCALFILE}" | push_command "${_VM}" "mkdir -p -m 700 ${_REMOTEDIR} ; chattr -i ${_REMOTEFILE} ; cat > ${_REMOTEFILE}"
     _SHA256="$(sha256sum -b "${_LOCALFILE}" | cut -d' ' -f1)"
     _SHA512="$(sha512sum -b "${_LOCALFILE}" | cut -d' ' -f1)"
-    push_command "${VM_CORE}" "mkdir -p -m 700 /etc/protect/checksum.${_VM}$(dirname ${_REMOTEFILE}) ; rm -f \"/etc/protect/checksum.${_VM}${_REMOTEFILE}\" ; echo -e \"${_SHA256}\n${_SHA512}\" > \"/etc/protect/checksum.${_VM}${_REMOTEFILE}\""
+    push_command "${VM_CORE}" "mkdir -p -m 700 /etc/protect/checksum.${_VM}${_REMOTEDIR} ; rm -f /etc/protect/checksum.${_VM}${_REMOTEFILE} ; echo -e \"${_SHA256}\n${_SHA512}\" > /etc/protect/checksum.${_VM}${_REMOTEFILE}"
 }
 
 dom0_download()

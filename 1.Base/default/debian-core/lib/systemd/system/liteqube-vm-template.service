@@ -10,7 +10,8 @@ DefaultDependencies=false
 
 [Service]
 Type=oneshot
-RemainAfterExit=no
+# With "no", systemd starts this again whenever something asks for sysinit.target before that is reached
+RemainAfterExit=yes
 # Environment="privdirs=/rw/config /rw/usrlocal /rw/bind-dirs"
 ExecStart=/etc/protect/vm-boot-protect.sh
 Restart=no

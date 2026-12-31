@@ -85,7 +85,7 @@ checksum() {
 
     _CS_SHA256="$(qrexec-client -t -T -d "${_CS_QUBE}" user:"sha256sum -b "${_CS_FILE}" | cut -d' ' -f1")"
     _CS_SHA512="$(qrexec-client -t -T -d "${_CS_QUBE}" user:"sha512sum -b "${_CS_FILE}" | cut -d' ' -f1")"
-    qrexec-client -t -T -d "${KEYS_QUBE_TEMPLATE}" root:"mkdir -p -m 700 /etc/protect/checksum.${_CS_QUBE}$(dirname ${_CS_FILE}) ; rm -f \"/etc/protect/checksum.${_CS_QUBE}${_CS_FILE}\" ; echo -e \"${_CS_SHA256}\n${_CS_SHA512}\" > \"/etc/protect/checksum.${_CS_QUBE}${_CS_FILE}\"; chmod 0600 \"/etc/protect/checksum.${_CS_QUBE}${_CS_FILE}\""
+    echo "${_CS_SHA256}${ENTER}${_CS_SHA512}" | qrexec-client -t -T -d "${KEYS_QUBE_TEMPLATE}" root:"mkdir -p -m 700 /etc/protect/checksum.${_CS_QUBE}$(dirname ${_CS_FILE}) ; rm -f \"/etc/protect/checksum.${_CS_QUBE}${_CS_FILE}\" ; cat > \"/etc/protect/checksum.${_CS_QUBE}${_CS_FILE}\"; chmod 0600 \"/etc/protect/checksum.${_CS_QUBE}${_CS_FILE}\""
 }
 
 
@@ -109,7 +109,7 @@ case "${1}" in
         [ -e "/run/qubes/qrexec.${SOURCE_QUBE}" ] || SOURCE_QUBE_STARTED="1"
         qvm-start --quiet --skip-if-running "${SOURCE_QUBE}"
         qrexec-client -t -T -d "${SOURCE_QUBE}" root:"[ -e '${FILE_PATH}' ]" || exit_with_error "ERROR: File '${FILE_PATH}' not found in '${SOURCE_QUBE}'"
-        FILE_NAME="$(qrexec-client -t -T -d "${SOURCE_QUBE}" root:"basename '${FILE_PATH}'")"
+        FILE_NAME="$(basename "${FILE_PATH}")"
 
         qvm-start --quiet --skip-if-running "${KEYS_QUBE}"
         if qrexec-client -t -T -d "${KEYS_QUBE}" root:"[ -f '/home/user/${TARGET_QUBE}/${FILE_NAME}' ]" ; then
@@ -209,7 +209,7 @@ case "${1}" in
             qrexec-client -t -T -d "${KEYS_QUBE}" root:"chattr -i '/home/user/.ssh/id_rsa.pub'" || exit_with_error "ERROR: Cannot remove immutable property of '/home/user/.ssh/id_rsa.pub' in '${KEYS_QUBE}'"
             qrexec-client -t -T -d "${SOURCE_QUBE}" root:"cat '${FILE_PATH}'" | \
             while read -r LINE ; do
-                qrexec-client -d "${KEYS_QUBE}" root:"grep -q '${LINE}' /home/user/.ssh/id_rsa.pub" </dev/null || echo "${LINE}" | qrexec-client -d "${KEYS_QUBE}" root:"tee -a /home/user/.ssh/id_rsa.pub" >/dev/null
+                echo "${LINE}" | qrexec-client -d "${KEYS_QUBE}" root:"grep -qF -f - /home/user/.ssh/id_rsa.pub" || echo "${LINE}" | qrexec-client -d "${KEYS_QUBE}" root:"tee -a /home/user/.ssh/id_rsa.pub" >/dev/null
             done
 
             # TODO: when transferring to Base, create services similar to password
@@ -302,6 +302,10 @@ case "${1}" in
 
         qrexec-client -t -T -d "${KEYS_QUBE}" user:"rm /home/user/.gnupg/pubring.kbx~"
         KEYGRIP="$(qrexec-client -t -T -d "${SOURCE_QUBE}" user:"gpg --list-keys --with-keygrip ${KEY_ID} | grep Keygrip | tail -n1 | cut -d= -f2 | cut -c2-")"
+        # It becomes part of commands in other qubes
+        case "${KEYGRIP}" in
+            ""|*[!0-9A-F]*) exit_with_error "ERROR: '${SOURCE_QUBE}' gave no usable keygrip for '${KEY_ID}'" ;;
+        esac
         checksum "${KEYS_QUBE}" "/home/user/.gnupg/private-keys-v1.d/${KEYGRIP}.key"
         checksum "${KEYS_QUBE}" "/home/user/.gnupg/pubring.kbx"
         checksum "${KEYS_QUBE}" "/home/user/.gnupg/trustdb.gpg"
