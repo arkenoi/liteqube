@@ -29,7 +29,7 @@ esac
 [ "\$1" != "core-tor" ]
 EOF
 chmod +x "${DIR}/lq-tray-call"
-printf 'wifi=core-net\ntor=core-tor\nvpn=core-vpn-u\nsound=core-sound\nvpn-profiles=home work\nnotify=yes\nforeground=#ffffff\nbackground=#303030\n' > "${DIR}/conf"
+printf 'wifi=core-net\ntor=core-tor\nvpn=core-vpn-u\nsound=core-sound\nvpn-profiles=home work\nnotify=yes\nforeground=#ffffff\nbackground=#303030\nfont-size=26\n' > "${DIR}/conf"
 
 check() { if "${@:2}" ; then echo "ok      ${1}" ; else echo "FAILED  ${1}" ; FAILED=1 ; fi ; }
 signal() { "${DIR}/lq-tray" signal "$@" ; }
@@ -40,7 +40,7 @@ pixels() { convert "$1.png" -crop "48x48+$(( $2 * 48 ))+0" +repage -fill black +
 lit() { [ "$(pixels "$1" "$2" '#ffffff')" -gt 100 ] ; }
 dark() { [ "$(pixels "$1" "$2" '#ffffff')" -eq 0 ] && [ "$(pixels "$1" "$2" '#303030')" -lt 2200 ] ; }
 # Click on icon $1 with button $2 (1 is the left one, 4 and 5 are the wheel), or on row $2 of menu $1.
-# The title is row 0; the line below it is counted in. With icons as large as these, menus have twice the usual size.
+# The title is row 0; the line below it is counted in. With letters of 26 pixels, menus have twice the usual size.
 icon() { xdotool mousemove "$(( $1 * 48 + 24 ))" 24 click "${2:-1}" ; sleep 0.3 ; }
 row() { xdotool mousemove --window "$(xdotool search --name "^$1\$" | tail -1)" "${3:-60}" "$(( 2 * (4 + $2 * 27 + 13 + 9) ))" click 1 ; sleep 0.3 ; }
 window() { sleep 0.5 ; import -window "$(xdotool search --name "^$1\$" | tail -1)" "$2.png" ; }
@@ -65,8 +65,21 @@ picture 2-connected
 for ICON in 0 1 2 3 ; do check "icon ${ICON} is lit" lit 2-connected "${ICON}" ; done
 check "says that the VPN is connected" called "dom0 liteqube.Message+VPN_connected"
 
+xdotool mousemove 24 24 ; sleep 0.8
+check "resting on an icon shows its state" open Wifi
+check "and that is just one row" [ "$(xdotool search --name '^Wifi$' getwindowgeometry | awk '/Geometry/ { print $2 }' | cut -dx -f2)" -eq 70 ]
+window Wifi 8-wifi-state
+check "but doesn't look for networks" eval '! grep -q WifiList "${DIR}/calls"'
+xdotool mousemove 72 24 ; sleep 0.8
+check "the next icon shows its own" eval 'open Tor && ! open Wifi'
+xdotool mousemove 400 400 ; sleep 0.3
+check "it closes when the pointer leaves" eval '! open Tor'
+xdotool mousemove 24 24 ; sleep 0.1 ; xdotool mousemove 400 400 ; sleep 0.6
+check "passing over an icon shows nothing" eval '! open Wifi'
+
 icon 0
 window Wifi 4-wifi
+check "a menu stays open when the pointer leaves the icon" open Wifi
 check "a click opens the WiFi menu" open Wifi
 row Wifi 1
 check "no call for the network in use" eval '! grep -q WifiConnect "${DIR}/calls"'

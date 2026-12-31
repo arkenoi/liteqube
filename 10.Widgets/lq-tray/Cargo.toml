@@ -10,7 +10,7 @@ description = "Liteqube's tray icons: WiFi, Tor, VPN and sound"
 x11rb = { version = "0.14", default-features = false }
 
 # turns the letters of the font into pixels
-fontdue = { version = "0.9", default-features = false }
+ab_glyph = { version = "0.2", default-features = false, features = ["std"] }
 
 [profile.release]
 opt-level = "s"

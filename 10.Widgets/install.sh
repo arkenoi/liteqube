@@ -13,7 +13,7 @@ LQ_TRAY_URL="https://github.com/arkenoi/liteqube/releases/download/lq-tray-0.1.0
 
 # dom0 changes:
 # puts lq-tray and lq-tray-call into /usr/local/bin
-# creates /etc/liteqube/lq-tray.conf, if there is none
+# creates /etc/liteqube/lq-tray.conf, if there is none, and writes the desktop's font into it
 # starts lq-tray at login (/etc/xdg/autostart)
 
 . ../.lib/lib.sh
@@ -33,6 +33,19 @@ first_qube()
         vm_exists "${VM}" && echo "${VM}" && return
     done
     true
+}
+
+# The font that dom0's desktop uses: FONT_FILE, and FONT_SIZE in pixels
+find_font()
+{
+    FONT="$(xfconf-query -c xsettings -p /Gtk/FontName 2>/dev/null || echo "Sans 10")"
+    DPI="$(xfconf-query -c xsettings -p /Xft/DPI 2>/dev/null || echo 96)"
+    ZOOM="$(xfconf-query -c xsettings -p /Gdk/WindowScalingFactor 2>/dev/null || echo 1)"
+    # -1: nothing chosen, then it is 96
+    [ "${DPI}" -gt 0 ] || DPI=96
+    # "Noto Sans 10": the last word is the size in points, 72 to an inch
+    FONT_FILE="$(fc-match -f '%{file}' "${FONT% *}")"
+    FONT_SIZE="$(echo "${FONT##* } ${DPI} ${ZOOM}" | awk '{ printf "%.1f", $1 * $2 / 72 * $3 }')"
 }
 
 if [ ! -e files/lq-tray ] ; then
@@ -56,6 +69,8 @@ if [ ! -e "${CONFIG}" ] ; then
         -e "s/^sound=.*/sound=$(first_qube core-sound)/" \
         lq-tray/lq-tray.conf | sudo tee "${CONFIG}" >/dev/null
 fi
+find_font
+sudo sed -i -e "s|^font=.*|font=${FONT_FILE}|" -e "s|^font-size=.*|font-size=${FONT_SIZE}|" "${CONFIG}"
 
 message "STARTING ${YELLOW}lq-tray"
 pkill -u "$(id -u)" -x lq-tray || true

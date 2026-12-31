@@ -12,7 +12,7 @@
 //!
 //!   status.rs    what the qubes have told us
 //!   icons.rs     what the icons look like
-//!   panel.rs     the menu that opens at an icon when it is clicked, and what can be done in it
+//!   panel.rs     the menu at an icon, and what can be done in it
 //!   networks.rs  the list of WiFi networks
 //!   draw.rs      a picture in memory
 //!   x11.rs       tray, windows and the X server
@@ -26,8 +26,7 @@ mod settings;
 mod status;
 mod x11;
 
-use draw::Canvas;
-use fontdue::Font;
+use draw::{Canvas, Letters};
 use panel::{Action, Look, Panel};
 use settings::Settings;
 use status::{Status, Widget};
@@ -37,6 +36,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::Arc;
+use std::time::Duration;
 use std::{env, fs, thread};
 use x11::{Display, Icon, Result};
 use x11rb::connection::Connection;
@@ -48,6 +48,8 @@ enum Event {
     Status { service: String, argument: String },
     /// A call to a widget's qube has ended, with this output if all went well
     Answer { widget: Widget, service: String, output: Option<String> },
+    /// The pointer has come to an icon a moment ago
+    Resting { widget: Widget, visit: u32 },
 }
 
 struct App {
@@ -58,11 +60,14 @@ struct App {
     /// The window of the tray that has our icons
     tray: Option<u32>,
     queue: Sender<Event>,
-    /// Only while a menu is open: it takes 20 MB
-    font: Option<Font>,
+    /// Only while a menu is open
+    look: Option<Look>,
     /// The open window, if there is one, and what it shows
     panel: Option<(u32, Panel)>,
     volume: Volume,
+    /// Goes up when the pointer comes to an icon, leaves it, or clicks: then an older `Event::Resting`
+    /// means nothing any more
+    visit: u32,
 }
 
 /// Moving the slider or the mouse wheel gives many volumes in a short time. Only one call is made at
@@ -72,6 +77,12 @@ struct Volume {
     calling: bool,
     next: Option<u8>,
 }
+
+/// The state of an icon is shown when the pointer has been on it for so long
+const REST: Duration = Duration::from_millis(300);
+
+/// In pixels, unless the settings say something else: 10 points, as in most desktops
+const FONT_SIZE: f32 = 13.3;
 
 /// So much louder or softer with each step of the mouse wheel, in percent
 const VOLUME_STEP: u8 = 5;
@@ -150,9 +161,10 @@ fn run(settings: &str) -> Result<()> {
         icons: Vec::new(),
         tray: None,
         queue,
-        font: None,
+        look: None,
         panel: None,
         volume: Volume::default(),
+        visit: 0,
     };
     app.dock()?;
     for widget in app.settings.widgets() {
@@ -175,6 +187,8 @@ impl App {
                 self.redraw()?;
             }
             Event::Answer { widget, service, output } => self.answered(widget, &service, output)?,
+            Event::Resting { widget, visit } if visit == self.visit && self.panel.is_none() => self.open_panel(widget, false)?,
+            Event::Resting { .. } => {}
             Event::X(event) => self.handle_x(event)?,
         }
         Ok(())
@@ -245,7 +259,7 @@ impl App {
                 self.dock()?;
             }
             XEvent::KeyPress(key) if self.display.is_escape(&key)? => self.close_panel()?,
-            // the user has clicked elsewhere, see open_menu
+            // the user has clicked elsewhere, see take_keys
             XEvent::FocusOut(event) if event.detail != NotifyDetail::POINTER && Some(event.event) == self.panel_icon().map(|icon| icon.window) => {
                 self.close_panel()?
             }
@@ -256,7 +270,23 @@ impl App {
                 }
             }
             XEvent::MotionNotify(event) => self.mouse_at(Some(event.event_y))?,
-            XEvent::LeaveNotify(_) => self.mouse_at(None)?,
+            XEvent::LeaveNotify(event) if Some(event.event) == panel_window => self.mouse_at(None)?,
+            XEvent::LeaveNotify(_) => {
+                self.visit += 1;
+                if self.panel.as_ref().is_some_and(|(_, panel)| !panel.clicked) {
+                    self.close_panel()?;
+                }
+            }
+            XEvent::EnterNotify(event) => {
+                if let Some((widget, _)) = self.icons.iter().find(|(_, icon)| icon.window == event.event) {
+                    self.visit += 1;
+                    let (widget, visit, queue) = (*widget, self.visit, self.queue.clone());
+                    thread::spawn(move || {
+                        thread::sleep(REST);
+                        let _ = queue.send(Event::Resting { widget, visit });
+                    });
+                }
+            }
             _ => {}
         }
         Ok(())
@@ -271,10 +301,11 @@ impl App {
                 self.call(widget, if self.status.sound.muted { "liteqube.SoundVolume+UNMUTE" } else { "liteqube.SoundVolume+MUTE" });
             }
             (_, LEFT | RIGHT) => {
-                let same = self.panel.as_ref().is_some_and(|(_, panel)| panel.widget == widget);
+                self.visit += 1;
+                let close = self.panel.as_ref().is_some_and(|(_, panel)| panel.widget == widget && panel.clicked);
                 self.close_panel()?;
-                if !same {
-                    self.open_panel(widget)?;
+                if !close {
+                    self.open_panel(widget, true)?;
                 }
             }
             _ => {}
@@ -282,24 +313,32 @@ impl App {
         Ok(())
     }
 
-    fn open_panel(&mut self, widget: Widget) -> Result<()> {
-        self.font = Some(Font::from_bytes(include_bytes!("../font/DejaVuSans.ttf").as_slice(), Default::default())?);
+    fn open_panel(&mut self, widget: Widget, clicked: bool) -> Result<()> {
+        let size = self.settings.get("font-size").parse().unwrap_or(FONT_SIZE);
+        self.look = Some(Look {
+            text: self.color("menu-text", 0x2e3436),
+            paper: self.color("menu-background", 0xf6f5f4),
+            letters: Letters::new(self.settings.get("font"), size.clamp(6.0, 60.0))?,
+        });
         // what we know may be old
         self.ask(widget);
-        if widget == Widget::Wifi {
+        if widget == Widget::Wifi && clicked {
             self.call(widget, "liteqube.WifiList");
         }
-        let panel = Panel::new(widget);
+        let panel = Panel::new(widget, clicked);
         let canvas = self.draw_panel(&panel);
         if let Some((_, icon)) = self.icons.iter().find(|(of, _)| *of == widget) {
             let window = self.display.open_menu(&format!("{widget:?}"), icon, (canvas.width as u16, canvas.height as u16))?;
+            if clicked {
+                self.display.take_keys(icon)?;
+            }
             self.panel = Some((window, panel));
         }
         Ok(())
     }
 
     fn close_panel(&mut self) -> Result<()> {
-        self.font = None;
+        self.look = None;
         self.panel.take().map_or(Ok(()), |(window, _)| self.display.close(window))
     }
 
@@ -309,32 +348,24 @@ impl App {
         self.icons.iter().find(|(widget, _)| *widget == panel.widget).map(|(_, icon)| icon)
     }
 
-    /// How much larger than usual to draw a menu: as the panel does with its icons, which usually have
-    /// 22 to 32 pixels. The number of pixels of the screen doesn't tell what the user finds readable.
-    fn scale(&self) -> usize {
-        self.icons.first().map_or(1, |(_, icon)| (icon.size.1 as usize + 20) / 32).clamp(1, 3)
-    }
-
     fn draw_panel(&self, panel: &Panel) -> Canvas {
         let rows = panel.rows(&self.status, self.settings.get("vpn-profiles"));
-        let (text, paper) = (self.color("menu-text", 0x2e3436), self.color("menu-background", 0xf6f5f4));
-        let look = Look { text, paper, scale: self.scale() };
-        self.font.as_ref().map_or(Canvas::new(1, 1, 0), |font| panel.draw(&rows, font, &look))
+        self.look.as_ref().map_or(Canvas::new(1, 1, 0), |look| panel.draw(&rows, look))
     }
 
     fn panel_clicked(&mut self, click: &ButtonPressEvent) -> Result<()> {
-        let scale = self.scale();
-        let Some((_, panel)) = &mut self.panel else { return Ok(()) };
+        let (Some((_, panel)), Some(look)) = (&mut self.panel, &self.look) else { return Ok(()) };
         if click.detail == WHEEL_UP || click.detail == WHEEL_DOWN {
             panel.scroll(click.detail == WHEEL_DOWN);
             return self.redraw();
         }
         let widget = panel.widget;
         let rows = panel.rows(&self.status, self.settings.get("vpn-profiles"));
-        let action = panel::row_at(&rows, click.event_y, scale).and_then(|row| panel::action(&rows[row]));
+        let action = look.row_at(&rows, click.event_y).and_then(|row| panel::action(&rows[row]));
         if click.detail != LEFT || action.is_none() {
             return Ok(());
         }
+        let volume = look.volume_at(click.event_x);
         panel.problem = None;
         match action {
             Some(Action::Call(service)) => self.call(widget, &service),
@@ -342,7 +373,7 @@ impl App {
                 panel.networks = None;
                 self.call(widget, "liteqube.WifiList");
             }
-            Some(Action::Volume) => self.set_volume(panel::volume_at(click.event_x, scale))?,
+            Some(Action::Volume) => self.set_volume(volume)?,
             None => {}
         }
         self.redraw()
@@ -350,10 +381,9 @@ impl App {
 
     /// Light up the row under the mouse
     fn mouse_at(&mut self, y: Option<i16>) -> Result<()> {
-        let scale = self.scale();
-        let Some((_, panel)) = &mut self.panel else { return Ok(()) };
+        let (Some((_, panel)), Some(look)) = (&mut self.panel, &self.look) else { return Ok(()) };
         let rows = panel.rows(&self.status, self.settings.get("vpn-profiles"));
-        let row = y.and_then(|y| panel::row_at(&rows, y, scale));
+        let row = y.and_then(|y| look.row_at(&rows, y));
         if panel.under_mouse == row {
             return Ok(());
         }

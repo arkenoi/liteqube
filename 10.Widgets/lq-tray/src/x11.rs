@@ -80,9 +80,9 @@ impl Display {
         let see_through = visual.filter(|&id| self.depth_of(id) == Some(32));
 
         let window = c.generate_id()?;
-        // keys and focus are for the menu, see open_menu
+        // keys and focus are for the menu, see take_keys
         let events = EventMask::EXPOSURE | EventMask::STRUCTURE_NOTIFY | EventMask::BUTTON_PRESS | EventMask::KEY_PRESS
-            | EventMask::FOCUS_CHANGE;
+            | EventMask::FOCUS_CHANGE | EventMask::ENTER_WINDOW | EventMask::LEAVE_WINDOW;
         let mut attributes = CreateWindowAux::new().event_mask(events).border_pixel(0).background_pixel(0);
         let (mut depth, mut gc) = (COPY_DEPTH_FROM_PARENT, self.gc);
         if let Some(visual) = see_through {
@@ -126,10 +126,6 @@ impl Display {
 
     /// Open a menu of this size at an icon. The window manager leaves it alone; Qubes puts a frame in
     /// the qube's colour around it.
-    ///
-    /// The keys go to the icon, and when it loses them, the user has clicked elsewhere: then the menu
-    /// closes. For the icon of a qube, Qubes does the same in dom0. Other programs hold on to mouse and
-    /// keyboard while a menu is open, but then the screen can't be locked.
     pub fn open_menu(&self, title: &str, icon: &Icon, size: (u16, u16)) -> Result<Window> {
         let c = &self.connection;
         let events = EventMask::EXPOSURE | EventMask::BUTTON_PRESS | EventMask::POINTER_MOTION | EventMask::LEAVE_WINDOW;
@@ -143,9 +139,17 @@ impl Display {
         let a = &self.atoms;
         c.change_property32(PropMode::REPLACE, window, a._NET_WM_WINDOW_TYPE, AtomEnum::ATOM, &[a._NET_WM_WINDOW_TYPE_POPUP_MENU])?;
         c.map_window(window)?;
-        c.set_input_focus(InputFocus::PARENT, icon.window, CURRENT_TIME)?;
         c.flush()?;
         Ok(window)
+    }
+
+    /// Let the keys go to an icon that was clicked. When it loses them, the user has clicked elsewhere:
+    /// then the menu closes. For the icon of a qube, Qubes does the same in dom0. Other programs hold
+    /// on to mouse and keyboard while a menu is open, but then the screen can't be locked.
+    pub fn take_keys(&self, icon: &Icon) -> Result<()> {
+        self.connection.set_input_focus(InputFocus::PARENT, icon.window, CURRENT_TIME)?;
+        self.connection.flush()?;
+        Ok(())
     }
 
     /// Give a menu another size. Above a panel at the bottom of the screen it has to move, too.
