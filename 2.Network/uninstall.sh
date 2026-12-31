@@ -2,11 +2,11 @@
 
 chmod +x ../.lib/lib.sh
 . ../.lib/lib.sh
-SYS_NET="sys-net"
-SYS_FIREWALL="sys-firewall"
-SYS_WHONIX="sys-whonix"
+SYS_NET="$(setting SYS_NET ./install.sh)"
+SYS_FIREWALL="$(setting SYS_FIREWALL ./install.sh)"
+SYS_WHONIX="$(setting SYS_WHONIX ./install.sh)"
 # The Tor unikernel's qube (USE_MIRAGE_TOR), as install.sh names it
-VM_TOR_U="$(sed -n 's/^VM_TOR_U="\(.*\)"$/\1/p' ./install.sh | tail -n 1)"
+VM_TOR_U="$(setting VM_TOR_U ./install.sh)"
 VM_TOR_U="${VM_TOR_U:-core-tor-u}"
 
 #sudo cp ./qubes-dom0.repo /etc/yum.repos.d

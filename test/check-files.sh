@@ -4,6 +4,7 @@
 # 1. Every script can be parsed by the shell that will run it: sh is bash in dom0 and dash in debian-core.
 # 2. Every list of files to install ("permissions") matches its directory. The installers go by the list only: a file
 #    that is not in it is left out without a word, and a name without a file stops the installation half way.
+# 3. liteqube.conf.example shows settings that exist, with their usual values.
 
 cd "$(dirname "$0")/.." || exit 1
 FAILED=0
@@ -57,6 +58,14 @@ for LIST in */*/permissions ; do
         echo "${LISTED}" | grep -qxF "${FILE}" || fail "${LIST}: ${FILE#"${DIR}"/} is missing"
     done
 done
+
+# ---- 3. example settings -----------------------------------------------------
+
+# liteqube.conf.example has to show the values that the installers really use
+while read -r LINE ; do
+    grep -qx -e "#\{0,1\}${LINE#\#}" [0-9]*/install.sh [0-9]*/settings-installer.sh ||
+        fail "liteqube.conf.example: ${LINE#\#} is not in any installer"
+done < <(grep '^#[A-Z0-9_]*=' liteqube.conf.example)
 
 [ "${FAILED}" -ne 0 ] || echo "All files are fine"
 exit "${FAILED}"

@@ -8,14 +8,14 @@ component_check()
     WITH_SSH="$(setting VPN_SSH settings-installer.sh)"
     WITH_OVPN="$(setting VPN_OVPN settings-installer.sh)"
     if [ -z "${WITH_SSH}" ] && [ -z "${WITH_OVPN}" ] ; then
-        problem "Set VPN_SSH or VPN_OVPN in 4.VPN/settings-installer.sh"
+        problem "Set VPN_SSH or VPN_OVPN in ~/.config/liteqube.conf"
     fi
     # The release brings a key and a profile that only show where yours go
     if [ -n "${WITH_SSH}" ] && grep -qx 'A\{64\}' files.ssh/id_rsa ; then
-        problem "4.VPN/files.ssh/id_rsa is still the example. Put your key there, or set VPN_SSH=\"\" in 4.VPN/settings-installer.sh"
+        problem "4.VPN/files.ssh/id_rsa is still the example. Put your key there, or set VPN_SSH=\"\" in ~/.config/liteqube.conf"
     fi
     if [ -n "${WITH_OVPN}" ] && sha256sum files.ovpn/server.zip 2>/dev/null | grep -q '^5201bdf9538a2dad' ; then
-        problem "4.VPN/files.ovpn/server.zip is still the example. Put your profile there instead, or set VPN_OVPN=\"\" in 4.VPN/settings-installer.sh"
+        problem "4.VPN/files.ovpn/server.zip is still the example. Put your profile there instead, or set VPN_OVPN=\"\" in ~/.config/liteqube.conf"
     fi
     note "It stops and waits for you, about these files"
 }

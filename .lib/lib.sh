@@ -585,3 +585,18 @@ vm_release_netvm()
         fi
     done
 }
+
+# YOUR SETTINGS #
+#################
+
+# Every script reads its own settings first and lib.sh after them, so what is set in your file wins.
+# liteqube.conf.example lists what you may want to change
+LQ_SETTINGS="${HOME}/.config/liteqube.conf"
+[ ! -f "${LQ_SETTINGS}" ] || . "${LQ_SETTINGS}"
+
+# The value of setting $1: from your file if it is there, else from file $2 of the release.
+# For lines like NAME="value"
+setting()
+{
+    cat "${2}" "${LQ_SETTINGS}" 2>/dev/null | sed -n "s/^${1}=[\"']\{0,1\}\([^\"']*\)[\"']\{0,1\}\$/\1/p" | tail -n 1
+}

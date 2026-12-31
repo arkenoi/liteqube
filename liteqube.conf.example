@@ -1,0 +1,56 @@
+# Your settings for Liteqube. Copy this file to ~/.config/liteqube.conf in dom0 and remove the # before what you change.
+# What is here are the usual values. A line has to look like NAME="value".
+# More about each setting, and more settings: at the top of install.sh, or in settings-installer.sh, in each folder.
+
+### Your qubes before Liteqube ###
+#SYS_NET="sys-net"
+#SYS_FIREWALL="sys-firewall"
+#SYS_WHONIX="sys-whonix"
+#SYS_USB="sys-usb"
+
+### 2.Network ###
+# WiFi, and the packages with firmware for your network card
+#NETVM_WIFI="True"
+#FIRMWARE_PACKAGES="firmware-iwlwifi"
+# More if core-net crashes or hangs, in MB
+#NET_VM_MEMORY="384"
+# Move Whonix workstations to core-tor
+#WHONIX_WORKSTATIONS="True"
+# A firewall qube in front of Tor: the qubes behind it share their circuits
+#USE_FW_TOR="False"
+# The Tor unikernel in place of Debian's Tor, experimental
+#USE_MIRAGE_TOR="False"
+
+### 3.USB ###
+# Keyboard or mouse on USB
+#USB_INPUT_DEVICES="True"
+# Smartcards and security keys, and the qubes that may use smartcards
+#USB_SMARTCARD="True"
+#QUBES_SMARTCARD_CLIENTS="personal work"
+
+### 4.VPN ###
+# Empty: leave out this kind of VPN
+#VPN_SSH="True"
+#VPN_OVPN="True"
+
+### 5.Storage ###
+# Empty: no network disks
+#ISCSI_VM="True"
+
+### 7.Audio ###
+#QUBES_WITH_SOUND="core-rdp dvm-chrome dvm-chrome-tor my-games"
+# For example "firmware-sof-signed" for Intel laptops from Tiger Lake on
+#AUDIO_FIRMWARE_PACKAGES=""
+
+### 8.Print ###
+#QUBES_ALLOWED_TO_PRINT="personal work"
+#PRINTER_DRIVERS=""
+
+### 9.Mail ###
+# The qube you read mail in
+#MAIL_QUBE="personal"
+# Your accounts, up to RECEIVER_10 and SENDER_10. Passwords are asked for later
+# "NAME SERVER PORT PROTOCOL USERNAME", PROTOCOL is POP3SSL, IMAPSSL, POP3 or IMAP
+#RECEIVER_1="gmail pop.gmail.com 995 POP3SSL your.address@gmail.com"
+# "NAME SERVER PORT USERNAME EMAIL"
+#SENDER_1="gmail smtp.gmail.com 465 your.address@gmail.com your.address@gmail.com"
