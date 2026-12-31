@@ -190,8 +190,10 @@ def thread_pop3(host, port):
                 elif command == 'UIDL':
                     self.message_list(message_list, 'key')
                 elif command == 'RETR':
+                    message = maildir.get(message_list[int(parameter)]['key']).as_bytes().replace(b'\n', b'\r\n')
+                    # A dot on a line of its own ends the message, so a dot at the beginning of a line is doubled
                     self.request.sendall('+OK {} octets\r\n'.format(message_list[int(parameter)]['size']).encode() +
-                        maildir.get(message_list[int(parameter)]['key']).as_bytes() + b'\r\n.\r\n')
+                        message.replace(b'\r\n.', b'\r\n..') + b'\r\n.\r\n')
                 elif command == 'DELE':
                     try:
                         message_list[int(parameter)]['delete'] = True
