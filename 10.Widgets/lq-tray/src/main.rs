@@ -12,28 +12,35 @@
 //!
 //!   status.rs    what the qubes have told us
 //!   icons.rs     what the icons look like
+//!   panel.rs     the menu at an icon, and what can be done in it
+//!   networks.rs  the list of WiFi networks
 //!   draw.rs      a picture in memory
 //!   x11.rs       tray, windows and the X server
 //!   settings.rs  the settings file
 
 mod draw;
 mod icons;
+mod networks;
+mod panel;
 mod settings;
 mod status;
 mod x11;
 
-use draw::Canvas;
+use draw::{Canvas, Letters};
+use panel::{Action, Join, Look, Panel};
 use settings::Settings;
 use status::{Status, Widget};
-use std::io::Read;
+use std::io::{Read, Write};
 use std::os::unix::net::UnixDatagram;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::Arc;
+use std::time::Duration;
 use std::{env, fs, thread};
-use x11::{Display, Icon, Result};
+use x11::{Display, Icon, Key, Result};
 use x11rb::connection::Connection;
+use x11rb::protocol::xproto::{ButtonPressEvent, NotifyDetail};
 use x11rb::protocol::Event as XEvent;
 
 enum Event {
@@ -41,6 +48,8 @@ enum Event {
     Status { service: String, argument: String },
     /// A call to a widget's qube has ended, with this output if all went well
     Answer { widget: Widget, service: String, output: Option<String> },
+    /// The pointer has come to an icon a moment ago
+    Resting { widget: Widget, visit: u32 },
 }
 
 struct App {
@@ -51,7 +60,39 @@ struct App {
     /// The window of the tray that has our icons
     tray: Option<u32>,
     queue: Sender<Event>,
+    /// Only while a menu is open
+    look: Option<Look>,
+    /// The open window, if there is one, and what it shows
+    panel: Option<(u32, Panel)>,
+    volume: Volume,
+    /// Goes up when the pointer comes to an icon, leaves it, or clicks: then an older `Event::Resting`
+    /// means nothing any more
+    visit: u32,
 }
+
+/// Moving the slider or the mouse wheel gives many volumes in a short time. Only one call is made at
+/// a time; when it has ended, the latest volume follows, if there is a newer one.
+#[derive(Default)]
+struct Volume {
+    calling: bool,
+    next: Option<u8>,
+}
+
+/// The state of an icon is shown when the pointer has been on it for so long
+const REST: Duration = Duration::from_millis(300);
+
+/// In pixels, unless the settings say something else: 10 points, as in most desktops
+const FONT_SIZE: f32 = 13.3;
+
+/// So much louder or softer with each step of the mouse wheel, in percent
+const VOLUME_STEP: u8 = 5;
+
+// The mouse buttons, as X numbers them
+const LEFT: u8 = 1;
+const MIDDLE: u8 = 2;
+const RIGHT: u8 = 3;
+const WHEEL_UP: u8 = 4;
+const WHEEL_DOWN: u8 = 5;
 
 fn main() {
     let arguments: Vec<String> = env::args().skip(1).collect();
@@ -113,7 +154,18 @@ fn run(settings: &str) -> Result<()> {
         std::process::exit(1);
     });
 
-    let mut app = App { settings, status: Status::default(), display, icons: Vec::new(), tray: None, queue };
+    let mut app = App {
+        settings,
+        status: Status::default(),
+        display,
+        icons: Vec::new(),
+        tray: None,
+        queue,
+        look: None,
+        panel: None,
+        volume: Volume::default(),
+        visit: 0,
+    };
     app.dock()?;
     for widget in app.settings.widgets() {
         app.ask(widget);
@@ -134,34 +186,260 @@ impl App {
                 }
                 self.redraw()?;
             }
-            Event::Answer { widget, output: None, .. } => {
-                self.status.forget(widget);
-                self.redraw()?;
-            }
-            Event::Answer { service, output: Some(output), .. } if service == "liteqube.VpnStatus" => {
+            Event::Answer { widget, service, output } => self.answered(widget, &service, output)?,
+            Event::Resting { widget, visit } if visit == self.visit && self.panel.is_none() => self.open_panel(widget, false)?,
+            Event::Resting { .. } => {}
+            Event::X(event) => self.handle_x(event)?,
+        }
+        Ok(())
+    }
+
+    /// A call to a qube has ended
+    fn answered(&mut self, widget: Widget, service: &str, output: Option<String>) -> Result<()> {
+        // of the service, what is before the argument
+        let name = service.split('+').next().unwrap_or("");
+        let problem = match (name, output) {
+            ("liteqube.VpnStatus", Some(output)) => {
                 // "connected: ...": the first word is what SignalVPN would send
                 let state = output.split(|c: char| !c.is_ascii_alphabetic()).next().unwrap_or("");
                 self.status.apply("SignalVPN", state);
-                self.redraw()?;
+                None
             }
-            Event::Answer { .. } => {}
-            Event::X(XEvent::Expose(_)) => self.redraw()?,
-            Event::X(XEvent::ConfigureNotify(event)) => {
+            // only the unikernel has this call; the other VPN qube tells us each change by itself
+            ("liteqube.VpnStatus", None) => None,
+            ("liteqube.WifiMonitor" | "liteqube.TorMonitor", None) => {
+                self.status.forget(widget);
+                None
+            }
+            ("liteqube.WifiList", Some(output)) => {
+                if let Some((_, panel)) = &mut self.panel {
+                    panel.networks = Some(networks::parse(&output, self.settings.yes("ascii")));
+                    panel.first = 0;
+                }
+                None
+            }
+            ("liteqube.SoundVolume", output) => {
+                self.volume.calling = false;
+                if output.is_none() {
+                    self.status.forget(widget);
+                }
+                self.send_volume();
+                None
+            }
+            // a new connection changes the list
+            ("liteqube.WifiConnect" | "liteqube.WifiAdd", Some(_)) => {
+                self.call(widget, "liteqube.WifiList");
+                None
+            }
+            (_, Some(_)) => None,
+            ("liteqube.WifiConnect", None) => Some("It did not connect"),
+            ("liteqube.WifiAdd", None) => Some("It did not connect. Is the password right?"),
+            (_, None) => Some("That did not work"),
+        };
+        if let Some((_, panel)) = self.panel.as_mut().filter(|(_, panel)| panel.widget == widget) {
+            panel.problem = problem;
+        }
+        self.redraw()
+    }
+
+    fn handle_x(&mut self, event: XEvent) -> Result<()> {
+        let panel_window = self.panel.as_ref().map(|(window, _)| *window);
+        match event {
+            XEvent::Expose(_) => self.redraw()?,
+            XEvent::ConfigureNotify(event) => {
                 if let Some((_, icon)) = self.icons.iter_mut().find(|(_, icon)| icon.window == event.window) {
                     icon.size = (event.width, event.height);
                     self.redraw()?;
                 }
             }
-            Event::X(XEvent::ClientMessage(message)) if self.display.is_new_tray(&message) => self.dock()?,
-            Event::X(XEvent::DestroyNotify(event)) if Some(event.window) == self.tray => {
+            XEvent::ClientMessage(message) if self.display.is_new_tray(&message) => self.dock()?,
+            XEvent::DestroyNotify(event) if Some(event.window) == self.tray => {
                 // the tray's program has ended; the next one gets new icons
                 self.tray = None;
                 self.remove_icons()?;
                 self.dock()?;
             }
-            Event::X(_) => {}
+            XEvent::KeyPress(press) => self.key_pressed(self.display.key(&press)?)?,
+            // the user has clicked elsewhere, see take_keys
+            XEvent::FocusOut(event) if event.detail != NotifyDetail::POINTER && Some(event.event) == self.panel_icon().map(|icon| icon.window) => {
+                self.close_panel()?
+            }
+            XEvent::ButtonPress(click) if Some(click.event) == panel_window => self.panel_clicked(&click)?,
+            XEvent::ButtonPress(click) => {
+                if let Some((widget, _)) = self.icons.iter().find(|(_, icon)| icon.window == click.event) {
+                    self.icon_clicked(*widget, &click)?;
+                }
+            }
+            XEvent::MotionNotify(event) => self.mouse_at(Some(event.event_y))?,
+            XEvent::LeaveNotify(event) if Some(event.event) == panel_window => self.mouse_at(None)?,
+            XEvent::LeaveNotify(_) => {
+                self.visit += 1;
+                if self.panel.as_ref().is_some_and(|(_, panel)| !panel.clicked) {
+                    self.close_panel()?;
+                }
+            }
+            XEvent::EnterNotify(event) => {
+                if let Some((widget, _)) = self.icons.iter().find(|(_, icon)| icon.window == event.event) {
+                    self.visit += 1;
+                    let (widget, visit, queue) = (*widget, self.visit, self.queue.clone());
+                    thread::spawn(move || {
+                        thread::sleep(REST);
+                        let _ = queue.send(Event::Resting { widget, visit });
+                    });
+                }
+            }
+            _ => {}
         }
         Ok(())
+    }
+
+    fn icon_clicked(&mut self, widget: Widget, click: &ButtonPressEvent) -> Result<()> {
+        let volume = self.status.sound.volume;
+        match (widget, click.detail) {
+            (Widget::Sound, WHEEL_UP) => self.set_volume((volume + VOLUME_STEP).min(100))?,
+            (Widget::Sound, WHEEL_DOWN) => self.set_volume(volume.saturating_sub(VOLUME_STEP).max(VOLUME_STEP))?,
+            (Widget::Sound, MIDDLE) => {
+                self.call(widget, if self.status.sound.muted { "liteqube.SoundVolume+UNMUTE" } else { "liteqube.SoundVolume+MUTE" });
+            }
+            (_, LEFT | RIGHT) => {
+                self.visit += 1;
+                let close = self.panel.as_ref().is_some_and(|(_, panel)| panel.widget == widget && panel.clicked);
+                self.close_panel()?;
+                if !close {
+                    self.open_panel(widget, true)?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn open_panel(&mut self, widget: Widget, clicked: bool) -> Result<()> {
+        let size = self.settings.get("font-size").parse().unwrap_or(FONT_SIZE);
+        self.look = Some(Look {
+            text: self.color("menu-text", 0x2e3436),
+            paper: self.color("menu-background", 0xf6f5f4),
+            letters: Letters::new(self.settings.get("font"), size.clamp(6.0, 60.0))?,
+        });
+        // what we know may be old
+        self.ask(widget);
+        if widget == Widget::Wifi && clicked {
+            self.call(widget, "liteqube.WifiList");
+        }
+        let panel = Panel::new(widget, clicked);
+        let canvas = self.draw_panel(&panel);
+        if let Some((_, icon)) = self.icons.iter().find(|(of, _)| *of == widget) {
+            let window = self.display.open_menu(&format!("{widget:?}"), icon, (canvas.width as u16, canvas.height as u16))?;
+            if clicked {
+                self.display.take_keys(icon)?;
+            }
+            self.panel = Some((window, panel));
+        }
+        Ok(())
+    }
+
+    fn close_panel(&mut self) -> Result<()> {
+        self.look = None;
+        self.panel.take().map_or(Ok(()), |(window, _)| self.display.close(window))
+    }
+
+    /// The icon that the open menu belongs to
+    fn panel_icon(&self) -> Option<&Icon> {
+        let (_, panel) = self.panel.as_ref()?;
+        self.icons.iter().find(|(widget, _)| *widget == panel.widget).map(|(_, icon)| icon)
+    }
+
+    fn draw_panel(&self, panel: &Panel) -> Canvas {
+        let rows = panel.rows(&self.status, self.settings.get("vpn-profiles"));
+        self.look.as_ref().map_or(Canvas::new(1, 1, 0), |look| panel.draw(&rows, look))
+    }
+
+    fn panel_clicked(&mut self, click: &ButtonPressEvent) -> Result<()> {
+        let (Some((_, panel)), Some(look)) = (&mut self.panel, &self.look) else { return Ok(()) };
+        if click.detail == WHEEL_UP || click.detail == WHEEL_DOWN {
+            panel.scroll(click.detail == WHEEL_DOWN);
+            return self.redraw();
+        }
+        let widget = panel.widget;
+        let rows = panel.rows(&self.status, self.settings.get("vpn-profiles"));
+        let action = look.row_at(&rows, click.event_y).and_then(|row| panel::action(&rows[row]));
+        if click.detail != LEFT || action.is_none() {
+            return Ok(());
+        }
+        let volume = look.volume_at(click.event_x);
+        panel.problem = None;
+        match action {
+            Some(Action::Call(service)) => self.call(widget, &service),
+            Some(Action::LookAgain) => {
+                panel.networks = None;
+                self.call(widget, "liteqube.WifiList");
+            }
+            Some(Action::AskPassword(network)) => {
+                panel.join = Some(Join { network, password: String::new(), visible: false });
+            }
+            Some(Action::ShowPassword) => {
+                if let Some(join) = &mut panel.join {
+                    join.visible = !join.visible;
+                }
+            }
+            Some(Action::Join) => self.join()?,
+            Some(Action::Back) => panel.join = None,
+            Some(Action::Volume) => self.set_volume(volume)?,
+            None => {}
+        }
+        self.redraw()
+    }
+
+    fn key_pressed(&mut self, key: Key) -> Result<()> {
+        let join = self.panel.as_mut().and_then(|(_, panel)| panel.join.as_mut());
+        match (key, join) {
+            (Key::Escape, _) => return self.close_panel(),
+            (Key::Character(c), Some(join)) if join.password.len() < 63 => join.password.push(c),
+            (Key::Backspace, Some(join)) => {
+                join.password.pop();
+            }
+            (Key::Enter, Some(join)) if join.is_ready() => self.join()?,
+            _ => {}
+        }
+        self.redraw()
+    }
+
+    /// Connect to the network that a password was asked for. The password goes through a pipe: on a
+    /// command line other programs could read it.
+    fn join(&mut self) -> Result<()> {
+        if let Some(join) = self.panel.as_mut().and_then(|(_, panel)| panel.join.take()) {
+            self.call_with(Widget::Wifi, "liteqube.WifiAdd", join.message());
+        }
+        Ok(())
+    }
+
+    /// Light up the row under the mouse
+    fn mouse_at(&mut self, y: Option<i16>) -> Result<()> {
+        let (Some((_, panel)), Some(look)) = (&mut self.panel, &self.look) else { return Ok(()) };
+        let rows = panel.rows(&self.status, self.settings.get("vpn-profiles"));
+        let row = y.and_then(|y| look.row_at(&rows, y));
+        if panel.under_mouse == row {
+            return Ok(());
+        }
+        panel.under_mouse = row;
+        self.redraw()
+    }
+
+    fn set_volume(&mut self, volume: u8) -> Result<()> {
+        if self.status.sound.known {
+            // show it at once; core-sound will tell us what it became
+            self.status.sound.volume = volume;
+            self.volume.next = Some(volume);
+            self.send_volume();
+        }
+        self.redraw()
+    }
+
+    fn send_volume(&mut self) {
+        if let Some(volume) = self.volume.next.take_if(|_| !self.volume.calling) {
+            self.volume.calling = true;
+            self.call(Widget::Sound, &format!("liteqube.SoundVolume+{volume}"));
+        }
     }
 
     /// Put the icons into the tray, unless they are there already or there is no tray yet
@@ -170,6 +448,7 @@ impl App {
         if tray.is_none() || tray == self.tray {
             return Ok(());
         }
+        self.close_panel()?;
         self.remove_icons()?;
         self.tray = tray;
         for widget in self.settings.widgets() {
@@ -199,6 +478,11 @@ impl App {
             self.display.set_title(icon.window, &self.status.describe(*widget))?;
             self.display.show(icon, &canvas)?;
         }
+        if let (Some((window, panel)), Some(icon)) = (&self.panel, self.panel_icon()) {
+            let canvas = self.draw_panel(panel);
+            self.display.resize_menu(*window, icon, (canvas.width as u16, canvas.height as u16))?;
+            self.display.paint(*window, &canvas)?;
+        }
         Ok(())
     }
 
@@ -220,10 +504,15 @@ impl App {
 
     /// Make a qrexec call to a widget's qube, without waiting for it
     fn call(&self, widget: Widget, service: &str) {
+        self.call_with(widget, service, String::new());
+    }
+
+    /// The same, and send it this text
+    fn call_with(&self, widget: Widget, service: &str, input: String) {
         let (qube, service) = (self.settings.qube(widget).to_string(), service.to_string());
         let queue = self.queue.clone();
         thread::spawn(move || {
-            let output = call_and_wait(&qube, &service).ok();
+            let output = call_and_wait(&qube, &service, &input).ok();
             let _ = queue.send(Event::Answer { widget, service, output });
         });
     }
@@ -232,16 +521,18 @@ impl App {
     fn notify(&self, text: &str) {
         let text: String = text.chars().map(|c| if c.is_ascii_alphanumeric() || ".-".contains(c) { c } else { '_' }).collect();
         thread::spawn(move || {
-            let _ = call_and_wait("dom0", &format!("liteqube.Message+{text}"));
+            let _ = call_and_wait("dom0", &format!("liteqube.Message+{text}"), "");
         });
     }
 }
 
 /// Run the script that makes qrexec calls: lq-tray-call QUBE SERVICE[+ARGUMENT]. Of what the qube
 /// answers we take 16 KiB at most.
-fn call_and_wait(qube: &str, service: &str) -> Result<String> {
+fn call_and_wait(qube: &str, service: &str, input: &str) -> Result<String> {
     let script = env::current_exe()?.with_file_name("lq-tray-call");
-    let mut call = Command::new(script).args([qube, service]).stdin(Stdio::null()).stdout(Stdio::piped()).spawn()?;
+    let mut call = Command::new(script).args([qube, service]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
+    // a call that ends without reading it is no error of ours
+    let _ = call.stdin.take().unwrap().write_all(input.as_bytes());
     let mut output = Vec::new();
     // reading ends here, so a qube that sends more is cut off
     call.stdout.take().unwrap().take(16 * 1024).read_to_end(&mut output)?;
