@@ -219,8 +219,14 @@ qvm-service)        # --enable QUBE SERVICE
     put "$2" "feature-service.$3" 1
     ;;
 
-qvm-tags)           # QUBE list
-    get "$1" tags
+qvm-tags)           # QUBE list, QUBE add TAG, QUBE del TAG
+    need "$1"
+    case "$2" in
+        list) get "$1" tags || true ;;
+        add) put "$1" tags "$(get "$1" tags | grep -vx "$3" ; echo "$3")" ;;
+        del) put "$1" tags "$(get "$1" tags | grep -vx "$3")" ;;
+        *) die "unexpected: $*" ;;
+    esac
     ;;
 
 qvm-ls)
@@ -229,7 +235,7 @@ qvm-ls)
         *NAME,NETVM)
             for D in "${QUBES}"/* ; do
                 Q="${D##*/}"
-                case "$*" in *"--tags anon-vm"*) [ "$(get "${Q}" tags)" = anon-vm ] || continue ;; esac
+                case "$*" in *"--tags anon-vm"*) get "${Q}" tags | grep -qx anon-vm || continue ;; esac
                 echo "${Q}|$(get "${Q}" netvm)"
             done ;;
         *) die "unexpected: $*" ;;
