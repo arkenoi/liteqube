@@ -3,6 +3,26 @@
 PROGRAM="$(basename "${0}")"
 QUBE_KEYS="core-keys"
 QUBE_VPN="core-vpn"
+QUBE_WG="core-vpn-u"
+
+# Ask the WireGuard unikernel. It answers dom0 only.
+wg() {
+    qvm-run --quiet ${2} --pass-io --no-gui --no-color-output --service ${QUBE_WG} "liteqube.${1}"
+}
+
+case "${1}" in
+    wg)
+        if [ $# -eq 2 ] ; then
+            wg "VpnConnect+${2}" --autostart
+            exit
+        fi ;;
+    wg-disconnect)
+        wg VpnDisconnect --no-autostart
+        exit ;;
+    wg-status)
+        wg VpnStatus --no-autostart
+        exit ;;
+esac
 
 if [ $# -lt 2 ] ; then
     echo "Usage: ${PROGRAM} <connection-type> <connection-options>"
@@ -24,6 +44,15 @@ if [ $# -lt 2 ] ; then
     echo "    extension is used as connection config file."
     echo "    Only password authentication is supported at this time,"
     echo "    password will be requested from ${QUBE_KEYS} qube."
+    echo ""
+    echo "  wg: ${PROGRAM} wg profile"
+    echo "    Connect ${QUBE_WG}, the WireGuard unikernel, with 'profile.conf'"
+    echo "    from ${QUBE_KEYS} qube. Until it is connected, the qubes behind"
+    echo "    it have no network."
+    echo ""
+    echo "  wg-disconnect, wg-status: ${PROGRAM} wg-status"
+    echo "    Close its tunnel, which leaves the qubes behind it without"
+    echo "    network; or show the tunnel's state and counters."
     exit 1
 fi
 
