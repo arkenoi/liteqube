@@ -1450,7 +1450,7 @@ def manifest(det):
         m['bins'] = ['lq-remote']
         m['packages'] = ['freerdp3-x11', 'xtightvncviewer', 'pipewire', 'pipewire-pulse', 'wireplumber',
                          'pipewire-qubes']
-        m['rules'] = _setup_permissions(VM['RDP'], 'xorg', 'password', 'ssh')
+        m['rules'] = _setup_permissions(VM['RDP'], 'xorg', 'password', 'ssh', 'serverkey')
         m['features'] = [VM['RDP']]
         m['prefs'] = {VM['RDP']: ('pvh', 384)}
 
