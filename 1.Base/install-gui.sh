@@ -18,6 +18,20 @@ if ! vm_exists "${VM_GUI}" ; then
     # them the first start would put the clone's own files into quarantine.
     vm_shutdown "${VM_CORE}"
     qvm-clone --class TemplateVM "${VM_CORE}" "${VM_GUI}"
+    # On an existing installation /etc/protect also has the files of the other qubes, WiFi passwords
+    # among them. They have no place in qubes with windows. A deleted file can still be read from the
+    # disk, so overwrite them first.
+    qvm-start --quiet --skip-if-running "${VM_GUI}"
+    push_command "${VM_GUI}" "/bin/sh -e" <<'EOF'
+mount / -o rw,remount
+cd /etc/protect
+for F in template.* checksum.* whitelist.* settings.* ; do
+    case "${F#*.}" in
+        ALL|debian-core*|gui-*|"*") ;;
+        *) find "${F}" -type f -exec shred {} + ; rm -rf "${F}" ;;
+    esac
+done
+EOF
 else
     message "VM ${YELLOW}${VM_GUI}${PREFIX} ALREADY EXISTS"
 fi
