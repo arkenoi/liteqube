@@ -247,7 +247,9 @@ tell_tor() {
         *) n=$d ;;
     esac
     print -r -- "$n" > "$RUN/ap"
-    if [[ -n $n && $n != "$TORAP" ]] && call "$TOR" "liteqube.TorSetAP+$n" ; then TORAP=$n ; fi
+    # noted before the call: a halted core-tor may refuse it (when Tor is the unikernel),
+    # and asks for the name itself when it starts
+    if [[ -n $n && $n != "$TORAP" ]] ; then TORAP=$n ; call "$TOR" "liteqube.TorSetAP+$n" ; fi
 }
 
 # qubes-wifi-mac cannot make these itself: it calls "mv -n", which OpenBSD does not
