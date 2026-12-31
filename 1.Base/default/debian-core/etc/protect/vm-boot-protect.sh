@@ -123,11 +123,20 @@ quarantine(){
     fi
     if mv "${__QRN_FILE__}" "${QUARANTINE_DIR}" ; then
         echo "Quarantined ${__QRN_FILE__}"
+        # Makes /etc/rc.local tell dom0
+        : > /run/liteqube-quarantined
         return 0
     else
         set_aside "${__QRN_FILE__}"
         return
     fi
+}
+
+# Is this file an old version of ours? When an update replaces a file in template.*, it adds the
+# SHA256 of the version before to the file "replaced"
+replaced_by_update(){
+    [ -f "${1}" ] && [ ! -L "${1}" ] && [ -f "${BASEDIR}/replaced" ] || return 1
+    grep -qxF "$(sha256sum < "${1}" | cut -d" " -f1)" "${BASEDIR}/replaced"
 }
 
 # Deploy file
@@ -136,7 +145,10 @@ deploy(){
     __DPL_TARGET__="${2}"
     if [ -e "${__DPL_TARGET__}" ] || [ -L "${__DPL_TARGET__}" ] ; then
         find "${__DPL_TARGET__}" | xargs chattr -d -f -i
-        if ! quarantine "${__DPL_TARGET__}" ; then
+        # Nothing was tampered with, so no quarantine and no alarm
+        if replaced_by_update "${__DPL_TARGET__}" && rm -f "${__DPL_TARGET__}" ; then
+            echo "Updating ${__DPL_TARGET__}"
+        elif ! quarantine "${__DPL_TARGET__}" ; then
             if ! mv "${__DPL_TARGET__}" "${__DPL_TARGET__}.$(date +%s%N)" ; then
                 error "ERROR: Failed to deploy ${__DPL_TARGET__}"
                 UNSAFE="Yes"
@@ -187,6 +199,14 @@ check "${ACTIVE}" || exit 0
 
 # Turn on debug if required
 check "${DEBUG}" && set -x
+
+# Only once in each start of the qube. Later the disk is in use, which would look like a broken disk here, and
+# withhold() would take /rw away from the running qube. /run is empty at every start, whatever is on the disk
+if [ -e /run/liteqube-boot-check-done ] ; then
+    echo "The check has already run in this start of the qube"
+    exit 1
+fi
+: > /run/liteqube-boot-check-done
 
 # Mount private volume
 [ -b "${DEVICE}" ] || error "ERROR: Block device ${DEVICE} not found" exit

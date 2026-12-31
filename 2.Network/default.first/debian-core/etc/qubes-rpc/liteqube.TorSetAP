@@ -10,46 +10,51 @@ TORSAVE="/rw/config/tor/var-lib"
 TORRC="/run/torrc"
 TEMPLATE="/etc/tor/torrc"
 
+# The name of an access point becomes a folder in TORSAVE. It comes from core-net, or from a file that the boot check
+# doesn't look into, so allow only what can be a name there. A link in its place would lead to some other folder
+usable_name()
+{
+    case "${1}" in
+        "" | . | .. | *[!A-Za-z0-9_.+-]*) return 1 ;;
+    esac
+    [ ! -L "${TORSAVE}/${1}" ] || /bin/rm -f "${TORSAVE}/${1}"
+}
+usable_name "$1" || exit 1
+
+# One at a time: core-net can call twice at the start, and the second call would save what the first has emptied
+exec 7>/run/liteqube-tor-set-ap
+/usr/bin/flock 7
+
 # Where are we now?
 [ -e "${APFILE}" ] || touch "${APFILE}"
 AP=$(cat "${APFILE}")
+usable_name "${AP}" || AP=""
 
-if [ -z "$1" ] ; then
+if ! [ x"${AP}" = x"$1" ] ; then
     /bin/systemctl stop tor
+    #[ -e "${TORRC}" ] && rm -f "${TORRC}"
+    #if [ -e "${OBFS4}" ] ; then
+    #    /bin/ln -s "${TEMPLATE}.obfs4" "${TORRC}"
+    #    /usr/bin/qrexec-client-vm dom0 alte.SignalTor+501
+    #else
+    #    /bin/ln -s "${TEMPLATE}.direct" "${TORRC}"
+    #    /usr/bin/qrexec-client-vm dom0 alte.SignalTor+500
+    #fi
+
+    # Save Tor's files, the guards among them, for the next time in the old network. Not what Tor has downloaded:
+    # that is large, and Tor downloads it again
+    /bin/rm -rf "${TORLIB}"/cached-*
     if ! [ -z "${AP}" ] ; then
-        if ! [ -e "${TORSAVE}/${AP}" ] ; then
-            /bin/mkdir --mode=700 "${TORSAVE}/${AP}"
-            /bin/chown debian-tor:debian-tor "${TORSAVE}/${AP}"
-        fi
-        /bin/rm -rf "${TORSAVE}/${AP}"/*
+        /bin/rm -rf "${TORSAVE}/${AP}"
+        /bin/mkdir --mode=700 "${TORSAVE}/${AP}"
         /bin/cp -a "${TORLIB}"/* "${TORSAVE}/${AP}"
-        /bin/rm -rf "${TORLIB}"/*
-        /bin/rm -rf "${APFILE}"
     fi
-    /sbin/shutdown +1
-else
-    /sbin/shutdown -c
-    if ! [ x"${AP}" = x"$1" ] ; then
-        /bin/systemctl stop tor
-        #[ -e "${TORRC}" ] && rm -f "${TORRC}"
-        #if [ -e "${OBFS4}" ] ; then
-        #    /bin/ln -s "${TEMPLATE}.obfs4" "${TORRC}"
-        #    /usr/bin/qrexec-client-vm dom0 alte.SignalTor+501
-        #else
-        #    /bin/ln -s "${TEMPLATE}.direct" "${TORRC}"
-        #    /usr/bin/qrexec-client-vm dom0 alte.SignalTor+500
-        #fi
-        /bin/rm -rf "${TORLIB}"/*
-        echo "$1" > "${APFILE}"
-        /bin/chmod 0600 "${APFILE}"
-        if ! [ -d "${TORSAVE}/$1" ] ; then
-            /bin/mkdir --mode=700 "${TORSAVE}/$1"
-            /bin/chown debian-tor:debian-tor "${TORSAVE}/$1"
-        fi
-        /bin/cp -a "${TORSAVE}/$1"/* "${TORLIB}"
-    fi
-    /bin/systemctl enable tor
-    /bin/systemctl start tor
-    /bin/systemctl enable liteqube-tor-shutdown
-    /bin/systemctl start liteqube-tor-shutdown
+    /bin/rm -rf "${TORLIB}"/*
+
+    /bin/rm -rf "${APFILE}"
+    echo "$1" > "${APFILE}"
+    /bin/chmod 0600 "${APFILE}"
+    [ ! -d "${TORSAVE}/$1" ] || /bin/cp -a "${TORSAVE}/$1"/* "${TORLIB}"
 fi
+/bin/systemctl enable tor
+/bin/systemctl start tor
