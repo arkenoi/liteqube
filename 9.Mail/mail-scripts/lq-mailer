@@ -41,11 +41,9 @@ TIMEOUT = 120
 RECEIVE_DIR = '/home/user/.mail/maildir'
 
 
-import asyncore
 import mailbox
 import os
 import os.path
-import smtpd
 import socketserver
 import subprocess
 import sys
@@ -61,17 +59,53 @@ def thread_mailer(command):
 
 
 def thread_smtp(host, port):
-    class SMTP(smtpd.SMTPServer):
-        def process_message(self, peer, sender, recipients, message, **kwargs):
+    class MySMTPHandler(socketserver.StreamRequestHandler):
+        def reply(self, text):
+            self.wfile.write(text.encode() + b'\r\n')
+
+        def read_message(self):
+            lines = []
+            for line in self.rfile:
+                if line == b'.\r\n':
+                    return b''.join(lines).replace(b'\r\n', b'\n')
+                # The mail reader doubles a dot at the beginning of a line
+                lines.append(line[1:] if line.startswith(b'.') else line)
+            # The connection broke in the middle of the message
+            return None
+
+        def send(self, message):
             try:
-                result = subprocess.run(SEND_COMMAND, input = message, timeout = TIMEOUT).returncode
-                return None if result == 0 else '554 Temporary failure sending mail'
+                return subprocess.run(SEND_COMMAND, input = message, timeout = TIMEOUT).returncode == 0
             except:
                 print('ERROR: Sending mail failed', file=sys.stderr)
-                return '554 Temporary failure sending mail'
+                return False
 
-    SMTP((host, port), None)
-    asyncore.loop()
+        def handle(self):
+            self.reply('220 lq-mailer smtp server ready')
+            for line in self.rfile:
+                command = line[:4].upper()
+                if command == b'EHLO':
+                    self.reply('250-lq-mailer')
+                    self.reply('250 8BITMIME')
+                elif command in [b'HELO', b'MAIL', b'RCPT', b'RSET', b'NOOP']:
+                    self.reply('250 OK')
+                elif command == b'DATA':
+                    self.reply('354 End the message with a dot on a line of its own')
+                    message = self.read_message()
+                    if message is None:
+                        return
+                    self.reply('250 OK' if self.send(message) else '554 Temporary failure sending mail')
+                elif command == b'QUIT':
+                    self.reply('221 lq-mailer farewell')
+                    return
+                else:
+                    self.reply('502 unknown command')
+
+    class SMTPServer(socketserver.TCPServer):
+        # Without this, a new start soon after the last one would find the port still taken
+        allow_reuse_address = True
+
+    SMTPServer((host, port), MySMTPHandler).serve_forever()
 
 
 def thread_receiver(maildir_path):
