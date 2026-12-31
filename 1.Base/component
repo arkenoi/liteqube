@@ -1,0 +1,9 @@
+# Read by ../install.sh, in this folder
+TITLE="the template debian-core and the qubes for keys and windows"
+NEEDS=""
+QUBES="${VM_CORE} ${VM_DVM} ${VM_XORG} ${VM_KEYS}"
+
+component_check()
+{
+    vm_exists "${VM_BASE}" || note "${VM_BASE} will be downloaded"
+}
