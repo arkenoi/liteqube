@@ -13,7 +13,7 @@ fllesystem control, the rest is optional. Also you may reduce networking qube fu
 If you have USB audio, install 7.Audio also, but it was significantly less tested.
 Downsides: you will lose most of the fancy widgets, including the volume control and network icon. I will do my best to bring it back soon.
 
-Unpack to dom0, go to 1.Base, 2.Network and 3.USB and run install.sh script there, in that sequence. If anything fails, run uninstall.sh and retry,
+Unpack to dom0 and run `./install.sh base network usb`. If anything fails, run uninstall.sh in the folder it names and retry,
 maybe you need to restart your firewall vm to restore network connectivity.
 
 Liteqube was created by Alex Barinov in 2017 to run Qubes on a rather low-spec GPD Win 2 (Core m3-7Y30, 8Gb RAM). Taking 2Gb of RAM to run dom0 and fully torified set of services, it allowed me to use a device with 8GB of RAM quite comfortably.
@@ -71,8 +71,8 @@ Here is how this level of efficiency is achieved:
 ### How to install:
  1. Download liteqube-0.98.tar.gz [here:](https://github.com/arkenoi/liteqube/releases/tag/0.98).
  2. Transfer it to dom0 and unpack to a folder of your choice.
- 3. Go to '1.Base' folder, review, edit / change settings as needed and run `install.sh` script there.
- 4. Once base system is installed, proceed with installation of the components you need from other folders.
+ 3. Review the settings of the components you want and change them as needed. They are at the top of `install.sh` in the folder of the component, or in its `settings-installer.sh`.
+ 4. Run `./install.sh`. It asks which components you want, adds the ones they need, and checks all of them before it changes anything. `./install.sh --check` only checks. You can run it again later to add components. The `install.sh` scripts in the folders still work on their own, if you prefer to go step by step.
  5. All components have `uninstall.sh` script to remove all the qubes created. The uninstall scripts are to be run in the reverse order with base uninstall to be run last, it will remove any remmants of Liteqube.
  6. All components have `custom` folder that allows you to automate installation customisation. There is a `README.md` file is these folders helping you to create a custom install overlay.
 
@@ -126,7 +126,7 @@ Here is a detailed description of the installation process (if needed) and qubes
 ### Base
 The foundation of Liteqube is debian-core qube. This is the only TemplateVM used, which makes system updates easy by limiting it to a single qube update. debian-core has a minimised package set (smaller than debian-minimal) and therefore minimal footprint and attack surface.
 
-Liteqube uses custom qube templating service called 'liteqube-vm-template', it is heavily inspired by [vm-boot-protect](https://github.com/tasket/Qubes-VM-hardening). This service recreates specified qube configuration early at boot stage, as described in `/etc/protect` folder, and also quarantines (to `/rw/QUARANTINE`) or deletes any files not fitting the described configuration. In case of quarantine you will see a 'Files quarantined' notification during qube start.
+Liteqube uses custom qube templating service called 'liteqube-vm-template', it is heavily inspired by [vm-boot-protect](https://github.com/tasket/Qubes-VM-hardening). This service recreates specified qube configuration early at boot stage, as described in `/etc/protect` folder, and also quarantines (to `/rw/QUARANTINE`) or deletes any files not fitting the described configuration. In case of quarantine you will see a 'Files quarantined' notification during qube start. A file that only `upgrade.sh` has replaced is not reported: the qube gets the new version without a quarantine.
 
 Most qubes based on debian-core run headless. To run a shell when needed, a qube called core-xorg is created and other qubes can use it to show graphical apps (mainly terminal) to the user using split-xorg mechanism. `lq-xterm` script is put into dom0 to seamlessly run a terminal in any of Liteqube vms, headless or not.
 
@@ -161,7 +161,7 @@ What fw-tor cannot shield is what it has to pass: every connection the qubes ope
 
 core-tor drops anything a qube sends from an address other than its own, as every Qubes netvm does, and as a backstop never answers through its uplink: a forged source address cannot make it send a reply to the clearnet. (Before this release its rc.local's nft flush removed Qubes' anti-spoofing rules, so a qube attached to core-tor directly, until now only a Whonix workstation, could have done that.)
 
-core-tor-u (qubes-mirage-tor v0.2.0, the image `MIRAGE_TOR_RELEASE` pins) gives each client at most half of each limit: connections, streams, circuits, circuit builds and queued data. Its DNS name table and its TCP stack's out-of-order total have no per-client share. It serves Whonix's SOCKS ports with core-tor's isolation flags, but not Whonix's HTTP CONNECT ports or the control port, so Whonix workstations stay on core-tor. v0.1.0, the image pinned before, had totals only, and SOCKS on 9050 only; `upgrade.sh` replaces it.
+core-tor-u (qubes-mirage-tor v0.3.0, the image `MIRAGE_TOR_RELEASE` pins) gives each client at most half of each limit: connections, streams, circuits, circuit builds and queued data. Its DNS name table and its TCP stack's out-of-order total have no per-client share. It serves Whonix's SOCKS ports with core-tor's isolation flags, but not Whonix's HTTP CONNECT ports or the control port, so Whonix workstations stay on core-tor. It opens onion sites, which the torified apt sources and dom0 updates need; v0.2.0, the image pinned before, refused them. v0.1.0 had totals only, and SOCKS on 9050 only. `upgrade.sh` replaces both.
 
 So: attach qubes that must not be linked to the Tor qube directly. Put behind fw-tor only qubes that may share circuits and want its rules or its shield. Whonix workstations always attach to core-tor directly (see below). An fw-tor from an earlier install is kept by the installer, with the qubes behind it, and `upgrade.sh --check` names them; to give one of them circuits of its own: `qvm-prefs <qube> netvm core-tor` (or `core-tor-u`). To remove fw-tor once nothing uses it: `qvm-remove fw-tor`.
 
@@ -232,12 +232,23 @@ To automatically check mail every 30 minutes (configurable), a systemd user serv
 Liteqube mail support also includes a replacement for split-gpg pre-configured to work with core-keys.
 
 ### Templating mechanism
-This is the key service allowing Liteqube to run different disposable qubes off the same template. It runs very early on boot and checks private partition to ensure it contains only the files needed. Any file not fitting the configuration is put into quarantine or deleted.
+This is the key service allowing Liteqube to run different disposable qubes off the same template. It runs very early on boot and checks private partition to ensure it contains only the files needed. Any file not fitting the configuration is put into quarantine or deleted. If a file can't be quarantined, or the check fails in another way, you will see a 'Boot check had errors' notification. If the private disk is damaged, full or can't be cleaned, the qube starts without it, with only Liteqube's own files in `/rw`. The disk is then `/dev/xvdb.unsafe` in the qube: repair it with `fsck.ext4 /dev/xvdb.unsafe` or mount it to make room, then restart the qube.
 Setup is driven by `/etc/protect` folder that has 4 components:
  - Main script `vm-boot-protect.sh`, and per-vm `settings.<vm name>` is where you can set global or vm-specific settings. Main script is reasonably well-documented.
  - File dispatcher: `template.ALL` and `template.<qube name>` hold files that shall be present in `/rw` folder. Permissions and content of the files/folders will be set exactly as in `/etc/protect` folder. Qube-specific files take precedence over `template.ALL` files.
  - File checker: `checksum.ALL` and `checksum.<vm name>` hold checksums of the files that shall be present in `/rw` folder but cannot be held in debian-core for confidentiality reasons. Permissions of the files/folders will be set exactly as in `/etc/protect` folder. Each checksum file contains 2 lines, sha256 and sha512 checksum. Vm-specific files take precedence over `checksum.ALL` files.
  - In case you need to ignore a file, it shall be put into `whitelist.<vm name>`. To ignore all files or all dirs in a certain dir, put `.any_file` or `.any_dir` file into a dir.
+
+**What it protects from, and what it doesn't**
+
+The boot check takes away the easy ways to stay in a qube across restarts, such as a changed `rc.local`. That matters for the qubes that keep their private disk: core-keys, core-tor, core-getmail, and core-net if you made it a normal appvm. A disposable qube loses its disk anyway; there the mechanism only delivers the files.
+
+It does not:
+ - check what is inside the files that `whitelist` allows
+ - stop somebody who comes back through the same hole, or what they do while the qube runs
+ - protect debian-core or dom0
+
+So if you think that somebody broke into a qube, don't rely on it: delete the qube, run the installer of that part again, and change the passwords and keys the qube could use.
 
 ### Liteqube RPC API
 

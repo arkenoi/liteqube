@@ -10,15 +10,25 @@ sleep 1
 #/bin/systemctl enable qubes-network
 /bin/systemctl start qubes-network
 
+# A file from core-keys, which shuts itself down when idle: a request that meets it on
+# its way down gets nothing, and the next one starts it again
+get_file()
+{
+	for WAIT in 3 5 5 10 0 ; do
+		qrexec-client-vm core-keys "liteqube.SplitFile+${1}" > "${2}" </dev/null
+		chmod 600 "${2}"
+		[ ! -s "${2}" ] || return 0
+		sleep "${WAIT}"
+	done
+}
+
 if [ -e "/etc/NetworkManager/NetworkManager.conf" ]; then
 	mkdir -p -m 700 /run/liteqube
-	qrexec-client-vm core-keys liteqube.SplitFile+secret_key > /run/liteqube/secret_key
-	chmod 600 /run/liteqube/secret_key
+	get_file secret_key /run/liteqube/secret_key
 
 	for LINK in /etc/NetworkManager/system-connections/* ; do
 	    [ -L "${LINK}" ] || continue
-	    qrexec-client-vm core-keys "liteqube.SplitFile+$(basename ${LINK//[. ]/_})" > "/run/liteqube/$(basename "${LINK}")"
-	    chmod 600 "/run/liteqube/$(basename "${LINK}")"
+	    get_file "$(basename "${LINK//[. ]/_}")" "/run/liteqube/$(basename "${LINK}")"
 	done
 	/bin/rm /run/resolv.conf
 	/bin/ln -s /run/NetworkManager/resolv.conf /run/resolv.conf
