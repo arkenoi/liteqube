@@ -77,6 +77,8 @@ drwxr-xr-x	root	root	./debian-core/etc/protect/checksum.core-keys/home
 drwxr-x---	user	user	./debian-core/etc/protect/checksum.core-keys/home/user
 drwx------	user	user	./debian-core/etc/protect/checksum.core-keys/home/user/.ssh
 -rwx------	root	root	./debian-core/etc/protect/vm-boot-protect.sh
+drwxr-xr-x	root	root	./debian-core/etc/qubes/protected-files.d
+-rw-r--r--	root	root	./debian-core/etc/qubes/protected-files.d/liteqube
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.SplitFile
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.SplitPassword
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.SplitPasswordChecksum
@@ -95,6 +97,8 @@ drwxr-xr-x	root	root	./debian-core/etc/X11
 -rw-r--r--	root	root	./debian-core/lib/systemd/system/liteqube-split-xorg@.service
 -rw-r--r--	root	root	./debian-core/lib/systemd/system/liteqube-split-xorg.socket
 -rw-r--r--	root	root	./debian-core/lib/systemd/system/liteqube-vm-template.service
+drwxr-xr-x	root	root	./debian-core/lib/systemd/system/xendriverdomain.service.d
+-rw-r--r--	root	root	./debian-core/lib/systemd/system/xendriverdomain.service.d/30-liteqube.conf
 lrwxrwxrwx	root	root	./debian-core/root/.bash_profile
 -rw-r-----	root	root	./debian-core/root/.bashrc
 lrwxrwxrwx	user	user	./debian-core/root/.cache
