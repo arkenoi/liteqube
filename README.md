@@ -303,6 +303,10 @@ liteqube.SignalTor to dom0
 Access point changes are also set from core-net to core-tor (liteqube.TorSetAP) On this notification, when access point changes, the service shuts Tor
 down, backs up the guard node configuration and restores AP-specific for new access point if one already exists, to prevent cross-AP fingerprinting.
 
+core-tor-u, the experimental Tor unikernel, does not do this, on purpose. It has no liteqube.TorSetAP and uses the same guard node on every network, so somebody who watches two networks
+can recognise you by it. It also picks a new guard at each start, unless you pin one with `--guard=FINGERPRINT` in its kernelopts. If you need a guard per access point, stay with core-tor.
+core-net calls core-tor in any case, so core-tor still starts when the network changes, even if no qube uses it.
+
 On the first run of Tor service, liteqube.WifiRequestAP is called in opposite direction (from core-tor to core-net), just to prepare initial TorSetAP before Tor
 is initialized.
 liteqube.WifiMonitor and liteqube.TorMonitor are core-net services to initiate SignalWifi and SignalTor updates to dom0 respectively.
