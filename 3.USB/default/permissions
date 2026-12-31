@@ -10,7 +10,7 @@ drwxrwxr-x	root	root	./debian-core/etc/usbguard
 -rw-------	root	root	./debian-core/etc/usbguard/rules.conf
 -rw-------	root	root	./debian-core/etc/usbguard/usbguard-daemon.conf
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.StorageConfig
-drw-r--r--	root	root	./debian-core/etc/udev/rules.d/99-liteqube-amount.rules
+-rw-r--r--	root	root	./debian-core/etc/udev/rules.d/99-liteqube-amount.rules
 -rw-r--r--	root	root	./debian-core/lib/systemd/system/liteqube-amount@.service
 drwxr-xr-x	root	root	./debian-core/lib/systemd/system/pcscd.service.d
 -rw-r--r--	root	root	./debian-core/lib/systemd/system/pcscd.service.d/30_qubes.conf
