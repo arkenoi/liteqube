@@ -198,6 +198,14 @@ check "${ACTIVE}" || exit 0
 # Turn on debug if required
 check "${DEBUG}" && set -x
 
+# Only once in each start of the qube. Later the disk is in use, which would look like a broken disk here, and
+# withhold() would take /rw away from the running qube. /run is empty at every start, whatever is on the disk
+if [ -e /run/liteqube-boot-check-done ] ; then
+    echo "The check has already run in this start of the qube"
+    exit 1
+fi
+: > /run/liteqube-boot-check-done
+
 # Mount private volume
 [ -b "${DEVICE}" ] || error "ERROR: Block device ${DEVICE} not found" exit
 [ -d "${MOUNTPOINT}" ] || mkdir -p "${MOUNTPOINT}" || error "ERROR: Cannot create mountpoint ${MOUNTPOINT}" exit
