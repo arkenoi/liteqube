@@ -14,6 +14,8 @@ vm_fail_if_missing "${VM_CORE}"
 
 if ! vm_exists "${VM_GUI}" ; then
     message "CREATING ${YELLOW}${VM_GUI}"
+    # debian-core has the rules of vm-boot-protect.sh for gui-core already (template.gui-core). Without
+    # them the first start would put the clone's own files into quarantine.
     vm_shutdown "${VM_CORE}"
     qvm-clone --class TemplateVM "${VM_CORE}" "${VM_GUI}"
 else
