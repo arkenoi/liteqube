@@ -239,6 +239,17 @@ Setup is driven by `/etc/protect` folder that has 4 components:
  - File checker: `checksum.ALL` and `checksum.<vm name>` hold checksums of the files that shall be present in `/rw` folder but cannot be held in debian-core for confidentiality reasons. Permissions of the files/folders will be set exactly as in `/etc/protect` folder. Each checksum file contains 2 lines, sha256 and sha512 checksum. Vm-specific files take precedence over `checksum.ALL` files.
  - In case you need to ignore a file, it shall be put into `whitelist.<vm name>`. To ignore all files or all dirs in a certain dir, put `.any_file` or `.any_dir` file into a dir.
 
+**What it protects from, and what it doesn't**
+
+The boot check takes away the easy ways to stay in a qube across restarts, such as a changed `rc.local`. That matters for the qubes that keep their private disk: core-keys, core-tor, core-getmail, and core-net if you made it a normal appvm. A disposable qube loses its disk anyway; there the mechanism only delivers the files.
+
+It does not:
+ - check what is inside the files that `whitelist` allows
+ - stop somebody who comes back through the same hole, or what they do while the qube runs
+ - protect debian-core or dom0
+
+So if you think that somebody broke into a qube, don't rely on it: delete the qube, run the installer of that part again, and change the passwords and keys the qube could use.
+
 ### Liteqube RPC API
 
 **Notification**
