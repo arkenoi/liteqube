@@ -192,7 +192,8 @@ What it does not do:
 - WiFi: only open networks and WPA2 with a passphrase. No WPA3-only networks, no enterprise login, and no 802.11ax speeds.
 - Network names with characters outside printable ASCII are skipped.
 - OpenBSD cannot suspend as a Qubes guest, so `core-net-bsd` is shut down before a suspend and started again after it. Expect a longer wait for the network than with `core-net`.
-- Memory: it gets 512 MB (`BSD_MEM` in `install-openbsd-net.sh`). 256 MB worked in a short test with an Intel AX210, with next to nothing left free; `core-net` has 384 MB.
+- Memory: it gets 512 MB (`BSD_MEM` in `install-openbsd-net.sh`). Under load it had 93 MB left at 384 MB, 34 at 320 and 8 at 256, at the same speed; `core-net` has 384 MB.
+- Its WiFi card shows a new MAC address at each start, so each start takes another address from the router's DHCP. Many restarts within the lease time can use them up.
 - `upgrade.sh` does not know it: run `install-openbsd-net.sh` of the new release again.
 
 ### USB
