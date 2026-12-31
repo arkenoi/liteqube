@@ -10,9 +10,21 @@ TORSAVE="/rw/config/tor/var-lib"
 TORRC="/run/torrc"
 TEMPLATE="/etc/tor/torrc"
 
+# The name of an access point becomes a folder in TORSAVE. It comes from core-net, or from a file that the boot check
+# doesn't look into, so allow only what can be a name there. A link in its place would lead to some other folder
+usable_name()
+{
+    case "${1}" in
+        "" | . | .. | *[!A-Za-z0-9_.+-]*) return 1 ;;
+    esac
+    [ ! -L "${TORSAVE}/${1}" ] || /bin/rm -f "${TORSAVE}/${1}"
+}
+[ -z "$1" ] || usable_name "$1" || exit 1
+
 # Where are we now?
 [ -e "${APFILE}" ] || touch "${APFILE}"
 AP=$(cat "${APFILE}")
+usable_name "${AP}" || AP=""
 
 if [ -z "$1" ] ; then
     /bin/systemctl stop tor
@@ -40,6 +52,7 @@ else
         #    /usr/bin/qrexec-client-vm dom0 alte.SignalTor+500
         #fi
         /bin/rm -rf "${TORLIB}"/*
+        /bin/rm -rf "${APFILE}"
         echo "$1" > "${APFILE}"
         /bin/chmod 0600 "${APFILE}"
         if ! [ -d "${TORSAVE}/$1" ] ; then
