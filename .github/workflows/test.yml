@@ -2,7 +2,7 @@ name: Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, claude/rehearse-install-sh]
   pull_request:
   # an update of Debian or of the Qubes template can break the installation too
   schedule:
