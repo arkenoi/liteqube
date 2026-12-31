@@ -30,18 +30,23 @@ Xvfb "${DISPLAY}" -screen 0 800x600x24 >/dev/null 2>&1 & SCREEN=$!
 sleep 1
 eval "$(dbus-launch --sh-syntax)"
 xfce4-panel --disable-wm-check >/dev/null 2>&1 & PANEL=$!
-sleep 3
 ../lq-tray "${HOME}/conf" & ICONS=$!
-sleep 2
-import -window root -crop 800x40+0+0 +repage xfce.png
 
 # The last field is the place on the screen, such as +64+4. A hidden icon is at +-9999.
+places() { xwininfo -root -tree | grep -E '"(WiFi|Tor|VPN|Sound)' | awk '{ print $NF }' ; }
+# The first start of the panel can take long. An icon that isn't in it yet is at the screen's corner.
+for TRY in $(seq 30) ; do
+    [ "$(places | grep -cvE '^\+0\+0$|-')" -eq 4 ] && break
+    sleep 1
+done
+import -window root -crop 800x40+0+0 +repage xfce.png
+
 FAILED=0
-PLACES="$(xwininfo -root -tree | grep -E '"(WiFi|Tor|VPN|Sound)' | awk '{ print $NF }')"
+PLACES="$(places)"
 for ICON in 1 2 3 4 ; do
     PLACE="$(echo "${PLACES}" | sed -n "${ICON}p")"
     case "${PLACE}" in
-        ""|*-*) echo "FAILED  icon ${ICON} is on the panel: ${PLACE}" ; FAILED=1 ;;
+        ""|*-*|+0+0) echo "FAILED  icon ${ICON} is on the panel: ${PLACE}" ; FAILED=1 ;;
         *)      echo "ok      icon ${ICON} is on the panel: ${PLACE}" ;;
     esac
 done
