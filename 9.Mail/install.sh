@@ -40,6 +40,7 @@ setup_permissions "${VM_SENDMAIL}" xorg password gpg
 add_permission "MailSend" "${MAIL_QUBE}" "${VM_SENDMAIL}" "ask default_target=${VM_SENDMAIL}"
 dom0_install_command lq-mail
 dom0_install_command lq-addkey
+dom0_install_command lq-pin-getmailrc
 if [ -n "$MAIL_CHECK_INTERVAL" ] ; then
     cat "./dom0-scripts/liteqube-checkmail.service" | sed "s/XXX/$MAIL_CHECK_INTERVAL/g" | sudo tee /lib/systemd/user/liteqube-checkmail.service >/dev/null
     systemctl --user enable liteqube-checkmail 2>/dev/null
@@ -73,6 +74,11 @@ for I in 1 2 3 4 5 6 7 8 9 10 ; do
         message "RECEIVER_${1} has incorrect format"
         exit 1
     fi
+    # From an earlier installation, maybe with your changes. It is immutable, so it can't be written either
+    if push_command "${VM_GETMAIL}" "[ -e '/home/user/getmail/${2}/getmailrc' ]" ; then
+        message "KEEPING getmailrc OF ${YELLOW}${2}"
+        continue
+    fi
     push_command "${VM_GETMAIL}" "mkdir /home/user/getmail/${2}" || true
     push_command "${VM_GETMAIL}" "chmod 0700 /home/user/getmail/${2}"
     echo "[retriever]${RETURN}type = Simple${5}Retriever${RETURN}server = ${3}${RETURN}port = ${4}${RETURN}username = ${6}${RETURN}password_command = ('cat',)${RETURN}${RETURN}[destination]${RETURN}type = Mboxrd${RETURN}path = /home/user/getmail/mailbox.mbox${RETURN}${RETURN}[options]${RETURN}verbose = 0${RETURN}read_all = True${RETURN}delete = False${RETURN}delivered_to = False${RETURN}" | \
@@ -80,6 +86,9 @@ for I in 1 2 3 4 5 6 7 8 9 10 ; do
     push_command "${VM_GETMAIL}" "chmod 0600 /home/user/getmail/${2}/getmailrc"
     push_command "${VM_GETMAIL}" "chown -R user:user /home/user/getmail/${2}"
 done
+
+message "ALLOWING ONLY THESE getmailrc FILES IN ${YELLOW}${VM_GETMAIL}"
+sh ./dom0-scripts/lq-pin-getmailrc "${VM_GETMAIL}"
 
 push_command "${VM_GETMAIL}" "rm -rf /rw/QUARANTINE"
 qvm-shutdown --quiet --wait --force "${VM_GETMAIL}"

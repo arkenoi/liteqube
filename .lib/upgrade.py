@@ -1474,7 +1474,7 @@ def manifest(det):
     if '9.Mail' in det['modules']:
         m = module('9.Mail')
         m['payload'] = ['default']
-        m['bins'] = ['lq-mail', 'lq-addkey']
+        m['bins'] = ['lq-mail', 'lq-addkey', 'lq-pin-getmailrc']
         m['packages'] = ['getmail6', 'msmtp']
         m['rules'] = (_setup_permissions(VM['GETMAIL'], 'xorg', 'password') +
                       [('liteqube.SignalMail', VM['GETMAIL'], 'dom0', 'allow'),

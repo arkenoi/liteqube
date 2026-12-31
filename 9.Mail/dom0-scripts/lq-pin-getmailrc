@@ -1,0 +1,37 @@
+#!/bin/sh
+# Allows the getmailrc files in core-getmail as they are now, and no other version of them.
+# Run it in dom0 after you change one, while core-getmail is still running. Otherwise the change goes to
+# quarantine when core-getmail starts the next time.
+
+GETMAIL="${1:-core-getmail}"
+TEMPLATE="$(qvm-prefs "${GETMAIL}" template)" || exit 1
+
+as_root()
+{
+    qvm-start --quiet --skip-if-running "${1}"
+    qrexec-client -d "${1}" root:"${2}"
+}
+
+# One line for each account: name, sha256, sha512. The template checks it, because core-getmail may be compromised
+as_root "${GETMAIL}" '
+    cd /home/user/getmail && for FILE in */getmailrc ; do
+        [ ! -f "${FILE}" ] || echo "${FILE%/*} $(sha256sum < "${FILE}" | cut -d" " -f1) $(sha512sum < "${FILE}" | cut -d" " -f1)"
+    done' </dev/null |
+as_root "${TEMPLATE}" "
+    HOME_DIR='/etc/protect/checksum.${GETMAIL}/home/user'"'
+    rm -rf "${HOME_DIR}/getmail"
+    while read -r ACCOUNT SHA256 SHA512 ; do
+        case "${ACCOUNT}${SHA256}${SHA512}" in
+            .* | *[!A-Za-z0-9_.@+-]*) echo "Skipped an account with an unusual name" ; continue ;;
+        esac
+        mkdir -p "${HOME_DIR}/getmail/${ACCOUNT}"
+        printf "%s\n" "${SHA256}" "${SHA512}" > "${HOME_DIR}/getmail/${ACCOUNT}/getmailrc"
+        echo "Allowed getmailrc of ${ACCOUNT}"
+    done
+    [ -d "${HOME_DIR}/getmail" ] || exit 1
+    # The boot check sets the owners and permissions in core-getmail as they are here
+    chown -R user:user "${HOME_DIR}"
+    chmod -R go= "${HOME_DIR}"
+    sync' || exit 1
+
+echo "${GETMAIL} sees this after ${TEMPLATE} has been shut down"
