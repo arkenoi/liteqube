@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tree: [new]
+        tree: [next]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -40,6 +40,10 @@ jobs:
           for B in fix/clean-install fix/passwords-keys fix/smartcards claude/installer-file-lists fix/vpn-nftables claude/liteqube-vpn-after-sleep claude/remote-ssh-server-key claude/remote-rdp-certificate claude/status-calls claude/tray-icons claude/gui-core claude/project-thread-162ss2 ; do
               git merge -q --no-edit origin/$B >/dev/null && echo "merged $B" || { echo "CONFLICT $B"; git merge --abort; }
           done
+      - if: matrix.tree == 'next'
+        run: |
+          git config user.name x; git config user.email x@localhost
+          git checkout -q origin/claude/rehearse-install && git merge -q --no-edit origin/fix/smartcards
       - if: matrix.tree == 'old'
         run: |
           git config user.name x; git config user.email x@localhost
