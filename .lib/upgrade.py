@@ -1887,6 +1887,13 @@ def _core_write_script(actions):
             lines.append('mkdir -p "$(dirname %s)" ; rm -f %s ; ln -s %s %s'
                          % (dest, dest, shlex.quote(a['link']), dest))
         elif a['action'] == 'file':
+            if a['path'].startswith('/etc/protect/template.'):
+                # so that vm-boot-protect.sh tells the old version in a qube from a file somebody changed there.
+                # A file that is new for one qube replaces the one the qube had from template.ALL.
+                for_all = '"$R"' + shlex.quote(re.sub(r'template\.[^/]*', 'template.ALL', a['path'], count=1))
+                lines.append('OLD=%s ; [ -f "$OLD" ] || OLD=%s\n'
+                             'if [ -f "$OLD" ] ; then sha256sum < "$OLD" | cut -d" " -f1 >> "$R/etc/protect/replaced" ; fi'
+                             % (dest, for_all))
             lines.append('mkdir -p "$(dirname %s)" ; rm -f %s ; base64 -d > %s <<\'LQ_DATA\'\n%s\nLQ_DATA\n'
                          'chown %s %s ; chmod %s %s' % (dest, dest, dest, a['data'], owner, dest, mode, dest))
     return '\n'.join(lines) + '\n'
