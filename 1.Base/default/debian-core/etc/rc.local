@@ -5,4 +5,10 @@ if [ -e /rw/QUARANTINE ] ; then
     /usr/bin/qrexec-client-vm dom0 "liteqube.Error+Files quarantined during boot"
 fi
 
+# vm-boot-protect.sh had an error, "journalctl -u liteqube-vm-template" shows it
+if [ -e /run/liteqube-protect-failed ] ; then
+    sleep 3
+    /usr/bin/qrexec-client-vm dom0 "liteqube.Error+Boot check had errors"
+fi
+
 exit 0

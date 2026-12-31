@@ -13,7 +13,7 @@ fllesystem control, the rest is optional. Also you may reduce networking qube fu
 If you have USB audio, install 7.Audio also, but it was significantly less tested.
 Downsides: you will lose most of the fancy widgets, including the volume control and network icon. I will do my best to bring it back soon.
 
-Unpack to dom0, go to 1.Base, 2.Network and 3.USB and run install.sh script there, in that sequence. If anything fails, run uninstall.sh and retry,
+Unpack to dom0 and run `./install.sh base network usb`. If anything fails, run uninstall.sh in the folder it names and retry,
 maybe you need to restart your firewall vm to restore network connectivity.
 
 Liteqube was created by Alex Barinov in 2017 to run Qubes on a rather low-spec GPD Win 2 (Core m3-7Y30, 8Gb RAM). Taking 2Gb of RAM to run dom0 and fully torified set of services, it allowed me to use a device with 8GB of RAM quite comfortably.
@@ -71,8 +71,8 @@ Here is how this level of efficiency is achieved:
 ### How to install:
  1. Download liteqube-0.98.tar.gz [here:](https://github.com/arkenoi/liteqube/releases/tag/0.98).
  2. Transfer it to dom0 and unpack to a folder of your choice.
- 3. Go to '1.Base' folder, review, edit / change settings as needed and run `install.sh` script there.
- 4. Once base system is installed, proceed with installation of the components you need from other folders.
+ 3. Review the settings of the components you want and change them as needed. They are at the top of `install.sh` in the folder of the component, or in its `settings-installer.sh`.
+ 4. Run `./install.sh`. It asks which components you want, adds the ones they need, and checks all of them before it changes anything. `./install.sh --check` only checks. You can run it again later to add components. The `install.sh` scripts in the folders still work on their own, if you prefer to go step by step.
  5. All components have `uninstall.sh` script to remove all the qubes created. The uninstall scripts are to be run in the reverse order with base uninstall to be run last, it will remove any remmants of Liteqube.
  6. All components have `custom` folder that allows you to automate installation customisation. There is a `README.md` file is these folders helping you to create a custom install overlay.
 
@@ -161,7 +161,7 @@ What fw-tor cannot shield is what it has to pass: every connection the qubes ope
 
 core-tor drops anything a qube sends from an address other than its own, as every Qubes netvm does, and as a backstop never answers through its uplink: a forged source address cannot make it send a reply to the clearnet. (Before this release its rc.local's nft flush removed Qubes' anti-spoofing rules, so a qube attached to core-tor directly, until now only a Whonix workstation, could have done that.)
 
-core-tor-u (qubes-mirage-tor v0.2.0, the image `MIRAGE_TOR_RELEASE` pins) gives each client at most half of each limit: connections, streams, circuits, circuit builds and queued data. Its DNS name table and its TCP stack's out-of-order total have no per-client share. It serves Whonix's SOCKS ports with core-tor's isolation flags, but not Whonix's HTTP CONNECT ports or the control port, so Whonix workstations stay on core-tor. v0.1.0, the image pinned before, had totals only, and SOCKS on 9050 only; `upgrade.sh` replaces it.
+core-tor-u (qubes-mirage-tor v0.3.0, the image `MIRAGE_TOR_RELEASE` pins) gives each client at most half of each limit: connections, streams, circuits, circuit builds and queued data. Its DNS name table and its TCP stack's out-of-order total have no per-client share. It serves Whonix's SOCKS ports with core-tor's isolation flags, but not Whonix's HTTP CONNECT ports or the control port, so Whonix workstations stay on core-tor. It opens onion sites, which the torified apt sources and dom0 updates need; v0.2.0, the image pinned before, refused them. v0.1.0 had totals only, and SOCKS on 9050 only. `upgrade.sh` replaces both.
 
 So: attach qubes that must not be linked to the Tor qube directly. Put behind fw-tor only qubes that may share circuits and want its rules or its shield. Whonix workstations always attach to core-tor directly (see below). An fw-tor from an earlier install is kept by the installer, with the qubes behind it, and `upgrade.sh --check` names them; to give one of them circuits of its own: `qvm-prefs <qube> netvm core-tor` (or `core-tor-u`). To remove fw-tor once nothing uses it: `qvm-remove fw-tor`.
 
@@ -239,7 +239,7 @@ Rest the pointer on an icon to see the state. Click it for what can be done: swi
 The program is `lq-tray`. It gets the same liteqube.Signal* calls that the dom0 notifications come from. Its source is in `10.Widgets/lq-tray`, and `src/main.rs` begins with a guide to it. It depends on two libraries: x11rb for the X server and ab_glyph for the letters. `install.sh` downloads the program and checks that it is the file that `lq-tray.sha256` names; `lq-tray/build.sh` builds the same file on any computer. The settings are in `/etc/liteqube/lq-tray.conf` in dom0.
 
 ### Templating mechanism
-This is the key service allowing Liteqube to run different disposable qubes off the same template. It runs very early on boot and checks private partition to ensure it contains only the files needed. Any file not fitting the configuration is put into quarantine or deleted.
+This is the key service allowing Liteqube to run different disposable qubes off the same template. It runs very early on boot and checks private partition to ensure it contains only the files needed. Any file not fitting the configuration is put into quarantine or deleted. If a file can't be quarantined, or the check fails in another way, you will see a 'Boot check had errors' notification. If the private disk is damaged, full or can't be cleaned, the qube starts without it, with only Liteqube's own files in `/rw`. The disk is then `/dev/xvdb.unsafe` in the qube: repair it with `fsck.ext4 /dev/xvdb.unsafe` or mount it to make room, then restart the qube.
 Setup is driven by `/etc/protect` folder that has 4 components:
  - Main script `vm-boot-protect.sh`, and per-vm `settings.<vm name>` is where you can set global or vm-specific settings. Main script is reasonably well-documented.
  - File dispatcher: `template.ALL` and `template.<qube name>` hold files that shall be present in `/rw` folder. Permissions and content of the files/folders will be set exactly as in `/etc/protect` folder. Qube-specific files take precedence over `template.ALL` files.

@@ -134,7 +134,8 @@ if [ x"${USB_SMARTCARD}" = x"True" ] ; then
         message "INSTALLING p11-kit ${YELLOW}${PKCS11_EXTRA_SERVER_VERSION}${PREFIX} SERVER BUILD TO ${YELLOW}${VM_CORE}"
         EXTRA_DIR="/opt/liteqube/p11-kit-${PKCS11_EXTRA_SERVER_VERSION}"
         push_command "${VM_CORE}" "rm -rf ${EXTRA_DIR} ; mkdir -p ${EXTRA_DIR}"
-        echo "${PKCS11_EXTRA_SERVER_DEBS}" | while read -r DEB_URL DEB_SHA256 ; do
+        # the list is read from descriptor 3: the commands below, push_command first of all, would eat it from stdin
+        while read -r DEB_URL DEB_SHA256 <&3 ; do
             [ -n "${DEB_URL}" ] || continue
             DEB_FILE="./files/p11-kit/$(basename "${DEB_URL}")"
             if ! echo "${DEB_SHA256}  ${DEB_FILE}" | sha256sum --check --status 2>/dev/null ; then
@@ -148,7 +149,7 @@ if [ x"${USB_SMARTCARD}" = x"True" ] ; then
             fi
             file_to_vm "${DEB_FILE}" "${VM_CORE}" "/tmp/liteqube-p11-kit.deb"
             push_command "${VM_CORE}" "dpkg -x /tmp/liteqube-p11-kit.deb ${EXTRA_DIR} && rm -f /tmp/liteqube-p11-kit.deb"
-        done
+        done 3<<<"${PKCS11_EXTRA_SERVER_DEBS}"
         # only the remote helper and its library are used, see liteqube.pkcs11
         push_command "${VM_CORE}" "rm -rf ${EXTRA_DIR}/usr/share ${EXTRA_DIR}/usr/bin ${EXTRA_DIR}/usr/libexec/p11-kit/p11-kit-server"
     fi
@@ -178,6 +179,8 @@ if [ x"${USB_SMARTCARD}" = x"True" ] ; then
                 file_to_vm "./files/remote-pkcs11.module" "${TEMPLATE}" "/usr/share/p11-kit/modules/remote-pkcs11.module"
             ;;
             fedora)
+                # The template has p11-kit for x86_64 and i686, and rpm wants both at the same version. "install" updates x86_64 only.
+                push_command "${TEMPLATE}" "dnf -y upgrade 'p11-kit*'" || true
                 push_command "${TEMPLATE}" "dnf -y install qubes-ctap p11-kit p11-kit-client nmap-ncat"
                 push_command "${TEMPLATE}" "systemctl disable qubes-ctapproxy@${SYS_USB}"
                 push_command "${TEMPLATE}" "systemctl enable qubes-ctapproxy@${VM_SC}"
