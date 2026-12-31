@@ -21,7 +21,7 @@ BSD_FIRMWARE="iwx-firmware-20251021p0.tgz iwm-firmware-20240410.tgz"
 BSD_FIRMWARE_URL="http://firmware.openbsd.org/firmware/8.0"
 
 # Memory of core-net-bsd in MB
-BSD_MEM=512
+BSD_MEM=384
 
 VM_DVM_BSD="core-dvm-bsd"
 VM_NET_BSD="core-net-bsd"
