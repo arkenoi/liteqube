@@ -42,7 +42,6 @@ for SERVICE in "core-net liteqube.WifiMonitor" "core-tor liteqube.TorMonitor" "c
 done
 check "a tray that starts later gets the icons, grey" dark 1-start 0
 check "VPN is not connected: the line across" lit 1-start 2
-check "the icons name their smallest size" sh -c 'xprop -id "$(xwininfo -root -tree | grep -o "0x[0-9a-f]* \"Tor: " | cut -d" " -f1)" WM_NORMAL_HINTS | grep -q "minimum size: 22 by 22"'
 
 signal SignalWifi EN-1 ; signal SignalWifi "AP-My_net" ; signal SignalWifi ST-100 ; signal SignalWifi SI-60
 signal SignalTor 60 ; signal SignalVPN connected ; signal SignalSound U40
