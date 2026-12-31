@@ -95,6 +95,16 @@ vm_create()
     fi
 }
 
+# Set the netvm of qube $1 to $2. Qubes detaches and re-attaches the network card of a running qube even when the value
+# stays the same, and mirage-firewall does not pick the card up again. So do nothing if a running qube has this netvm.
+vm_set_netvm()
+{
+    if qvm-check --quiet --running "${1}" 2>/dev/null && [ x"$(qvm-prefs "${1}" netvm 2>/dev/null)" = x"${2}" ] ; then
+        return 0
+    fi
+    qvm-prefs --quiet --set "${1}" netvm "${2}"
+}
+
 vm_configure()
 {
     _VM="${1}"
@@ -103,13 +113,24 @@ vm_configure()
     qvm-prefs --quiet --set "${_VM}" virt_mode "${2}"
     qvm-prefs --quiet --set "${_VM}" maxmem 0
     qvm-prefs --quiet --set "${_VM}" memory "${3}"
-    qvm-prefs --quiet --set "${_VM}" netvm "${4}"
+    vm_set_netvm "${_VM}" "${4}"
     #qvm-prefs --quiet --set "${_VM}" guivm "${5}"
     qvm-prefs --quiet --set "${_VM}" audiovm ''
     qvm-prefs --quiet --set "${_VM}" vcpus 1
     qvm-features "${_VM}" servicevm 1
     # Lets the Qui Domains widget in dom0 offer a debug console for headless qubes
     qvm-features "${_VM}" expert-mode 1
+}
+
+# Shut down qube $1 and wait for it. A qube that has only just started can miss the request: qvm-shutdown then waits
+# for the whole timeout and fails, and the qube keeps running. It happens mostly to the clockvm, because starting any
+# other qube starts it too. So ask up to three times.
+vm_shutdown()
+{
+    for _VSD_TRY in 1 2 3 ; do
+        qvm-shutdown --quiet --wait --force --timeout 60 "${1}" && return 0
+    done
+    return 1
 }
 
 vm_resize_private()
