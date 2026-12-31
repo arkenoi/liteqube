@@ -1,7 +1,7 @@
-//! The small window that opens when an icon is clicked: a list of rows, some of which do something.
+//! The menu that opens at an icon when it is clicked: a list of rows, some of which do something.
 //!
 //! The rows are made anew from the status each time something changes. `rows` says what is in the
-//! window, `draw` paints it, and `App` in main.rs does what an `Action` says.
+//! menu, `draw` paints it, and `App` in main.rs does what an `Action` says.
 
 use crate::draw::Canvas;
 use crate::icons::{self, Ink};
@@ -10,16 +10,35 @@ use crate::status::{Link, Status, Widget};
 use fontdue::Font;
 
 /// Sizes in pixels, for a screen of normal resolution
-const WIDTH: usize = 320;
-const ROW: usize = 32;
+const WIDTH: usize = 270;
+const ROW: usize = 27;
+/// The height of a line between rows
+const LINE: usize = 9;
+/// Free space above the first row and below the last one
+const MARGIN: usize = 4;
+/// Free space to the left and to the right of the text
 const EDGE: usize = 12;
 /// So many networks are shown at a time; the mouse wheel moves the list
 const NETWORKS: usize = 10;
 
-const PAPER: u32 = 0x2b2b2b;
-const PAPER_UNDER_MOUSE: u32 = 0x444444;
-const TEXT: u32 = 0xf0f0f0;
-const FAINT_TEXT: u32 = 0x9a9a9a;
+/// How a menu looks: two colours from the settings (the others lie between them), and the size
+pub struct Look {
+    pub text: u32,
+    pub paper: u32,
+    /// 2 on a screen with very small pixels
+    pub scale: usize,
+}
+
+impl Look {
+    /// The paper with so much of the text's colour in it, in percent
+    fn shade(&self, percent: u32) -> u32 {
+        let mix = |shift: u32| {
+            let (text, paper) = (self.text >> shift & 0xff, self.paper >> shift & 0xff);
+            (text * percent + paper * (100 - percent)) / 100 << shift
+        };
+        mix(16) | mix(8) | mix(0)
+    }
+}
 
 /// What a click on a row does
 #[derive(Clone, PartialEq, Debug)]
@@ -34,7 +53,10 @@ pub enum Action {
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Row {
+    /// The state, or a question
     Title(String),
+    /// A line between rows
+    Line,
     /// Something to know
     Note(String),
     /// Something to do
@@ -43,7 +65,7 @@ pub enum Row {
     Slider(u8),
 }
 
-/// What the window shows besides the status
+/// What the menu shows besides the status
 pub struct Panel {
     pub widget: Widget,
     /// None: the list has not come yet
@@ -66,10 +88,10 @@ impl Panel {
         self.first = if down { (self.first + 1).min(last) } else { self.first.saturating_sub(1) };
     }
 
-    /// The rows of the window. `profiles` are the names of the VPN connections, from the settings.
+    /// The rows of the menu. `profiles` are the names of the VPN connections, from the settings.
     pub fn rows(&self, status: &Status, profiles: &str) -> Vec<Row> {
         let call = |text: String, service: String| Row::Button(text, Action::Call(service));
-        let mut rows = vec![Row::Title(status.describe(self.widget))];
+        let mut rows = vec![Row::Title(status.describe(self.widget)), Row::Line];
         match self.widget {
             Widget::Wifi if status.wifi.link == Link::Unknown => {}
             Widget::Wifi if status.wifi.link == Link::Off => rows.push(call("Switch WiFi on".into(), "liteqube.WifiSetState+on".into())),
@@ -79,8 +101,9 @@ impl Panel {
                     Some(networks) => {
                         rows.extend(networks.iter().skip(self.first).take(NETWORKS).map(network_row));
                         if networks.len() > NETWORKS {
-                            rows.push(Row::Note(format!("{} networks, scroll to see them all", networks.len())));
+                            rows.push(Row::Note(format!("{} networks, scroll for more", networks.len())));
                         }
+                        rows.push(Row::Line);
                         rows.push(Row::Button("Look again".into(), Action::LookAgain));
                     }
                 }
@@ -93,7 +116,7 @@ impl Panel {
                 }
                 if !profiles.is_empty() && matches!(status.vpn.link, Link::Up | Link::Connecting) {
                     rows.push(call("Disconnect".into(), "liteqube.VpnDisconnect".into()));
-                    rows.push(Row::Note("Then the qubes behind it have no network".into()));
+                    rows.push(Row::Note("This cuts off the qubes behind it".into()));
                 }
             }
             Widget::Sound if !status.sound.known => {}
@@ -104,45 +127,60 @@ impl Panel {
             }
         }
         rows.extend(self.problem.map(|problem| Row::Note(problem.into())));
+        // no line at the end, when there is nothing to do
+        rows.pop_if(|row| *row == Row::Line);
         rows
     }
 
-    pub fn draw(&self, rows: &[Row], font: &Font, scale: usize) -> Canvas {
-        let (width, row, edge) = (WIDTH * scale, ROW * scale, EDGE * scale);
-        let mut canvas = Canvas::new(width, rows.len() * row, 0xff00_0000 | PAPER);
-        let (size, room) = (14.0 * scale as f32, width - 2 * edge);
+    pub fn draw(&self, rows: &[Row], font: &Font, look: &Look) -> Canvas {
+        let scale = look.scale;
+        let (width, edge) = (WIDTH * scale, EDGE * scale);
+        let (text, faint, line) = (look.text, look.shade(55), look.shade(18));
+        let rows_height: usize = rows.iter().map(height).sum();
+        let total = (rows_height + 2 * MARGIN) * scale;
+
+        let mut canvas = Canvas::new(width, total, 0xff00_0000 | line);
+        canvas.rectangle(scale, scale, width - 2 * scale, total - 2 * scale, look.paper);
+        let (size, room) = (13.0 * scale as f32, width - 2 * edge);
+        let mut top = MARGIN * scale;
         for (n, what) in rows.iter().enumerate() {
-            let (top, line) = (n * row, n * row + row * 21 / 32);
+            let row = height(what) * scale;
+            let bottom = top + row * 2 / 3;
             if self.under_mouse == Some(n) && action(what).is_some() {
-                canvas.rectangle(0, top, width, row, PAPER_UNDER_MOUSE);
+                canvas.rectangle(scale, top, width - 2 * scale, row, look.shade(12));
             }
             match what {
-                Row::Title(text) => {
-                    canvas.text(font, size * 1.1, edge, line, room, TEXT, text);
-                    canvas.rectangle(0, top + row - scale, width, scale, PAPER_UNDER_MOUSE);
-                }
-                Row::Note(text) => canvas.text(font, size * 0.9, edge, line, room, FAINT_TEXT, text),
-                Row::Button(text, _) => canvas.text(font, size, edge, line, room, TEXT, text),
+                Row::Title(title) => canvas.text(font, size, edge, bottom, room, text, title),
+                Row::Line => canvas.rectangle(scale, top + row / 2, width - 2 * scale, scale, line),
+                Row::Note(note) => canvas.text(font, size * 0.9, edge, bottom, room, faint, note),
+                Row::Button(label, _) => canvas.text(font, size, edge, bottom, room, text, label),
                 Row::Network(network, action) => {
-                    let icon = 18 * scale;
-                    canvas.icon(edge, top + (row - icon) / 2, icon, TEXT, |x, y| icons::wifi(1 + network.signal.min(99) / 25, x, y));
-                    let color = if action.is_some() || network.active { TEXT } else { FAINT_TEXT };
-                    canvas.text(font, size, edge + 28 * scale, line, 170 * scale, color, &network.name);
+                    let (icon, gap) = (16 * scale, 8 * scale);
+                    canvas.icon(edge, top + (row - icon) / 2, icon, text, |x, y| icons::wifi(1 + network.signal.min(99) / 25, x, y));
+                    // the note ends at the right edge, the name has the room between
                     let note = network_note(network);
-                    canvas.text(font, size * 0.85, edge + 205 * scale, line, 95 * scale, FAINT_TEXT, note);
+                    let note_width = canvas.text_width(font, size * 0.85, note).ceil() as usize;
+                    canvas.text(font, size * 0.85, edge + room - note_width, bottom, note_width + 1, faint, note);
+                    let color = if action.is_some() || network.active { text } else { faint };
+                    canvas.text(font, size, edge + icon + gap, bottom, room - icon - 2 * gap - note_width, color, &network.name);
                 }
                 Row::Slider(volume) => {
                     let (middle, end) = (top + row / 2, room * *volume as usize / 100);
-                    canvas.rectangle(edge, middle - scale, room, 2 * scale, FAINT_TEXT);
-                    canvas.rectangle(edge, middle - 2 * scale, end, 4 * scale, TEXT);
-                    let knob = 14 * scale;
+                    canvas.rectangle(edge, middle - scale, room, 2 * scale, look.shade(30));
+                    canvas.rectangle(edge, middle - scale, end, 2 * scale, text);
+                    let knob = 12 * scale;
                     let round = |x: f32, y: f32| if (x - 0.5).hypot(y - 0.5) < 0.5 { Ink::Full } else { Ink::None };
-                    canvas.icon(edge + end - knob / 2, middle - knob / 2, knob, TEXT, round);
+                    canvas.icon(edge + end - knob / 2, middle - knob / 2, knob, text, round);
                 }
             }
+            top += row;
         }
         canvas
     }
+}
+
+fn height(row: &Row) -> usize {
+    if *row == Row::Line { LINE } else { ROW }
 }
 
 fn network_row(network: &Network) -> Row {
@@ -165,13 +203,15 @@ pub fn action(row: &Row) -> Option<Action> {
         Row::Button(_, action) => Some(action.clone()),
         Row::Network(_, action) => action.clone(),
         Row::Slider(_) => Some(Action::Volume),
-        Row::Title(_) | Row::Note(_) => None,
+        Row::Title(_) | Row::Line | Row::Note(_) => None,
     }
 }
 
-/// Which row is at this height of the window?
-pub fn row_at(y: i16, scale: usize) -> usize {
-    y.max(0) as usize / (ROW * scale)
+/// Which row is at this height of the menu?
+pub fn row_at(rows: &[Row], y: i16, scale: usize) -> Option<usize> {
+    let mut bottom = MARGIN;
+    let y = y.max(0) as usize / scale;
+    (y >= MARGIN).then(|| rows.iter().position(|row| { bottom += height(row); y < bottom }))?
 }
 
 /// The volume at this point of the slider. The qube doesn't go below 5.
@@ -224,7 +264,9 @@ mod tests {
         assert_eq!(calls(&vpn, &status, "home work"), ["liteqube.VpnConnect+home", "liteqube.VpnConnect+work", "liteqube.VpnDisconnect"]);
         status.apply("SignalSound", "M30");
         assert_eq!(calls(&Panel::new(Widget::Sound), &status, ""), ["Volume", "liteqube.SoundVolume+UNMUTE"]);
-        assert_eq!((volume_at(-5, 1), volume_at(160, 1), volume_at(900, 1)), (5, 50, 100));
-        assert_eq!((volume_at(320, 2), row_at(63, 2), row_at(64, 2)), (50, 0, 1));
+        assert_eq!((volume_at(-5, 1), volume_at(135, 1), volume_at(900, 1)), (5, 50, 100));
+        // margin, title, line, slider: at twice the size
+        let rows = Panel::new(Widget::Sound).rows(&status, "");
+        assert_eq!((volume_at(270, 2), row_at(&rows, 7, 2), row_at(&rows, 61, 2), row_at(&rows, 81, 2)), (50, None, Some(0), Some(2)));
     }
 }

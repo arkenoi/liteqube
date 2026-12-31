@@ -234,7 +234,7 @@ Liteqube mail support also includes a replacement for split-gpg pre-configured t
 ### Widgets
 Tray icons for WiFi, Tor, VPN and sound, in dom0's panel. An icon is grey until its qube has answered, and has a line across when it is not connected or switched off. The WiFi icon shows the signal strength, Tor's fills up while it connects.
 
-Click an icon for what can be done: choose among the saved WiFi networks, switch WiFi off, connect the WireGuard unikernel, set the volume. The mouse wheel over the sound icon changes the volume, the middle button mutes. Escape or a second click closes the window.
+Click an icon for what can be done: choose among the saved WiFi networks, switch WiFi off, connect the WireGuard unikernel, set the volume. The mouse wheel over the sound icon changes the volume, the middle button mutes. Escape, a second click or a click elsewhere closes the menu. The colours in `lq-tray.conf` are for a light panel.
 
 The program is `lq-tray`. It gets the same liteqube.Signal* calls that the dom0 notifications come from. Its source is in `10.Widgets/lq-tray`, and `src/main.rs` begins with a guide to it. It depends on two libraries: x11rb for the X server and fontdue for the letters. `install.sh` downloads the program and checks that it is the file that `lq-tray.sha256` names; `lq-tray/build.sh` builds the same file on any computer. The settings are in `/etc/liteqube/lq-tray.conf` in dom0.
 

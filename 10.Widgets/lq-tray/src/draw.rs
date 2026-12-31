@@ -58,6 +58,10 @@ impl Canvas {
         }
     }
 
+    pub fn text_width(&self, font: &Font, size: f32, text: &str) -> f32 {
+        text.chars().map(|c| font.metrics(c, size).advance_width).sum()
+    }
+
     /// Write a line of text on the base line `bottom`, cut off with "…" where `room` pixels end
     pub fn text(&mut self, font: &Font, size: f32, left: usize, bottom: usize, room: usize, color: u32, text: &str) {
         let width = |c: char| font.metrics(c, size).advance_width;

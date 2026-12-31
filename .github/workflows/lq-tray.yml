@@ -23,8 +23,9 @@ jobs:
       - run: cargo test --locked
       # fails when the build is not the one that lq-tray.sha256 names
       - run: ./build.sh
-      - run: sudo apt-get update -q && sudo apt-get install -q -y xvfb stalonetray xdotool imagemagick
+      - run: sudo apt-get update -q && sudo apt-get install -q -y xvfb stalonetray xdotool imagemagick xfce4-panel dbus-x11 x11-utils
       - run: test/run.sh
+      - run: test/xfce.sh
       - uses: actions/upload-artifact@v4
         with:
           name: lq-tray

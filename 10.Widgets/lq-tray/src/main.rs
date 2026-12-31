@@ -12,7 +12,7 @@
 //!
 //!   status.rs    what the qubes have told us
 //!   icons.rs     what the icons look like
-//!   panel.rs     the window that opens when an icon is clicked, and what can be done in it
+//!   panel.rs     the menu that opens at an icon when it is clicked, and what can be done in it
 //!   networks.rs  the list of WiFi networks
 //!   draw.rs      a picture in memory
 //!   x11.rs       tray, windows and the X server
@@ -28,7 +28,7 @@ mod x11;
 
 use draw::Canvas;
 use fontdue::Font;
-use panel::{Action, Panel};
+use panel::{Action, Look, Panel};
 use settings::Settings;
 use status::{Status, Widget};
 use std::io::Read;
@@ -40,7 +40,7 @@ use std::sync::Arc;
 use std::{env, fs, thread};
 use x11::{Display, Icon, Result};
 use x11rb::connection::Connection;
-use x11rb::protocol::xproto::ButtonPressEvent;
+use x11rb::protocol::xproto::{ButtonPressEvent, NotifyDetail};
 use x11rb::protocol::Event as XEvent;
 
 enum Event {
@@ -58,7 +58,8 @@ struct App {
     /// The window of the tray that has our icons
     tray: Option<u32>,
     queue: Sender<Event>,
-    font: Font,
+    /// Only while a menu is open: it takes 20 MB
+    font: Option<Font>,
     /// The open window, if there is one, and what it shows
     panel: Option<(u32, Panel)>,
     volume: Volume,
@@ -149,7 +150,7 @@ fn run(settings: &str) -> Result<()> {
         icons: Vec::new(),
         tray: None,
         queue,
-        font: Font::from_bytes(include_bytes!("../font/DejaVuSans.ttf").as_slice(), Default::default())?,
+        font: None,
         panel: None,
         volume: Volume::default(),
     };
@@ -237,7 +238,6 @@ impl App {
                 }
             }
             XEvent::ClientMessage(message) if self.display.is_new_tray(&message) => self.dock()?,
-            XEvent::ClientMessage(message) if self.display.is_close(&message) => self.close_panel()?,
             XEvent::DestroyNotify(event) if Some(event.window) == self.tray => {
                 // the tray's program has ended; the next one gets new icons
                 self.tray = None;
@@ -245,6 +245,10 @@ impl App {
                 self.dock()?;
             }
             XEvent::KeyPress(key) if self.display.is_escape(&key)? => self.close_panel()?,
+            // the user has clicked elsewhere, see open_menu
+            XEvent::FocusOut(event) if event.detail != NotifyDetail::POINTER && Some(event.event) == self.panel_icon().map(|icon| icon.window) => {
+                self.close_panel()?
+            }
             XEvent::ButtonPress(click) if Some(click.event) == panel_window => self.panel_clicked(&click)?,
             XEvent::ButtonPress(click) => {
                 if let Some((widget, _)) = self.icons.iter().find(|(_, icon)| icon.window == click.event) {
@@ -270,7 +274,7 @@ impl App {
                 let same = self.panel.as_ref().is_some_and(|(_, panel)| panel.widget == widget);
                 self.close_panel()?;
                 if !same {
-                    self.open_panel(widget, (click.root_x, click.root_y))?;
+                    self.open_panel(widget)?;
                 }
             }
             _ => {}
@@ -278,7 +282,8 @@ impl App {
         Ok(())
     }
 
-    fn open_panel(&mut self, widget: Widget, near: (i16, i16)) -> Result<()> {
+    fn open_panel(&mut self, widget: Widget) -> Result<()> {
+        self.font = Some(Font::from_bytes(include_bytes!("../font/DejaVuSans.ttf").as_slice(), Default::default())?);
         // what we know may be old
         self.ask(widget);
         if widget == Widget::Wifi {
@@ -286,18 +291,29 @@ impl App {
         }
         let panel = Panel::new(widget);
         let canvas = self.draw_panel(&panel);
-        let window = self.display.open_window(&format!("{widget:?}"), near, (canvas.width as u16, canvas.height as u16))?;
-        self.panel = Some((window, panel));
+        if let Some((_, icon)) = self.icons.iter().find(|(of, _)| *of == widget) {
+            let window = self.display.open_menu(&format!("{widget:?}"), icon, (canvas.width as u16, canvas.height as u16))?;
+            self.panel = Some((window, panel));
+        }
         Ok(())
     }
 
     fn close_panel(&mut self) -> Result<()> {
+        self.font = None;
         self.panel.take().map_or(Ok(()), |(window, _)| self.display.close(window))
+    }
+
+    /// The icon that the open menu belongs to
+    fn panel_icon(&self) -> Option<&Icon> {
+        let (_, panel) = self.panel.as_ref()?;
+        self.icons.iter().find(|(widget, _)| *widget == panel.widget).map(|(_, icon)| icon)
     }
 
     fn draw_panel(&self, panel: &Panel) -> Canvas {
         let rows = panel.rows(&self.status, self.settings.get("vpn-profiles"));
-        panel.draw(&rows, &self.font, self.display.scale())
+        let (text, paper) = (self.color("menu-text", 0x2e3436), self.color("menu-background", 0xf6f5f4));
+        let look = Look { text, paper, scale: self.display.scale() };
+        self.font.as_ref().map_or(Canvas::new(1, 1, 0), |font| panel.draw(&rows, font, &look))
     }
 
     fn panel_clicked(&mut self, click: &ButtonPressEvent) -> Result<()> {
@@ -309,7 +325,7 @@ impl App {
         }
         let widget = panel.widget;
         let rows = panel.rows(&self.status, self.settings.get("vpn-profiles"));
-        let action = rows.get(panel::row_at(click.event_y, scale)).and_then(panel::action);
+        let action = panel::row_at(&rows, click.event_y, scale).and_then(|row| panel::action(&rows[row]));
         if click.detail != LEFT || action.is_none() {
             return Ok(());
         }
@@ -328,11 +344,14 @@ impl App {
 
     /// Light up the row under the mouse
     fn mouse_at(&mut self, y: Option<i16>) -> Result<()> {
-        let row = y.map(|y| panel::row_at(y, self.display.scale()));
-        match &mut self.panel {
-            Some((_, panel)) if panel.under_mouse != row => panel.under_mouse = row,
-            _ => return Ok(()),
+        let scale = self.display.scale();
+        let Some((_, panel)) = &mut self.panel else { return Ok(()) };
+        let rows = panel.rows(&self.status, self.settings.get("vpn-profiles"));
+        let row = y.and_then(|y| panel::row_at(&rows, y, scale));
+        if panel.under_mouse == row {
+            return Ok(());
         }
+        panel.under_mouse = row;
         self.redraw()
     }
 
@@ -359,6 +378,7 @@ impl App {
         if tray.is_none() || tray == self.tray {
             return Ok(());
         }
+        self.close_panel()?;
         self.remove_icons()?;
         self.tray = tray;
         for widget in self.settings.widgets() {
@@ -379,18 +399,18 @@ impl App {
     fn redraw(&self) -> Result<()> {
         for (widget, icon) in &self.icons {
             let (width, height) = (icon.size.0 as usize, icon.size.1 as usize);
-            let background = if icon.see_through { 0 } else { self.color("background", 0x000000) };
+            let background = if icon.see_through { 0 } else { self.color("background", 0xffffff) };
             let mut canvas = Canvas::new(width, height, background);
             // a tray may give more room than the icon needs
             let size = width.min(height).min(64);
-            let color = self.color("foreground", 0xffffff);
+            let color = self.color("foreground", 0x404040);
             canvas.icon((width - size) / 2, (height - size) / 2, size, color, |x, y| icons::ink(*widget, &self.status, x, y));
             self.display.set_title(icon.window, &self.status.describe(*widget))?;
             self.display.show(icon, &canvas)?;
         }
-        if let Some((window, panel)) = &self.panel {
+        if let (Some((window, panel)), Some(icon)) = (&self.panel, self.panel_icon()) {
             let canvas = self.draw_panel(panel);
-            self.display.resize(*window, (canvas.width as u16, canvas.height as u16))?;
+            self.display.resize_menu(*window, icon, (canvas.width as u16, canvas.height as u16))?;
             self.display.paint(*window, &canvas)?;
         }
         Ok(())

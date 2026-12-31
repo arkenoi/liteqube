@@ -6,7 +6,7 @@
 use crate::draw::Canvas;
 use std::error::Error;
 use x11rb::connection::Connection;
-use x11rb::properties::{WmSizeHints, WmSizeHintsSpecification};
+use x11rb::properties::WmSizeHints;
 use x11rb::protocol::xproto::*;
 use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
@@ -22,9 +22,8 @@ x11rb::atom_manager! {
         _NET_SYSTEM_TRAY_OPCODE,
         _NET_SYSTEM_TRAY_VISUAL,
         _NET_WM_WINDOW_TYPE,
-        _NET_WM_WINDOW_TYPE_DIALOG,
-        WM_DELETE_WINDOW,
-        WM_PROTOCOLS,
+        _NET_WM_WINDOW_TYPE_POPUP_MENU,
+        _NET_WORKAREA,
         _XEMBED_INFO,
     }
 }
@@ -81,7 +80,9 @@ impl Display {
         let see_through = visual.filter(|&id| self.depth_of(id) == Some(32));
 
         let window = c.generate_id()?;
-        let events = EventMask::EXPOSURE | EventMask::STRUCTURE_NOTIFY | EventMask::BUTTON_PRESS;
+        // keys and focus are for the menu, see open_menu
+        let events = EventMask::EXPOSURE | EventMask::STRUCTURE_NOTIFY | EventMask::BUTTON_PRESS | EventMask::KEY_PRESS
+            | EventMask::FOCUS_CHANGE;
         let mut attributes = CreateWindowAux::new().event_mask(events).border_pixel(0).background_pixel(0);
         let (mut depth, mut gc) = (COPY_DEPTH_FROM_PARENT, self.gc);
         if let Some(visual) = see_through {
@@ -99,6 +100,8 @@ impl Display {
         }
         // version 0 of the protocol, and "please show me"
         c.change_property32(PropMode::REPLACE, window, self.atoms._XEMBED_INFO, self.atoms._XEMBED_INFO, &[0, 1])?;
+        // Xfce's panel hides an icon that names no smallest size
+        WmSizeHints { min_size: Some((22, 22)), ..Default::default() }.set_normal_hints(c, window)?;
         const REQUEST_DOCK: u32 = 0;
         let message = [CURRENT_TIME, REQUEST_DOCK, window, 0, 0];
         let message = ClientMessageEvent::new(32, tray, self.atoms._NET_SYSTEM_TRAY_OPCODE, message);
@@ -126,45 +129,53 @@ impl Display {
         (self.screen.height_in_pixels as usize / 1300 + 1).min(3)
     }
 
-    /// Open an ordinary window of this size near a point of the screen, where an icon was clicked.
-    /// It has the frame that Qubes puts around windows, so one can see which qube it belongs to.
-    pub fn open_window(&self, title: &str, near: (i16, i16), size: (u16, u16)) -> Result<Window> {
+    /// Open a menu of this size at an icon. The window manager leaves it alone; Qubes puts a frame in
+    /// the qube's colour around it.
+    ///
+    /// The keys go to the icon, and when it loses them, the user has clicked elsewhere: then the menu
+    /// closes. For the icon of a qube, Qubes does the same in dom0. Other programs hold on to mouse and
+    /// keyboard while a menu is open, but then the screen can't be locked.
+    pub fn open_menu(&self, title: &str, icon: &Icon, size: (u16, u16)) -> Result<Window> {
         let c = &self.connection;
-        let (width, height) = (self.screen.width_in_pixels as i32, self.screen.height_in_pixels as i32);
-        let left = (near.0 as i32 - size.0 as i32 / 2).min(width - size.0 as i32 - 8).max(8);
-        // below a panel at the top of the screen, above one at the bottom
-        let gap = 32 * self.scale() as i32;
-        let top = if (near.1 as i32) < height / 2 { near.1 as i32 + gap } else { near.1 as i32 - size.1 as i32 - gap };
-        let events = EventMask::EXPOSURE | EventMask::BUTTON_PRESS | EventMask::BUTTON_RELEASE | EventMask::POINTER_MOTION
-            | EventMask::LEAVE_WINDOW | EventMask::KEY_PRESS;
-        let attributes = CreateWindowAux::new().event_mask(events);
+        let events = EventMask::EXPOSURE | EventMask::BUTTON_PRESS | EventMask::POINTER_MOTION | EventMask::LEAVE_WINDOW;
+        let attributes = CreateWindowAux::new().event_mask(events).override_redirect(1);
         let (window, copy) = (c.generate_id()?, COPY_FROM_PARENT);
-        let (x, y) = (left as i16, top.max(8) as i16);
+        let (x, y) = self.menu_place(icon, size)?;
         c.create_window(24, window, self.screen.root, x, y, size.0, size.1, 0, WindowClass::INPUT_OUTPUT, copy, &attributes)?;
         self.set_title(window, title)?;
         c.change_property8(PropMode::REPLACE, window, AtomEnum::WM_NAME, AtomEnum::STRING, title.as_bytes())?;
         c.change_property8(PropMode::REPLACE, window, AtomEnum::WM_CLASS, AtomEnum::STRING, b"lq-tray\0lq-tray\0")?;
         let a = &self.atoms;
-        c.change_property32(PropMode::REPLACE, window, a._NET_WM_WINDOW_TYPE, AtomEnum::ATOM, &[a._NET_WM_WINDOW_TYPE_DIALOG])?;
-        c.change_property32(PropMode::REPLACE, window, a.WM_PROTOCOLS, AtomEnum::ATOM, &[a.WM_DELETE_WINDOW])?;
-        self.fix_size(window, size)?;
+        c.change_property32(PropMode::REPLACE, window, a._NET_WM_WINDOW_TYPE, AtomEnum::ATOM, &[a._NET_WM_WINDOW_TYPE_POPUP_MENU])?;
         c.map_window(window)?;
+        c.set_input_focus(InputFocus::PARENT, icon.window, CURRENT_TIME)?;
         c.flush()?;
         Ok(window)
     }
 
-    pub fn resize(&self, window: Window, size: (u16, u16)) -> Result<()> {
-        self.fix_size(window, size)?;
-        self.connection.configure_window(window, &ConfigureWindowAux::new().width(size.0 as u32).height(size.1 as u32))?;
+    /// Give a menu another size. Above a panel at the bottom of the screen it has to move, too.
+    pub fn resize_menu(&self, menu: Window, icon: &Icon, size: (u16, u16)) -> Result<()> {
+        let (x, y) = self.menu_place(icon, size)?;
+        let place = ConfigureWindowAux::new().x(x as i32).y(y as i32).width(size.0 as u32).height(size.1 as u32);
+        self.connection.configure_window(menu, &place)?;
         Ok(())
     }
 
-    /// Tell the window manager that only we change the size, and that we have chosen the position
-    fn fix_size(&self, window: Window, size: (u16, u16)) -> Result<()> {
-        let size = Some((size.0 as i32, size.1 as i32));
-        let hints = WmSizeHints { position: Some((WmSizeHintsSpecification::UserSpecified, 0, 0)), min_size: size, max_size: size, ..Default::default() };
-        hints.set_normal_hints(&self.connection, window)?;
-        Ok(())
+    /// Where a menu goes: below its icon, or above it when the icon is in the lower half of the screen
+    fn menu_place(&self, icon: &Icon, size: (u16, u16)) -> Result<(i16, i16)> {
+        let corner = self.connection.translate_coordinates(icon.window, self.screen.root, 0, 0)?.reply()?;
+        let (left, top) = (corner.dst_x as i32, corner.dst_y as i32);
+        let (width, height) = (size.0 as i32, size.1 as i32);
+        // the part of the screen without panels; core-control doesn't know it, but there Qubes sees to it
+        let area = self.connection.get_property(false, self.screen.root, self.atoms._NET_WORKAREA, AtomEnum::CARDINAL, 0, 4)?.reply()?;
+        let area: Vec<i32> = area.value32().map_or(Vec::new(), |numbers| numbers.map(|n| n as i32).collect());
+        let screen = [0, 0, self.screen.width_in_pixels as i32, self.screen.height_in_pixels as i32];
+        let [area_x, area_y, area_width, area_height] = area.try_into().unwrap_or(screen);
+
+        let below = top + (icon.size.1 as i32) / 2 < screen[3] / 2;
+        let y = if below { top + icon.size.1 as i32 } else { top - height };
+        let x = left.min(area_x + area_width - width).max(area_x);
+        Ok((x as i16, y.min(area_y + area_height - height).max(area_y) as i16))
     }
 
     pub fn paint(&self, window: Window, canvas: &Canvas) -> Result<()> {
@@ -175,11 +186,6 @@ impl Display {
         self.connection.destroy_window(window)?;
         self.connection.flush()?;
         Ok(())
-    }
-
-    /// Does this message say that the user closes a window?
-    pub fn is_close(&self, message: &ClientMessageEvent) -> bool {
-        message.type_ == self.atoms.WM_PROTOCOLS && message.data.as_data32()[0] == self.atoms.WM_DELETE_WINDOW
     }
 
     pub fn is_escape(&self, key: &KeyPressEvent) -> Result<bool> {

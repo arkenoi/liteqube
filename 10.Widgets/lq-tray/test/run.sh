@@ -29,7 +29,7 @@ esac
 [ "\$1" != "core-tor" ]
 EOF
 chmod +x "${DIR}/lq-tray-call"
-printf 'wifi=core-net\ntor=core-tor\nvpn=core-vpn-u\nsound=core-sound\nvpn-profiles=home work\nnotify=yes\nbackground=#303030\n' > "${DIR}/conf"
+printf 'wifi=core-net\ntor=core-tor\nvpn=core-vpn-u\nsound=core-sound\nvpn-profiles=home work\nnotify=yes\nforeground=#ffffff\nbackground=#303030\n' > "${DIR}/conf"
 
 check() { if "${@:2}" ; then echo "ok      ${1}" ; else echo "FAILED  ${1}" ; FAILED=1 ; fi ; }
 signal() { "${DIR}/lq-tray" signal "$@" ; }
@@ -39,9 +39,10 @@ picture() { sleep 0.5 ; import -window root -crop 192x48+0+0 +repage "$1.png" ; 
 pixels() { convert "$1.png" -crop "48x48+$(( $2 * 48 ))+0" +repage -fill black +opaque "$3" -fill white -opaque "$3" -format '%[fx:int(mean*w*h+0.5)]' info: ; }
 lit() { [ "$(pixels "$1" "$2" '#ffffff')" -gt 100 ] ; }
 dark() { [ "$(pixels "$1" "$2" '#ffffff')" -eq 0 ] && [ "$(pixels "$1" "$2" '#303030')" -lt 2200 ] ; }
-# Click on icon $1 with button $2 (1 is the left one, 4 and 5 are the wheel), or on row $2 of window $1
+# Click on icon $1 with button $2 (1 is the left one, 4 and 5 are the wheel), or on row $2 of menu $1.
+# The title is row 0; the line below it is counted in.
 icon() { xdotool mousemove "$(( $1 * 48 + 24 ))" 24 click "${2:-1}" ; sleep 0.3 ; }
-row() { xdotool mousemove --window "$(xdotool search --name "^$1\$" | tail -1)" "${3:-60}" "$(( $2 * 32 + 16 ))" click 1 ; sleep 0.3 ; }
+row() { xdotool mousemove --window "$(xdotool search --name "^$1\$" | tail -1)" "${3:-60}" "$(( 4 + $2 * 27 + 13 + 9 ))" click 1 ; sleep 0.3 ; }
 window() { sleep 0.5 ; import -window "$(xdotool search --name "^$1\$" | tail -1)" "$2.png" ; }
 open() { [ "$(xdotool search --name "^$1\$" | wc -l)" -eq 1 ] ; }
 start_tray() { stalonetray --geometry 4x1+0+0 --icon-size 48 --slot-size 48 --background '#303030' --window-type normal >/dev/null 2>&1 & TRAY=$! ; }
@@ -66,30 +67,32 @@ check "says that the VPN is connected" called "dom0 liteqube.Message+VPN_connect
 
 icon 0
 window Wifi 4-wifi
-check "a click opens the WiFi window" open Wifi
+check "a click opens the WiFi menu" open Wifi
 row Wifi 1
 check "no call for the network in use" eval '! grep -q WifiConnect "${DIR}/calls"'
 row Wifi 2
 check "a click on a saved network connects" called "core-net liteqube.WifiConnect+aaaaaaaa-2222-3333-4444-555555555555"
 window Wifi 5-wifi-failed
-row Wifi 7
+row Wifi 7   # there is a second line, but only a third of a row high
 check "WiFi off" called "core-net liteqube.WifiSetState+off"
 xdotool key Escape ; sleep 0.3
-check "Escape closes the window" eval '! open Wifi'
+check "Escape closes the menu" eval '! open Wifi'
 icon 2
 window Vpn 6-vpn
 row Vpn 2
 check "connects the VPN" called "core-vpn-u liteqube.VpnConnect+work"
 icon 3
-check "another icon closes the window of the first" eval '! open Vpn'
+check "another icon closes the menu of the first" eval '! open Vpn'
 window Sound 7-sound
-row Sound 1 160
+row Sound 1 135
 check "the slider sets the volume" called "core-sound liteqube.SoundVolume+50"
 sleep 0.5 ; for STEP in 1 2 3 4 5 6 ; do xdotool mousemove 168 24 click 4 ; done ; sleep 1
 check "the wheel ends at the right volume" called "core-sound liteqube.SoundVolume+80"
 check "but not with a call for each step" [ "$(grep -c 'SoundVolume+[5-8]' "${DIR}/calls")" -lt 7 ]
 icon 3
-check "a second click closes the window" eval '! open Sound'
+check "a second click closes the menu" eval '! open Sound'
+icon 3 ; xdotool windowfocus "$(xdotool search --class stalonetray | head -1)" ; sleep 0.3
+check "a click elsewhere closes the menu" eval '! open Sound'
 icon 3 2
 check "the middle button mutes" called "core-sound liteqube.SoundVolume+MUTE"
 
