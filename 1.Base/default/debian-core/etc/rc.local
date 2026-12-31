@@ -1,8 +1,12 @@
 #!/bin/sh -e
 
-if [ -e /rw/QUARANTINE ] ; then
+# An alarm only for files from this start. Older ones get a plain message, so that the alarm still means something
+if [ -e /run/liteqube-quarantined ] ; then
     sleep 3
     /usr/bin/qrexec-client-vm dom0 "liteqube.Error+Files quarantined during boot"
+elif [ -e /rw/QUARANTINE ] ; then
+    sleep 3
+    /usr/bin/qrexec-client-vm dom0 "liteqube.Message+Quarantine is not empty"
 fi
 
 # vm-boot-protect.sh had an error, "journalctl -u liteqube-vm-template" shows it

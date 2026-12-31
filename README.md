@@ -233,6 +233,8 @@ Liteqube mail support also includes a replacement for split-gpg pre-configured t
 
 ### Templating mechanism
 This is the key service allowing Liteqube to run different disposable qubes off the same template. It runs very early on boot and checks private partition to ensure it contains only the files needed. Any file not fitting the configuration is put into quarantine or deleted. If a file can't be quarantined, or the check fails in another way, you will see a 'Boot check had errors' notification. If the private disk is damaged, full or can't be cleaned, the qube starts without it, with only Liteqube's own files in `/rw`. The disk is then `/dev/xvdb.unsafe` in the qube: repair it with `fsck.ext4 /dev/xvdb.unsafe` or mount it to make room, then restart the qube.
+The critical 'Files quarantined' notification is only about files from this start. While older files are still in quarantine, each start shows a plain 'Quarantine is not empty' message instead. After you have looked at them, empty it as root in the qube: `chattr -R -i /rw/QUARANTINE ; rm -rf /rw/QUARANTINE`.
+
 Setup is driven by `/etc/protect` folder that has 4 components:
  - Main script `vm-boot-protect.sh`, and per-vm `settings.<vm name>` is where you can set global or vm-specific settings. Main script is reasonably well-documented.
  - File dispatcher: `template.ALL` and `template.<qube name>` hold files that shall be present in `/rw` folder. Permissions and content of the files/folders will be set exactly as in `/etc/protect` folder. Qube-specific files take precedence over `template.ALL` files.
