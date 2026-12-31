@@ -308,24 +308,24 @@ vm_set_netvm "${VM_FW_NET}" "${VM_NET}"
 if [ x"${NETVM_WIFI}" = x"True" ] ; then
 
     message "READING ACCESSPOINTS FROM ${YELLOW}${SYS_NET}"
-    OLD_IFS="${IFS}"
-    IFS="
-    "
-    for FILE in $(push_command "${SYS_NET}" "ls -1 /etc/NetworkManager/system-connections/") ; do
-     if [ -e "./files/AccessPoints/${FILE}" ] || [ -e "./files/AccessPoints-secure/${FILE}" ] ; then
-            echo "Skipping "${FILE}""
-         else
-            echo "Fetching "${FILE}""
-            push_command "${SYS_NET}" "cat '/etc/NetworkManager/system-connections/${FILE}'" |grep -v "^interface-name=" > "./files/AccessPoints/${FILE}"
-            if grep "psk=" < "./files/AccessPoints/${FILE}" >/dev/null 2>&1 ; then
-                 if ! [ -e "./files/AccessPoints-secure/${FILE}" ] ; then
-                    echo "Safeguarding ${FILE}"
-                    mv "./files/AccessPoints/${FILE}" "./files/AccessPoints-secure/"
-                 fi
-            fi
-         fi
+    push_command "${SYS_NET}" "ls -1 /etc/NetworkManager/system-connections/" | while IFS= read -r FILE ; do
+        # ${SYS_NET} gives the names, and they become files here in dom0
+        case "${FILE}" in
+            */*|*[[:cntrl:]]*)
+                echo "Skipping a network with an unusable file name"
+                continue ;;
+        esac
+        if [ -e "./files/AccessPoints/${FILE}" ] || [ -e "./files/AccessPoints-secure/${FILE}" ] ; then
+            echo "Skipping ${FILE}"
+            continue
+        fi
+        echo "Fetching ${FILE}"
+        push_command "${SYS_NET}" "cat /etc/NetworkManager/system-connections/$(printf '%q' "${FILE}")" </dev/null | grep -v "^interface-name=" > "./files/AccessPoints/${FILE}"
+        if grep -q "psk=" "./files/AccessPoints/${FILE}" ; then
+            echo "Safeguarding ${FILE}"
+            mv "./files/AccessPoints/${FILE}" "./files/AccessPoints-secure/"
+        fi
     done
-    IFS="${OLD_IFS}"
 
     message "CONFIGURING ${YELLOW}${VM_CORE}"
     message "PLEASE PUT:"
@@ -365,7 +365,7 @@ if [ x"${NETVM_WIFI}" = x"True" ] ; then
             if [ -e "${AP}" ] ; then
                  NAME="$(basename "${AP}")"
                  checksum_to_vm "${AP}" "${VM_KEYS}" "/home/user/${VM_NET}/${NAME//[. ]/_}"
-                 push_command "${VM_CORE}" "rm -f \"/etc/protect/template.${VM_NET}/bind-dirs/etc/NetworkManager/system-connections/${NAME}\" ; ln -s \"/run/liteqube/${NAME}\" \"/etc/protect/template.${VM_NET}/bind-dirs/etc/NetworkManager/system-connections/${NAME}\""
+                 push_command "${VM_CORE}" "cd /etc/protect/template.${VM_NET}/bind-dirs/etc/NetworkManager/system-connections && ln -sf $(printf '%q' "/run/liteqube/${NAME}") ./$(printf '%q' "${NAME}")"
             fi
         done
         push_command "${VM_CORE}" "chmod 0600 /etc/NetworkManager/system-connections/* || true"
