@@ -152,7 +152,9 @@ message "CONFIGURING ${YELLOW}dom0"
 remove_permissions_of "${VM_NET_BSD}"   # a second run would add them twice
 setup_permissions "${VM_NET_BSD}" file
 add_permission "SignalWifi" "${VM_NET_BSD}" "dom0" "allow"
-add_permission "TorSetAP" "${VM_NET_BSD}" "${VM_TOR}" "allow"
+# As core-net's rule has it: with the Tor unikernel that call must not start core-tor
+TOR_ACTION="$(sudo awk -v net="${VM_NET}" '$1 == "liteqube.TorSetAP" && $3 == net { $1 = $2 = $3 = $4 = "" ; sub(/^ +/, "") ; print ; exit }' "${LQ_POLICYFILE}")"
+add_permission "TorSetAP" "${VM_NET_BSD}" "${VM_TOR}" "${TOR_ACTION:-allow}"
 dom0_command lq-openbsd-net
 
 message "DONE. TO TRY IT FOR 15 MINUTES: ${YELLOW}lq-openbsd-net try"
