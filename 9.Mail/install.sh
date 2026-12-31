@@ -105,7 +105,7 @@ MAIL_QUBE_WAS_RUNNING=""
 qvm-check --quiet --running "${MAIL_QUBE}" 2>/dev/null && MAIL_QUBE_WAS_RUNNING="yes"
 qvm-start --quiet --skip-if-running "${MAIL_QUBE}"
 push_command "${MAIL_QUBE}" "mkdir /home/user/.mail" || true
-cat ./mail-scripts/lq-mailer | push_command "${MAIL_QUBE}" "tee -a /home/user/.mail/lq-mailer >/dev/null"
+cat ./mail-scripts/lq-mailer | push_command "${MAIL_QUBE}" "tee /home/user/.mail/lq-mailer >/dev/null"
 push_command "${MAIL_QUBE}" "chmod 0775 /home/user/.mail/lq-mailer"
 push_command "${MAIL_QUBE}" "chown -R user:user /home/user/.mail"
 [ -n "${MAIL_QUBE_WAS_RUNNING}" ] || qvm-shutdown --quiet --wait "${MAIL_QUBE}" 2>/dev/null
