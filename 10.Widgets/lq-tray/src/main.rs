@@ -190,7 +190,7 @@ impl App {
     fn redraw(&self) -> Result<()> {
         for (widget, icon) in &self.icons {
             let (width, height) = (icon.size.0 as usize, icon.size.1 as usize);
-            let background = if icon.see_through { 0 } else { self.color("background", 0xffffff) };
+            let background = if icon.see_through { 0 } else { self.color("background", 0xf6f5f4) };
             let mut canvas = Canvas::new(width, height, background);
             // a tray may give more room than the icon needs
             let size = width.min(height).min(64);
