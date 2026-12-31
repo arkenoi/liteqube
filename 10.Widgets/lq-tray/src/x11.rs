@@ -6,6 +6,7 @@
 use crate::draw::Canvas;
 use std::error::Error;
 use x11rb::connection::Connection;
+use x11rb::properties::WmSizeHints;
 use x11rb::protocol::xproto::*;
 use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
@@ -94,6 +95,8 @@ impl Display {
         }
         // version 0 of the protocol, and "please show me"
         c.change_property32(PropMode::REPLACE, window, self.atoms._XEMBED_INFO, self.atoms._XEMBED_INFO, &[0, 1])?;
+        // Xfce's panel hides an icon that names no smallest size
+        WmSizeHints { min_size: Some((22, 22)), ..Default::default() }.set_normal_hints(c, window)?;
         const REQUEST_DOCK: u32 = 0;
         let message = [CURRENT_TIME, REQUEST_DOCK, window, 0, 0];
         let message = ClientMessageEvent::new(32, tray, self.atoms._NET_SYSTEM_TRAY_OPCODE, message);

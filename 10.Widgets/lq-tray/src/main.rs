@@ -190,11 +190,11 @@ impl App {
     fn redraw(&self) -> Result<()> {
         for (widget, icon) in &self.icons {
             let (width, height) = (icon.size.0 as usize, icon.size.1 as usize);
-            let background = if icon.see_through { 0 } else { self.color("background", 0x000000) };
+            let background = if icon.see_through { 0 } else { self.color("background", 0xffffff) };
             let mut canvas = Canvas::new(width, height, background);
             // a tray may give more room than the icon needs
             let size = width.min(height).min(64);
-            let color = self.color("foreground", 0xffffff);
+            let color = self.color("foreground", 0x404040);
             canvas.icon((width - size) / 2, (height - size) / 2, size, color, |x, y| icons::ink(*widget, &self.status, x, y));
             self.display.set_title(icon.window, &self.status.describe(*widget))?;
             self.display.show(icon, &canvas)?;
