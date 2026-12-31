@@ -21,11 +21,9 @@ fi
 # printed. When one of the two ends, the other one ends as well.
 connect()
 {
-    DIR="$(mktemp -d)"
-    mkfifo "${DIR}/keys"
-    qvm-run --quiet --pass-io --autostart --no-gui --user root "${VM}" "/etc/qubes-rpc/liteqube.Shell $(printf '%q' "${COMMAND}")" <"${DIR}/keys" | \
-        qvm-run --quiet --pass-io --dispvm=gui-dvm --service "liteqube.Terminal+${VM}" >"${DIR}/keys"
-    rm -r "${DIR}"
+    coproc qvm-run --quiet --pass-io --dispvm=gui-dvm --service "liteqube.Terminal+${VM}"
+    qvm-run --quiet --pass-io --autostart --no-gui --user root "${VM}" \
+        "/etc/qubes-rpc/liteqube.Shell $(printf '%q' "${COMMAND}")" <&"${COPROC[0]}" >&"${COPROC[1]}"
 }
 
 connect </dev/null >/dev/null 2>&1 &

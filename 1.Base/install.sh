@@ -78,7 +78,7 @@ qvm-start --quiet --skip-if-running "${VM_CORE}"
 push_command "${VM_CORE}" "mount / -o rw,remount"
 
 message "FILTERING PACKAGES INSTALLED IN ${YELLOW}${VM_CORE}"
-install_packages ${VM_CORE} stterm fonts-terminus-otb kmod localepurge parted qubes-vm-dependencies \
+install_packages ${VM_CORE} socat stterm fonts-terminus-otb kmod localepurge parted qubes-vm-dependencies \
 			     netcat-openbsd openssh-client ca-certificates x11-utils dbus-user-session \
 			     qubes-core-agent-passwordless-root
 

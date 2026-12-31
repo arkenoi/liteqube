@@ -3,6 +3,10 @@
 # The template for qubes with windows, and the disposables that show terminals (lq-xterm).
 # install.sh runs this. On an existing installation, run it by hand after upgrade.sh.
 
+# Keep this many disposables started for the next terminals. With 1, a window opens almost at once, but
+# 300 MB of memory are taken all the time. Change it later: qvm-features gui-dvm preload-dispvm-max 1
+TERMINALS_READY="0"
+
 # dom0 changes:
 # creates the template $VM_GUI, a clone of $VM_CORE in which the GUI agent runs
 # creates $VM_GUI_DVM, the template of its disposables
@@ -40,6 +44,7 @@ for F in template.* checksum.* whitelist.* settings.* ; do
 done
 EOF
 push_from_dir "./default.gui" "${VM_GUI}"
+install_packages "${VM_GUI}" xterm
 add_line "${VM_GUI}" "/etc/hosts" "127.0.1.1       ${VM_GUI}"
 add_line "${VM_GUI}" "/etc/hosts" "127.0.1.1       ${VM_GUI_DVM}"
 # In debian-core the GUI agent is off. This script, which runs after each update, keeps it on here.
@@ -71,6 +76,7 @@ if qvm-check --quiet --running "${VM_GUI_DVM}" 2>/dev/null ; then
     message "ERROR: ${YELLOW}${VM_GUI_DVM}${PREFIX} DID NOT SHUT DOWN BY ITSELF, ITS DISPOSABLES WOULD NOT WORK"
     exit 1
 fi
+[ "${TERMINALS_READY}" = "0" ] || qvm-features "${VM_GUI_DVM}" preload-dispvm-max "${TERMINALS_READY}"
 
 message "DONE!"
 exit 0

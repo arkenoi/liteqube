@@ -4,25 +4,29 @@
 # disposable qube (liteqube.Terminal), and dom0 connects the two, see lq-xterm. There is no policy
 # rule for this service, so only dom0 can call it.
 
-export TERM="xterm-256color" LANG="C.UTF-8"
-# As many rows and columns as the window has
-COMMAND="stty rows 36 cols 120 ; cd ; exec ${1:-/bin/bash -l}"
+if [ x"${1}" != x"--inside" ] ; then
+    export TERM="xterm-256color" LANG="C.UTF-8" COMMAND="${1:-/bin/bash -l}"
+    # The command gets a terminal device. When it ends, or the window is closed, the other end goes, too
+    exec socat -t0 STDIO EXEC:"${0} --inside",pty,setsid,ctty,stderr,sighup
+fi
 
-# "script" gives the command a terminal device
-# without "set -m" bash makes background jobs deaf to Ctrl-C
-set -m
-# also when this script is told to end, go on below
-trap : HUP TERM
-DIR="$(mktemp -d)"
-mkfifo "${DIR}/keys"
-exec 3<&0
-cat <&3 >"${DIR}/keys" &
-script --quiet --command "${COMMAND}" /dev/null <"${DIR}/keys" &
+# The window can't tell us its size, so ask where its lower right corner is, as "resize" does. This also
+# waits for the window. Whoever is typing already is not disturbed.
+fit()
+{
+    local ROWS COLUMNS MODE
+    MODE="$(stty -g)"
+    stty -icanon -echo
+    if ! read -r -t 0 ; then
+        printf '\e7\e[999;999H\e[6n\e8'
+        IFS='[;' read -r -t "${1:-3}" -d R _ ROWS COLUMNS && stty rows "${ROWS}" cols "${COLUMNS}"
+    fi
+    stty "${MODE}"
+}
 
-# "cat" ends when the window is closed, "script" when the shell is left. Then the other one has to go,
-# too: a program that waits for a key wouldn't notice that the window is gone.
-wait -n
-kill $(jobs -p) 2>/dev/null
-wait
-rm -r "${DIR}"
-exit 0
+cd || exit 1
+fit 60
+# and again before each prompt of the shell
+export -f fit
+export PROMPT_COMMAND="fit"
+eval "${COMMAND}"
