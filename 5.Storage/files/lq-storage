@@ -15,6 +15,15 @@ NEWLINE="
 "
 
 
+# File system and size of device $2 in qube $1, like "ext4 29G". They become arguments of dialog, so only plain
+# characters may get through
+storage_config()
+{
+    qvm-run --quiet --no-gui --pass-io --filter-escape-chars --no-color-output --user root --service "${1}" \
+        "liteqube.StorageConfig+${2}" 2>/dev/null | tr -cd 'A-Za-z0-9_. -'
+}
+
+
 list_devices()
 {
     ATTACHMENTS="False"
@@ -35,7 +44,7 @@ list_devices()
         fi
         [ -z "${TARGET}" ] || ATTACHMENTS="True"
         [ -z "${TARGET}" ] || continue
-        CONFIG="$(qvm-run --quiet --no-gui --pass-io --filter-escape-chars --no-color-output --user root --service ${VM} liteqube.StorageConfig+${DEVICE} 2>/dev/null)"
+        CONFIG="$(storage_config "${VM}" "${DEVICE}")"
         IFS=" "
         set -- "junk" $CONFIG
         FS="${2}"
@@ -68,7 +77,7 @@ device_action()
     set -- "junk" ${1}
     VM="${2}"
     DEVICE="${3}"
-    CONFIG="$(qvm-run --quiet --no-gui --pass-io --filter-escape-chars --no-color-output --user root --service ${VM} liteqube.StorageConfig+${DEVICE} 2>/dev/null)"
+    CONFIG="$(storage_config "${VM}" "${DEVICE}")"
     IFS=" "
     set -- "junk" $CONFIG
     FS="${2}"

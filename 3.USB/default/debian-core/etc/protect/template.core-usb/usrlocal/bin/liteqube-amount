@@ -6,7 +6,9 @@ fi
 
 DEV_NAME="$2"
 DEV_PATH="/dev/${DEV_NAME}"
-eval $(/sbin/blkid -o udev "${DEV_PATH}")
+# Only these two values: the label can be any text
+ID_FS_TYPE="$(/sbin/blkid -o value -s TYPE "${DEV_PATH}")"
+ID_PART_TABLE_TYPE="$(/sbin/blkid -o value -s PTTYPE "${DEV_PATH}")"
 
 case "$1" in
     add)
