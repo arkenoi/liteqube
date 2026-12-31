@@ -181,7 +181,11 @@ ovpn_start() {
     [ -n "${OVPN_PASSWORD}" ] || exit_with_error "ERROR: Cannot proceed without password"
 
     OVPN_READY_COUNT="$(journalctl -t openvpn | grep 'Initialization Sequence Completed' | wc -l)"
-    bash -c "exec openvpn --daemon --cd /run/liteqube/ovpn --user user --group user --persist-tun --persist-key --config '${OVPN_CONFIG}' --auth-user-pass  <(echo '${OVPN_USER}${ENTER}${OVPN_PASSWORD}')"
+    # Any process can read the arguments of openvpn, so it gets user and password through descriptor 3
+    openvpn --daemon --cd /run/liteqube/ovpn --user user --group user --persist-tun --persist-key --config "${OVPN_CONFIG}" --auth-user-pass /dev/fd/3 3<<EOF
+${OVPN_USER}
+${OVPN_PASSWORD}
+EOF
     for TIMEOUT in 1 1 1 2 2 2 3 3 3 4 4 4 5 5 5 5 5 5 0 ; do
         sleep "${TIMEOUT}"
         [ "${OVPN_READY_COUNT}" = "$(journalctl -t openvpn | grep 'Initialization Sequence Completed' | wc -l)" ] || break

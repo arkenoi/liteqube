@@ -35,8 +35,8 @@ addkey_help() {
 }
 
 exit_with_error() {
-    [ -z "${SOURCE_QUBE_RUNNING}" ] || qvm-shutdown --quiet --wait --force "${SOURCE_QUBE}"
-    [ -z "${TEMPLATE_RUNNING}" ] || qvm-shutdown --quiet --wait --force "${KEYS_QUBE_TEMPLATE}"
+    [ -z "${SOURCE_QUBE_STARTED}" ] || qvm-shutdown --quiet --wait --force "${SOURCE_QUBE}"
+    [ -z "${TEMPLATE_STARTED}" ] || qvm-shutdown --quiet --wait --force "${KEYS_QUBE_TEMPLATE}"
     echo "${1}" >&2
     exit 1
 }
@@ -56,9 +56,9 @@ read_password() {
             _RP_PASSWORD="${_RP_PASSWORD}${_RP_CHAR}"
         fi
     done
-    stty icanon -echo
+    stty icanon echo
     echo
-    eval "${_RP_VAR}='${_RP_PASSWORD}'"
+    eval "${_RP_VAR}=\${_RP_PASSWORD}"
 }
 
 check_policy() {
@@ -86,11 +86,11 @@ case "${1}" in
         [ -e "/var/lib/qubes/appvms/${SOURCE_QUBE}" ] || exit_with_error "ERROR: Appvm '${SOURCE_QUBE}' not found"
 
         KEYS_QUBE_TEMPLATE="$(qvm-prefs "${KEYS_QUBE}" template)"
-        [ -e "/run/qubes/qrexec.${KEYS_QUBE_TEMPLATE}" ] && TEMPLATE_RUNNING="1"
+        [ -e "/run/qubes/qrexec.${KEYS_QUBE_TEMPLATE}" ] || TEMPLATE_STARTED="1"
         qvm-start --quiet --skip-if-running "${KEYS_QUBE_TEMPLATE}"
         qrexec-client -t -T -d "${KEYS_QUBE_TEMPLATE}" root:"[ -x /etc/protect/vm-boot-protect.sh ]" || exit_with_error "ERROR: Qube templating script not present in '${KEYS_QUBE_TEMPLATE}'"
 
-        [ -e "/run/qubes/qrexec.${SOURCE_QUBE}" ] && SOURCE_QUBE_RUNNING="1"
+        [ -e "/run/qubes/qrexec.${SOURCE_QUBE}" ] || SOURCE_QUBE_STARTED="1"
         qvm-start --quiet --skip-if-running "${SOURCE_QUBE}"
         qrexec-client -t -T -d "${SOURCE_QUBE}" root:"[ -e '${FILE_PATH}' ]" || exit_with_error "ERROR: File '${FILE_PATH}' not found in '${SOURCE_QUBE}'"
         FILE_NAME="$(qrexec-client -t -T -d "${SOURCE_QUBE}" root:"basename '${FILE_PATH}'")"
@@ -151,11 +151,11 @@ case "${1}" in
         [ x"${PASSWORD_1}" = x"${PASSWORD_2}" ] || exit_with_error "ERROR: Passwords do not match"
 
         KEYS_QUBE_TEMPLATE="$(qvm-prefs "${KEYS_QUBE}" template)"
-        [ -e "/run/qubes/qrexec.${KEYS_QUBE_TEMPLATE}" ] && TEMPLATE_RUNNING="1"
+        [ -e "/run/qubes/qrexec.${KEYS_QUBE_TEMPLATE}" ] || TEMPLATE_STARTED="1"
         qvm-start --quiet --skip-if-running "${KEYS_QUBE_TEMPLATE}"
         qrexec-client -t -T -d "${KEYS_QUBE_TEMPLATE}" root:"[ -x /etc/protect/vm-boot-protect.sh ]" || exit_with_error "ERROR: Qube templating script not present in '${KEYS_QUBE_TEMPLATE}'"
 
-        HASH="$(echo -e "${TARGET_QUBE}\n${PASSWORD_ID}\n${PASSWORD_1}" | qvm-run --quiet --autostart --pass-io --no-gui --no-color-output --user root --service ${KEYS_QUBE} liteqube.SplitPasswordSave 2>/dev/null)"
+        HASH="$(printf '%s\n' "${TARGET_QUBE}" "${PASSWORD_ID}" "${PASSWORD_1}" | qvm-run --quiet --autostart --pass-io --no-gui --no-color-output --user root --service ${KEYS_QUBE} liteqube.SplitPasswordSave 2>/dev/null)"
         [ -z "${HASH}" ] || echo -e "${TARGET_QUBE}\n${HASH}" | qvm-run --quiet --autostart --pass-io --no-gui --no-color-output --user root --service "${KEYS_QUBE_TEMPLATE}" liteqube.SplitPasswordChecksum 1>/dev/null 2>&1
         [ -n "${HASH}" -a ${?} -eq 0 ] || exit_with_error "Password for ${TARGET_QUBE} not saved"
 
@@ -180,11 +180,11 @@ case "${1}" in
         [ -e "/var/lib/qubes/appvms/${TARGET_QUBE}" ] || exit_with_error "ERROR: Appvm '${TARGET_QUBE}' not found"
 
         KEYS_QUBE_TEMPLATE="$(qvm-prefs "${KEYS_QUBE}" template)"
-        [ -e "/run/qubes/qrexec.${KEYS_QUBE_TEMPLATE}" ] && TEMPLATE_RUNNING="1"
+        [ -e "/run/qubes/qrexec.${KEYS_QUBE_TEMPLATE}" ] || TEMPLATE_STARTED="1"
         qvm-start --quiet --skip-if-running "${KEYS_QUBE_TEMPLATE}"
         qrexec-client -t -T -d "${KEYS_QUBE_TEMPLATE}" root:"[ -x /etc/protect/vm-boot-protect.sh ]" || exit_with_error "ERROR: Qube templating script not present in '${KEYS_QUBE_TEMPLATE}'"
 
-        [ -e "/run/qubes/qrexec.${SOURCE_QUBE}" ] && SOURCE_QUBE_RUNNING="1"
+        [ -e "/run/qubes/qrexec.${SOURCE_QUBE}" ] || SOURCE_QUBE_STARTED="1"
         qvm-start --quiet --skip-if-running "${SOURCE_QUBE}"
         qrexec-client -t -T -d "${SOURCE_QUBE}" root:"[ -e '${FILE_PATH}' ]" || exit_with_error "ERROR: File '${FILE_PATH}' not found in '${SOURCE_QUBE}'"
 
@@ -266,7 +266,9 @@ case "${1}" in
 
 esac
 
-[ -z "${SOURCE_QUBE_RUNNING}" ] || qvm-shutdown --quiet --wait --force "${SOURCE_QUBE}"
-[ -z "${TEMPLATE_RUNNING}" ] || qvm-shutdown --quiet --wait --force "${KEYS_QUBE_TEMPLATE}"
+[ -z "${SOURCE_QUBE_STARTED}" ] || qvm-shutdown --quiet --wait --force "${SOURCE_QUBE}"
+# Always stop debian-core, also when it was running before: core-keys sees the new checksum only after that, and until then
+# it moves the key to quarantine when it starts.
+qvm-shutdown --quiet --wait --force "${KEYS_QUBE_TEMPLATE}"
 
 exit 0
