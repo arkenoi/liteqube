@@ -201,6 +201,33 @@ The intent is to create a fire-and-forget qube that connects to VPN server once 
 3. Redirection of tcp traffic through SSH connection; dns-over-http (DoH) is used for dns lookups. Only ssh key authentication is currently supported.
 You can initiate a connection on qube start (look at settings-qube.sh) and switch to another connection on the fly (look at lq-vpn command installed to dom0). Have a look at 'lq-addkey' command if you need to add keys to keys qube (core-keys) after installation. 
 
+#### WireGuard unikernel
+WireGuard is the fourth way, in a qube of its own, and off by default. With `VPN_WG` set in `4.VPN/settings-installer.sh`, the installer creates `core-vpn-u`, which runs qubes-mirage-vpn: qubes-mirage-firewall with a WireGuard tunnel as its only way out. It has 64 MB of memory, no Linux and no disk. It is experimental: its WireGuard is a new implementation that nobody else has reviewed.
+
+To install it, put the image at `4.VPN/files.wg/qubes-vpn.xen` (it must have the sha256 in `VPN_WG_SHA256`; the container build of [qubes-mirage-vpn](https://github.com/arkenoi/qubes-mirage-vpn) at ea39aa4 gives exactly that image) and your WireGuard configuration files at `4.VPN/files.wg/<name>.conf`, and install the VPN part with `./install.sh vpn`. If `core-vpn` is installed already, run `./install.sh` in `4.VPN` instead: it adds `core-vpn-u` beside it. The files go to `core-keys`, which gives them to `core-vpn-u` when it connects, and are recorded in `debian-core` by their checksums as other keys are. Then attach a qube with `qvm-prefs <qube> netvm core-vpn-u`.
+
+ - `lq-vpn wg <name>` connects, or changes to another profile. `VPN_WG_PROFILE` names one to connect to at every start.
+ - `lq-vpn wg-status` shows the tunnel's state, its last handshake and what was dropped. `lq-vpn wg-disconnect` closes the tunnel.
+ - `lq-addkey file core-vpn-u <qube>:<path>/<name>.conf` adds a profile later.
+
+What to know about it:
+ - **It fails closed.** Without a tunnel (no profile, server gone, wrong key, disconnected) everything the qubes behind it send is dropped, DNS included. What does leave `core-vpn-u` outside the tunnel is WireGuard itself, and DNS questions for the server's name when `Endpoint` is a name; use an address there to have none.
+ - DNS goes to the `DNS` servers of the profile, through the tunnel. A profile without `DNS` gives the qubes no name resolution.
+ - The profile has one `[Peer]`. Packets to addresses outside its `AllowedIPs` are dropped, not sent around the tunnel. There is no IPv6 for the qubes. `PostUp` and the like are ignored.
+ - The qubes' own `qvm-firewall` rules are applied, as in mirage-firewall.
+ - `core-vpn-u`'s own rules are applied by `fw-net`. To have a second lock, allow it the server only: `qvm-firewall core-vpn-u reset`, then `qvm-firewall core-vpn-u add --before 0 accept dsthost=<server> proto=udp dstports=<port>`, and `qvm-firewall core-vpn-u del --rule-no 1`, which deletes the rule that accepts the rest. The endpoint must be an address then.
+ - After uninstalling, the qubes that were behind it have no netvm, not the default one.
+
+Uninstalling the VPN part doesn't delete your profiles and the private keys in them, because they may be the only copies. They stay in `core-keys`, in `/home/user/core-vpn-u`, and those for OpenVPN in `/home/user/core-vpn`. To delete the first, run this in dom0:
+
+    qvm-run --no-gui -u root core-keys "chattr -R -i /home/user/core-vpn-u ; rm -r /home/user/core-vpn-u"
+    qvm-run --no-gui -u root debian-core "rm -r /etc/protect/checksum.core-keys/home/user/core-vpn-u"
+    qvm-shutdown --wait debian-core
+
+If the uninstaller found a rollback directory, `debian-core` may have forgotten the profiles. `core-keys` then moves them to `/rw/QUARANTINE` the next time it starts, so look there too.
+
+SSH keys stay in `/home/user/.ssh` of `core-keys`. Other parts, such as RDP, may use the same ones.
+
 ### Storage
 This creates a set of qubes that provide secure and transparent access to encrypted storage devices like usb sticks. The approach is based on 3 layers, separating device access, decryption and working with decrypted filesystem:
  1. Storage device qubes, either usb qube for external devices or disposable network-connected qube fo online storage.
@@ -326,6 +353,8 @@ No special handling on dom0 side exists.
 
 **VPN**
 liteqube.SignalVPN is another generic dom0 notifier service (status: connecting/connected/disconnected)
+
+core-vpn-u answers three services, to dom0 only: liteqube.VpnConnect+<name>, liteqube.VpnDisconnect and liteqube.VpnStatus. They are what lq-vpn calls. It makes two calls itself: liteqube.SplitFile+<name>.conf to core-keys and liteqube.SignalVPN to dom0.
 
 **RDP**
 
