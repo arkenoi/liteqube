@@ -124,11 +124,6 @@ impl Display {
         self.put(icon.window, icon.gc, if icon.see_through { 32 } else { 24 }, canvas)
     }
 
-    /// How much larger than usual to draw: 2 on a screen with very small pixels
-    pub fn scale(&self) -> usize {
-        (self.screen.height_in_pixels as usize / 1300 + 1).min(3)
-    }
-
     /// Open a menu of this size at an icon. The window manager leaves it alone; Qubes puts a frame in
     /// the qube's colour around it.
     ///

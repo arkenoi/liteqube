@@ -40,9 +40,9 @@ pixels() { convert "$1.png" -crop "48x48+$(( $2 * 48 ))+0" +repage -fill black +
 lit() { [ "$(pixels "$1" "$2" '#ffffff')" -gt 100 ] ; }
 dark() { [ "$(pixels "$1" "$2" '#ffffff')" -eq 0 ] && [ "$(pixels "$1" "$2" '#303030')" -lt 2200 ] ; }
 # Click on icon $1 with button $2 (1 is the left one, 4 and 5 are the wheel), or on row $2 of menu $1.
-# The title is row 0; the line below it is counted in.
+# The title is row 0; the line below it is counted in. With icons as large as these, menus have twice the usual size.
 icon() { xdotool mousemove "$(( $1 * 48 + 24 ))" 24 click "${2:-1}" ; sleep 0.3 ; }
-row() { xdotool mousemove --window "$(xdotool search --name "^$1\$" | tail -1)" "${3:-60}" "$(( 4 + $2 * 27 + 13 + 9 ))" click 1 ; sleep 0.3 ; }
+row() { xdotool mousemove --window "$(xdotool search --name "^$1\$" | tail -1)" "${3:-60}" "$(( 2 * (4 + $2 * 27 + 13 + 9) ))" click 1 ; sleep 0.3 ; }
 window() { sleep 0.5 ; import -window "$(xdotool search --name "^$1\$" | tail -1)" "$2.png" ; }
 open() { [ "$(xdotool search --name "^$1\$" | wc -l)" -eq 1 ] ; }
 start_tray() { stalonetray --geometry 4x1+0+0 --icon-size 48 --slot-size 48 --background '#303030' --window-type normal >/dev/null 2>&1 & TRAY=$! ; }
@@ -84,7 +84,7 @@ check "connects the VPN" called "core-vpn-u liteqube.VpnConnect+work"
 icon 3
 check "another icon closes the menu of the first" eval '! open Vpn'
 window Sound 7-sound
-row Sound 1 135
+row Sound 1 270
 check "the slider sets the volume" called "core-sound liteqube.SoundVolume+50"
 sleep 0.5 ; for STEP in 1 2 3 4 5 6 ; do xdotool mousemove 168 24 click 4 ; done ; sleep 1
 check "the wheel ends at the right volume" called "core-sound liteqube.SoundVolume+80"

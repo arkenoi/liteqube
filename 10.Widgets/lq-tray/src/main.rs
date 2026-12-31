@@ -309,15 +309,21 @@ impl App {
         self.icons.iter().find(|(widget, _)| *widget == panel.widget).map(|(_, icon)| icon)
     }
 
+    /// How much larger than usual to draw a menu: as the panel does with its icons, which usually have
+    /// 22 to 32 pixels. The number of pixels of the screen doesn't tell what the user finds readable.
+    fn scale(&self) -> usize {
+        self.icons.first().map_or(1, |(_, icon)| (icon.size.1 as usize + 20) / 32).clamp(1, 3)
+    }
+
     fn draw_panel(&self, panel: &Panel) -> Canvas {
         let rows = panel.rows(&self.status, self.settings.get("vpn-profiles"));
         let (text, paper) = (self.color("menu-text", 0x2e3436), self.color("menu-background", 0xf6f5f4));
-        let look = Look { text, paper, scale: self.display.scale() };
+        let look = Look { text, paper, scale: self.scale() };
         self.font.as_ref().map_or(Canvas::new(1, 1, 0), |font| panel.draw(&rows, font, &look))
     }
 
     fn panel_clicked(&mut self, click: &ButtonPressEvent) -> Result<()> {
-        let scale = self.display.scale();
+        let scale = self.scale();
         let Some((_, panel)) = &mut self.panel else { return Ok(()) };
         if click.detail == WHEEL_UP || click.detail == WHEEL_DOWN {
             panel.scroll(click.detail == WHEEL_DOWN);
@@ -344,7 +350,7 @@ impl App {
 
     /// Light up the row under the mouse
     fn mouse_at(&mut self, y: Option<i16>) -> Result<()> {
-        let scale = self.display.scale();
+        let scale = self.scale();
         let Some((_, panel)) = &mut self.panel else { return Ok(()) };
         let rows = panel.rows(&self.status, self.settings.get("vpn-profiles"));
         let row = y.and_then(|y| panel::row_at(&rows, y, scale));

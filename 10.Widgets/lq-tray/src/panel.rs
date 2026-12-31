@@ -25,7 +25,7 @@ const NETWORKS: usize = 10;
 pub struct Look {
     pub text: u32,
     pub paper: u32,
-    /// 2 on a screen with very small pixels
+    /// 2 for a panel with large icons
     pub scale: usize,
 }
 
