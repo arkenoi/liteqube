@@ -90,7 +90,7 @@ MODULES="1.Base 2.Network 3.USB 4.VPN 5.Storage 6.RDP 7.Audio 8.Print 9.Mail"
 # shellcheck source=.lib/lib.sh
 . "${LQ_DIR}/.lib/lib.sh"
 # The engine takes qube names and the policy file from lib.sh.
-export LQ_POLICYFILE VM_CORE VM_DVM VM_XORG VM_KEYS VM_USB VM_NET VM_TOR VM_VPN VM_ISCSI \
+export LQ_POLICYFILE VM_CORE VM_DVM VM_XORG VM_KEYS VM_USB VM_NET VM_TOR VM_VPN VM_VPN_U VM_ISCSI \
        VM_DECRYPT VM_UPDATE VM_RDP VM_AUDIO VM_PRINT VM_GETMAIL VM_SENDMAIL VM_FW_BASE \
        VM_FW_DVM VM_FW_NET VM_FW_TOR
 
