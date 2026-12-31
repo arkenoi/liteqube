@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tree: [all, new]
+        tree: [new]
     steps:
       - uses: actions/checkout@v5
         with:

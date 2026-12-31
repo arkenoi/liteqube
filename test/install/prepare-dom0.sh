@@ -20,7 +20,7 @@ done
 PATH=/usr/bin
 
 mkdir -p /qubes /etc/qubes/policy.d /etc/qubes-rpc/policy /var/lib/qubes/{appvms,vm-templates,vm-kernels} \
-         /lib/systemd/user
+         /lib/systemd/user /etc/systemd/system /etc/xdg/autostart
 touch /qubes.calls /etc/yum.repos.d/qubes-dom0.repo /etc/qubes/policy.d/50-config-{updates,input,u2f}.policy
 chmod 0666 /qubes.calls
 
