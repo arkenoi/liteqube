@@ -15,10 +15,13 @@ hex()
     od -An -v -tx1 | tr -d ' \n'
 }
 
-# Lines of "NAME UUID"
+# Lines of "NAME open UUID" or "NAME closed UUID". An open network with the name of a saved one that
+# has a password is not that network.
 SAVED="$(
     nmcli -t -f UUID,TYPE connection show | sed -n 's/:802-11-wireless$//p' | while read -r UUID ; do
-        echo "$(nmcli -e no -g 802-11-wireless.ssid connection show "${UUID}" </dev/null | tr -d '\n' | hex) ${UUID}"
+        NAME="$(nmcli -e no -g 802-11-wireless.ssid connection show "${UUID}" </dev/null | tr -d '\n' | hex)"
+        KEY="$(nmcli -g 802-11-wireless-security.key-mgmt connection show "${UUID}" </dev/null 2>/dev/null)"
+        echo "${NAME} $([ -n "${KEY}" ] && echo closed || echo open) ${UUID}"
     done
 )"
 
@@ -33,7 +36,8 @@ nmcli -t -f ACTIVE,SIGNAL,SSID-HEX,SECURITY device wifi list | while IFS=":" rea
         *WPA3*)         SECURITY="sae" ;;
         *)              SECURITY="other" ;;
     esac
-    UUID="$(echo "${SAVED}" | sed -n "s/^${NAME} //p" | head -n 1)"
+    [ "${SECURITY}" = "open" ] && KIND="open" || KIND="closed"
+    UUID="$(echo "${SAVED}" | sed -n "s/^${NAME} ${KIND} //p" | head -n 1)"
     echo "${NAME} ${SIGNAL} ${SECURITY} ${UUID:--} ${ACTIVE}"
 done
 
