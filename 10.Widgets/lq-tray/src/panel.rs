@@ -74,6 +74,14 @@ pub enum Action {
     Call(String),
     /// Ask for the list of networks again
     LookAgain,
+    /// Ask for the password of this network
+    AskPassword(Network),
+    /// Show the password as it is typed, or hide it again
+    ShowPassword,
+    /// Connect to the network that the password is for
+    Join,
+    /// Leave the password alone and go back to the list
+    Back,
     /// Set the volume to where the slider was clicked
     Volume,
 }
@@ -90,6 +98,27 @@ pub enum Row {
     Button(String, Action),
     Network(Network, Option<Action>),
     Slider(u8),
+    /// The password as far as it is typed; dots if the second is false
+    Entry(String, bool),
+}
+
+/// A network that isn't saved, and the password for it
+pub struct Join {
+    pub network: Network,
+    pub password: String,
+    pub visible: bool,
+}
+
+impl Join {
+    /// Can this be the password? WPA has from 8 to 63 characters.
+    pub fn is_ready(&self) -> bool {
+        self.network.security == "open" || (8..=63).contains(&self.password.len())
+    }
+
+    /// What liteqube.WifiAdd wants to read
+    pub fn message(&self) -> String {
+        format!("{}\n{}\n{}\n", self.network.hex, self.network.security, self.password)
+    }
 }
 
 /// What the menu shows besides the status
@@ -104,11 +133,13 @@ pub struct Panel {
     /// What went wrong last
     pub problem: Option<&'static str>,
     pub under_mouse: Option<usize>,
+    /// Some: the window asks for a password instead of showing the list
+    pub join: Option<Join>,
 }
 
 impl Panel {
     pub fn new(widget: Widget, clicked: bool) -> Panel {
-        Panel { widget, clicked, networks: None, first: 0, problem: None, under_mouse: None }
+        Panel { widget, clicked, networks: None, first: 0, problem: None, under_mouse: None, join: None }
     }
 
     /// Move the list of networks with the mouse wheel
@@ -119,6 +150,9 @@ impl Panel {
 
     /// The rows of the menu. `profiles` are the names of the VPN connections, from the settings.
     pub fn rows(&self, status: &Status, profiles: &str) -> Vec<Row> {
+        if let Some(join) = &self.join {
+            return self.join_rows(join);
+        }
         let call = |text: String, service: String| Row::Button(text, Action::Call(service));
         let mut rows = vec![Row::Title(status.describe(self.widget))];
         if !self.clicked {
@@ -165,6 +199,19 @@ impl Panel {
         rows
     }
 
+    fn join_rows(&self, join: &Join) -> Vec<Row> {
+        let open = join.network.security == "open";
+        let question = if open { format!("{} is open to everybody", join.network.name) } else { format!("Password for {}", join.network.name) };
+        let mut rows = vec![Row::Title(question), Row::Line];
+        if !open {
+            rows.push(Row::Entry(join.password.clone(), join.visible));
+            rows.push(Row::Button(if join.visible { "Hide it" } else { "Show it" }.into(), Action::ShowPassword));
+        }
+        rows.push(if join.is_ready() { Row::Button("Connect".into(), Action::Join) } else { Row::Note("It has 8 to 63 characters".into()) });
+        rows.push(Row::Button("Back".into(), Action::Back));
+        rows
+    }
+
     pub fn draw(&self, rows: &[Row], look: &Look) -> Canvas {
         let (letters, edge, thin) = (&look.letters, look.px(EDGE), look.px(1));
         let (text, faint, line) = (look.text, look.shade(55), look.shade(18));
@@ -200,6 +247,16 @@ impl Panel {
                     let color = if action.is_some() || network.active { text } else { faint };
                     canvas.text(letters, 1.0, edge + icon + gap, bottom, room - icon - 2 * gap - note_width, color, &network.name);
                 }
+                Row::Entry(password, visible) => {
+                    canvas.rectangle(edge / 2, top + 2 * thin, width - edge, row - 4 * thin, look.shade(30));
+                    canvas.rectangle(edge / 2 + thin, top + 3 * thin, width - edge - 2 * thin, row - 6 * thin, look.shade(4));
+                    let mut typed = if *visible { password.clone() } else { "•".repeat(password.len()) };
+                    // when it is longer than the field, the end is what matters
+                    while letters.width(1.0, &typed) > (room - look.px(8)) as f32 {
+                        typed.remove(0);
+                    }
+                    canvas.text(letters, 1.0, edge, bottom, room, text, &(typed + "|"));
+                }
                 Row::Slider(volume) => {
                     let (middle, end) = (top + row / 2, room * *volume as usize / 100);
                     canvas.rectangle(edge, middle - thin, room, 2 * thin, look.shade(30));
@@ -216,9 +273,15 @@ impl Panel {
 }
 
 fn network_row(network: &Network) -> Row {
-    // by its UUID and not by its name: anybody can give a network the name of yours
-    let connect = |uuid: &String| Action::Call(format!("liteqube.WifiConnect+{uuid}"));
-    Row::Network(network.clone(), network.uuid.as_ref().filter(|_| !network.active).map(connect))
+    let action = match (&network.uuid, network.security.as_str()) {
+        _ if network.active => None,
+        // by its UUID and not by its name: anybody can give a network the name of yours
+        (Some(uuid), _) => Some(Action::Call(format!("liteqube.WifiConnect+{uuid}"))),
+        // such a network needs more than a password: lq-connect opens NetworkManager's own menu
+        (None, "other") => None,
+        (None, _) => Some(Action::AskPassword(network.clone())),
+    };
+    Row::Network(network.clone(), action)
 }
 
 fn network_note(network: &Network) -> &'static str {
@@ -226,6 +289,7 @@ fn network_note(network: &Network) -> &'static str {
         (true, _, _) => "connected",
         (_, Some(_), _) => "saved",
         (_, _, "open") => "open",
+        (_, _, "other") => "use lq-connect",
         _ => "",
     }
 }
@@ -235,7 +299,7 @@ pub fn action(row: &Row) -> Option<Action> {
         Row::Button(_, action) => Some(action.clone()),
         Row::Network(_, action) => action.clone(),
         Row::Slider(_) => Some(Action::Volume),
-        Row::Title(_) | Row::Line | Row::Note(_) => None,
+        Row::Title(_) | Row::Line | Row::Note(_) | Row::Entry(..) => None,
     }
 }
 
@@ -258,8 +322,22 @@ mod tests {
         status.apply("SignalWifi", "EN-1");
         let uuid = "5b3c1e52-1f0b-4f5a-9d6e-0a4c2f1b7d11";
         panel.networks = Some(networks::parse(&format!("41 50 wpa-psk {uuid} yes\n42 40 wpa-psk {uuid} no\n43 90 wpa-psk - no"), false));
-        // only the saved network that we are not connected to
-        assert_eq!(calls(&panel, &status, ""), [&format!("liteqube.WifiConnect+{uuid}"), "LookAgain", "liteqube.WifiSetState+off"]);
+        let calls = calls(&panel, &status, "");
+        // nothing for the network in use; the third one needs a password
+        assert_eq!(calls[0], format!("liteqube.WifiConnect+{uuid}"));
+        assert!(calls[1].starts_with("AskPassword"));
+        assert_eq!(calls[2..], ["LookAgain", "liteqube.WifiSetState+off"]);
+    }
+
+    #[test]
+    fn password() {
+        let mut panel = Panel::new(Widget::Wifi, true);
+        let network = networks::parse("43 90 wpa-psk - no", false).remove(0);
+        panel.join = Some(Join { network, password: "1234567".into(), visible: false });
+        assert_eq!(calls(&panel, &Status::default(), ""), ["ShowPassword", "Back"], "too short to connect");
+        panel.join.as_mut().unwrap().password.push('8');
+        assert_eq!(calls(&panel, &Status::default(), ""), ["ShowPassword", "Join", "Back"]);
+        assert_eq!(panel.join.unwrap().message(), "43\nwpa-psk\n12345678\n");
     }
 
     #[test]

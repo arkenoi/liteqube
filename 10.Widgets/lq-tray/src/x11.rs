@@ -187,9 +187,34 @@ impl Display {
         Ok(())
     }
 
-    pub fn is_escape(&self, key: &KeyPressEvent) -> Result<bool> {
-        const ESCAPE: Keysym = 0xff1b;
-        Ok(self.connection.get_keyboard_mapping(key.detail, 1)?.reply()?.keysyms.first() == Some(&ESCAPE))
+    /// What a key press means to us
+    pub fn key(&self, press: &KeyPressEvent) -> Result<Key> {
+        let mapping = self.connection.get_keyboard_mapping(press.detail, 1)?.reply()?;
+        let symbols: Vec<Keysym> = mapping.keysyms;
+        let held = |key: KeyButMask| u16::from(press.state) & u16::from(key) != 0;
+        // the symbols of a key: plain and with Shift for the first layout, the same for the second
+        // layout, then with AltGr (MOD5) for both. Bits 13 and 14 of the state say which layout is on.
+        let second_layout = u16::from(press.state) >> 13 & 3 != 0;
+        let column = if held(KeyButMask::MOD5) { 4 } else { 0 } + if second_layout { 2 } else { 0 };
+        let symbol = |shift: usize| symbols.get(column + shift).copied().unwrap_or(0);
+        let mut found = symbol(held(KeyButMask::SHIFT) as usize);
+        if found == 0 {
+            found = symbol(0);
+        }
+        let character = char::from_u32(found).filter(|c| (' '..='~').contains(c));
+        Ok(match (found, character) {
+            (0xff1b, _) => Key::Escape,
+            (0xff0d | 0xff8d, _) => Key::Enter,
+            (0xff08, _) => Key::Backspace,
+            // the digits of the number pad
+            (0xffb0..=0xffb9, _) => Key::Character((b'0' + (found - 0xffb0) as u8) as char),
+            _ if held(KeyButMask::CONTROL) || held(KeyButMask::MOD1) => Key::Other,
+            (_, Some(c)) if held(KeyButMask::LOCK) && c.is_ascii_alphabetic() => {
+                Key::Character(if held(KeyButMask::SHIFT) { c.to_ascii_lowercase() } else { c.to_ascii_uppercase() })
+            }
+            (_, Some(c)) => Key::Character(c),
+            _ => Key::Other,
+        })
     }
 
     /// Send the picture, in stripes: one request has room for 256 KiB
@@ -211,6 +236,15 @@ impl Display {
             _ => pixel.to_le_bytes(),
         }
     }
+}
+
+/// Passwords of WiFi networks have only the characters of ASCII, so nothing else can be typed
+pub enum Key {
+    Character(char),
+    Backspace,
+    Enter,
+    Escape,
+    Other,
 }
 
 /// A window that sits in the tray

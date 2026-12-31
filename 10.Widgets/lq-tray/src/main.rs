@@ -27,10 +27,10 @@ mod status;
 mod x11;
 
 use draw::{Canvas, Letters};
-use panel::{Action, Look, Panel};
+use panel::{Action, Join, Look, Panel};
 use settings::Settings;
 use status::{Status, Widget};
-use std::io::Read;
+use std::io::{Read, Write};
 use std::os::unix::net::UnixDatagram;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -38,7 +38,7 @@ use std::sync::mpsc::{channel, Sender};
 use std::sync::Arc;
 use std::time::Duration;
 use std::{env, fs, thread};
-use x11::{Display, Icon, Result};
+use x11::{Display, Icon, Key, Result};
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{ButtonPressEvent, NotifyDetail};
 use x11rb::protocol::Event as XEvent;
@@ -227,12 +227,13 @@ impl App {
                 None
             }
             // a new connection changes the list
-            ("liteqube.WifiConnect", Some(_)) => {
+            ("liteqube.WifiConnect" | "liteqube.WifiAdd", Some(_)) => {
                 self.call(widget, "liteqube.WifiList");
                 None
             }
             (_, Some(_)) => None,
             ("liteqube.WifiConnect", None) => Some("It did not connect"),
+            ("liteqube.WifiAdd", None) => Some("It did not connect. Is the password right?"),
             (_, None) => Some("That did not work"),
         };
         if let Some((_, panel)) = self.panel.as_mut().filter(|(_, panel)| panel.widget == widget) {
@@ -258,7 +259,7 @@ impl App {
                 self.remove_icons()?;
                 self.dock()?;
             }
-            XEvent::KeyPress(key) if self.display.is_escape(&key)? => self.close_panel()?,
+            XEvent::KeyPress(press) => self.key_pressed(self.display.key(&press)?)?,
             // the user has clicked elsewhere, see take_keys
             XEvent::FocusOut(event) if event.detail != NotifyDetail::POINTER && Some(event.event) == self.panel_icon().map(|icon| icon.window) => {
                 self.close_panel()?
@@ -373,10 +374,43 @@ impl App {
                 panel.networks = None;
                 self.call(widget, "liteqube.WifiList");
             }
+            Some(Action::AskPassword(network)) => {
+                panel.join = Some(Join { network, password: String::new(), visible: false });
+            }
+            Some(Action::ShowPassword) => {
+                if let Some(join) = &mut panel.join {
+                    join.visible = !join.visible;
+                }
+            }
+            Some(Action::Join) => self.join()?,
+            Some(Action::Back) => panel.join = None,
             Some(Action::Volume) => self.set_volume(volume)?,
             None => {}
         }
         self.redraw()
+    }
+
+    fn key_pressed(&mut self, key: Key) -> Result<()> {
+        let join = self.panel.as_mut().and_then(|(_, panel)| panel.join.as_mut());
+        match (key, join) {
+            (Key::Escape, _) => return self.close_panel(),
+            (Key::Character(c), Some(join)) if join.password.len() < 63 => join.password.push(c),
+            (Key::Backspace, Some(join)) => {
+                join.password.pop();
+            }
+            (Key::Enter, Some(join)) if join.is_ready() => self.join()?,
+            _ => {}
+        }
+        self.redraw()
+    }
+
+    /// Connect to the network that a password was asked for. The password goes through a pipe: on a
+    /// command line other programs could read it.
+    fn join(&mut self) -> Result<()> {
+        if let Some(join) = self.panel.as_mut().and_then(|(_, panel)| panel.join.take()) {
+            self.call_with(Widget::Wifi, "liteqube.WifiAdd", join.message());
+        }
+        Ok(())
     }
 
     /// Light up the row under the mouse
@@ -470,10 +504,15 @@ impl App {
 
     /// Make a qrexec call to a widget's qube, without waiting for it
     fn call(&self, widget: Widget, service: &str) {
+        self.call_with(widget, service, String::new());
+    }
+
+    /// The same, and send it this text
+    fn call_with(&self, widget: Widget, service: &str, input: String) {
         let (qube, service) = (self.settings.qube(widget).to_string(), service.to_string());
         let queue = self.queue.clone();
         thread::spawn(move || {
-            let output = call_and_wait(&qube, &service).ok();
+            let output = call_and_wait(&qube, &service, &input).ok();
             let _ = queue.send(Event::Answer { widget, service, output });
         });
     }
@@ -482,16 +521,18 @@ impl App {
     fn notify(&self, text: &str) {
         let text: String = text.chars().map(|c| if c.is_ascii_alphanumeric() || ".-".contains(c) { c } else { '_' }).collect();
         thread::spawn(move || {
-            let _ = call_and_wait("dom0", &format!("liteqube.Message+{text}"));
+            let _ = call_and_wait("dom0", &format!("liteqube.Message+{text}"), "");
         });
     }
 }
 
 /// Run the script that makes qrexec calls: lq-tray-call QUBE SERVICE[+ARGUMENT]. Of what the qube
 /// answers we take 16 KiB at most.
-fn call_and_wait(qube: &str, service: &str) -> Result<String> {
+fn call_and_wait(qube: &str, service: &str, input: &str) -> Result<String> {
     let script = env::current_exe()?.with_file_name("lq-tray-call");
-    let mut call = Command::new(script).args([qube, service]).stdin(Stdio::null()).stdout(Stdio::piped()).spawn()?;
+    let mut call = Command::new(script).args([qube, service]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
+    // a call that ends without reading it is no error of ours
+    let _ = call.stdin.take().unwrap().write_all(input.as_bytes());
     let mut output = Vec::new();
     // reading ends here, so a qube that sends more is cut off
     call.stdout.take().unwrap().take(16 * 1024).read_to_end(&mut output)?;
