@@ -41,6 +41,8 @@ TIMEOUT = 120
 RECEIVE_DIR = '/home/user/.mail/maildir'
 
 
+import email
+import email.utils
 import mailbox
 import os
 import os.path
@@ -73,7 +75,15 @@ def thread_smtp(host, port):
             # The connection broke in the middle of the message
             return None
 
-        def send(self, message):
+        def send(self, message, recipients):
+            # msmtp takes the recipients from the message, and mail readers leave out those in blind copy.
+            # In a Bcc line msmtp finds them, and removes the line before it sends the message
+            headers = email.message_from_bytes(message)
+            named = email.utils.getaddresses(headers.get_all('To', []) + headers.get_all('Cc', []))
+            named = [address.lower() for name, address in named]
+            hidden = [address for address in recipients if address.lower() not in named]
+            if hidden:
+                message = 'Bcc: {}\n'.format(', '.join(hidden)).encode() + message
             try:
                 return subprocess.run(SEND_COMMAND, input = message, timeout = TIMEOUT).returncode == 0
             except:
@@ -81,20 +91,28 @@ def thread_smtp(host, port):
                 return False
 
         def handle(self):
+            recipients = []
             self.reply('220 lq-mailer smtp server ready')
             for line in self.rfile:
                 command = line[:4].upper()
                 if command == b'EHLO':
                     self.reply('250-lq-mailer')
                     self.reply('250 8BITMIME')
-                elif command in [b'HELO', b'MAIL', b'RCPT', b'RSET', b'NOOP']:
+                elif command in [b'HELO', b'NOOP']:
+                    self.reply('250 OK')
+                elif command in [b'MAIL', b'RSET']:
+                    recipients = []
+                    self.reply('250 OK')
+                elif command == b'RCPT':
+                    # RCPT TO:<somebody@example.org>
+                    recipients.append(line.decode().partition('<')[2].partition('>')[0])
                     self.reply('250 OK')
                 elif command == b'DATA':
                     self.reply('354 End the message with a dot on a line of its own')
                     message = self.read_message()
                     if message is None:
                         return
-                    self.reply('250 OK' if self.send(message) else '554 Temporary failure sending mail')
+                    self.reply('250 OK' if self.send(message, recipients) else '554 Temporary failure sending mail')
                 elif command == b'QUIT':
                     self.reply('221 lq-mailer farewell')
                     return
