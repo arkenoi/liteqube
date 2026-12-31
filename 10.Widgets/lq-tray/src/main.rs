@@ -27,7 +27,7 @@ mod status;
 mod x11;
 
 use draw::{Canvas, Letters};
-use panel::{Action, Join, Look, Panel};
+use panel::{Action, Look, Panel};
 use settings::Settings;
 use status::{Status, Widget};
 use std::io::{Read, Write};
@@ -38,7 +38,7 @@ use std::sync::mpsc::{channel, Sender};
 use std::sync::Arc;
 use std::time::Duration;
 use std::{env, fs, thread};
-use x11::{Display, Icon, Key, Result};
+use x11::{Display, Icon, Result};
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{ButtonPressEvent, NotifyDetail};
 use x11rb::protocol::Event as XEvent;
@@ -50,6 +50,8 @@ enum Event {
     Answer { widget: Widget, service: String, output: Option<String> },
     /// The pointer has come to an icon a moment ago
     Resting { widget: Widget, visit: u32 },
+    /// It is time to look if the states are still true
+    AskAgain,
 }
 
 struct App {
@@ -80,6 +82,9 @@ struct Volume {
 
 /// The state of an icon is shown when the pointer has been on it for so long
 const REST: Duration = Duration::from_millis(300);
+
+/// A qube that was killed doesn't tell us: ask it this often
+const ASK_AGAIN: Duration = Duration::from_secs(300);
 
 /// In pixels, unless the settings say something else: 10 points, as in most desktops
 const FONT_SIZE: f32 = 13.3;
@@ -154,6 +159,13 @@ fn run(settings: &str) -> Result<()> {
         std::process::exit(1);
     });
 
+    // Thread 3: the clock
+    let clock = queue.clone();
+    thread::spawn(move || loop {
+        thread::sleep(ASK_AGAIN);
+        let _ = clock.send(Event::AskAgain);
+    });
+
     let mut app = App {
         settings,
         status: Status::default(),
@@ -189,6 +201,7 @@ impl App {
             Event::Answer { widget, service, output } => self.answered(widget, &service, output)?,
             Event::Resting { widget, visit } if visit == self.visit && self.panel.is_none() => self.open_panel(widget, false)?,
             Event::Resting { .. } => {}
+            Event::AskAgain => self.settings.widgets().into_iter().filter(|widget| self.status.knows(*widget)).for_each(|widget| self.ask(widget)),
             Event::X(event) => self.handle_x(event)?,
         }
         Ok(())
@@ -227,13 +240,14 @@ impl App {
                 None
             }
             // a new connection changes the list
-            ("liteqube.WifiConnect" | "liteqube.WifiAdd", Some(_)) => {
+            ("liteqube.WifiConnect" | "liteqube.WifiNew", Some(_)) => {
                 self.call(widget, "liteqube.WifiList");
                 None
             }
             (_, Some(_)) => None,
             ("liteqube.WifiConnect", None) => Some("It did not connect"),
-            ("liteqube.WifiAdd", None) => Some("It did not connect. Is the password right?"),
+            // dom0 has said why in its own window
+            ("liteqube.WifiNew", None) => None,
             (_, None) => Some("That did not work"),
         };
         if let Some((_, panel)) = self.panel.as_mut().filter(|(_, panel)| panel.widget == widget) {
@@ -259,7 +273,7 @@ impl App {
                 self.remove_icons()?;
                 self.dock()?;
             }
-            XEvent::KeyPress(press) => self.key_pressed(self.display.key(&press)?)?,
+            XEvent::KeyPress(key) if self.display.is_escape(&key)? => self.close_panel()?,
             // the user has clicked elsewhere, see take_keys
             XEvent::FocusOut(event) if event.detail != NotifyDetail::POINTER && Some(event.event) == self.panel_icon().map(|icon| icon.window) => {
                 self.close_panel()?
@@ -370,47 +384,18 @@ impl App {
         panel.problem = None;
         match action {
             Some(Action::Call(service)) => self.call(widget, &service),
+            Some(Action::NewNetwork(network)) => {
+                self.call_qube(widget, "dom0", "liteqube.WifiNew", format!("{}\n{}\n", network.hex, network.security));
+                return self.close_panel();
+            }
             Some(Action::LookAgain) => {
                 panel.networks = None;
                 self.call(widget, "liteqube.WifiList");
             }
-            Some(Action::AskPassword(network)) => {
-                panel.join = Some(Join { network, password: String::new(), visible: false });
-            }
-            Some(Action::ShowPassword) => {
-                if let Some(join) = &mut panel.join {
-                    join.visible = !join.visible;
-                }
-            }
-            Some(Action::Join) => self.join()?,
-            Some(Action::Back) => panel.join = None,
             Some(Action::Volume) => self.set_volume(volume)?,
             None => {}
         }
         self.redraw()
-    }
-
-    fn key_pressed(&mut self, key: Key) -> Result<()> {
-        let join = self.panel.as_mut().and_then(|(_, panel)| panel.join.as_mut());
-        match (key, join) {
-            (Key::Escape, _) => return self.close_panel(),
-            (Key::Character(c), Some(join)) if join.password.len() < 63 => join.password.push(c),
-            (Key::Backspace, Some(join)) => {
-                join.password.pop();
-            }
-            (Key::Enter, Some(join)) if join.is_ready() => self.join()?,
-            _ => {}
-        }
-        self.redraw()
-    }
-
-    /// Connect to the network that a password was asked for. The password goes through a pipe: on a
-    /// command line other programs could read it.
-    fn join(&mut self) -> Result<()> {
-        if let Some(join) = self.panel.as_mut().and_then(|(_, panel)| panel.join.take()) {
-            self.call_with(Widget::Wifi, "liteqube.WifiAdd", join.message());
-        }
-        Ok(())
     }
 
     /// Light up the row under the mouse
@@ -504,12 +489,12 @@ impl App {
 
     /// Make a qrexec call to a widget's qube, without waiting for it
     fn call(&self, widget: Widget, service: &str) {
-        self.call_with(widget, service, String::new());
+        self.call_qube(widget, self.settings.qube(widget), service, String::new());
     }
 
-    /// The same, and send it this text
-    fn call_with(&self, widget: Widget, service: &str, input: String) {
-        let (qube, service) = (self.settings.qube(widget).to_string(), service.to_string());
+    /// Call this qube on behalf of a widget, and send it a text
+    fn call_qube(&self, widget: Widget, qube: &str, service: &str, input: String) {
+        let (qube, service) = (qube.to_string(), service.to_string());
         let queue = self.queue.clone();
         thread::spawn(move || {
             let output = call_and_wait(&qube, &service, &input).ok();

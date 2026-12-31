@@ -89,6 +89,16 @@ impl Status {
         }
     }
 
+    /// Has the qube of this widget told us its state?
+    pub fn knows(&self, widget: Widget) -> bool {
+        match widget {
+            Widget::Wifi => self.wifi.link != Link::Unknown,
+            Widget::Tor => self.tor.link != Link::Unknown,
+            Widget::Vpn => self.vpn.link != Link::Unknown,
+            Widget::Sound => self.sound.known,
+        }
+    }
+
     /// One line about a widget: the title of its window
     pub fn describe(&self, widget: Widget) -> String {
         match widget {
