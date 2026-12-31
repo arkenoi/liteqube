@@ -1,7 +1,9 @@
 #!/bin/sh
 
 DEVICE="/dev/${1}"
-eval $(/sbin/blkid -o udev "${DEVICE}")
+# Only these two values: the label can be any text
+ID_FS_TYPE="$(/sbin/blkid -o value -s TYPE "${DEVICE}")"
+ID_PART_TABLE_TYPE="$(/sbin/blkid -o value -s PTTYPE "${DEVICE}")"
 
 SIZE="$(/sbin/blockdev --getsize64 "${DEVICE}")"
 if [ $SIZE -lt 1024 ] ; then
