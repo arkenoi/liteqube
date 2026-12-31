@@ -7,6 +7,9 @@ import socket
 import ssl
 import sys
 
+# a server that is away gives one line, not a traceback
+sys.tracebacklimit = 0
+
 # "I would like to connect, with TLS or NLA (which is on top of TLS)"
 REQUEST = bytes.fromhex("0300 0013 0e e0 0000 0000 00 01 00 0800 03000000")
 
