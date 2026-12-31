@@ -41,6 +41,15 @@ for QUBE in ${VM_KEYS} ${VM_NET} ${VM_TOR} ${VM_UPDATE} ${VM_USB} ${VM_VPN} ${VM
         push_command "${QUBE}" 'ls -A /rw/QUARANTINE 2>/dev/null ; [ -z "$(ls -A /rw/QUARANTINE 2>/dev/null)" ]'
 done
 
+# ---- firewalls and unikernels: they take no commands --------------------------
+
+for QUBE in ${VM_FW_NET} ${VM_FW_TOR} core-tor-u core-vpn-u ; do
+    vm_exists "${QUBE}" || continue
+    check "${QUBE} starts" qvm-start --quiet --skip-if-running "${QUBE}"
+    sleep 10
+    check "${QUBE} is still running after 10 seconds" qvm-check --quiet --running "${QUBE}"
+done
+
 # ---- updates -----------------------------------------------------------------
 
 check "${VM_CORE}: no package is broken" push_command "${VM_CORE}" "apt-get check"
