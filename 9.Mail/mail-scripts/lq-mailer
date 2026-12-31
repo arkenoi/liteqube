@@ -248,7 +248,7 @@ def main(params):
 
     threading.Thread(name = 'pop3', target = thread_pop3, args = (ADDRESS, POP3_PORT), daemon = True).start()
     threading.Thread(name = 'smtp', target = thread_smtp, args = (ADDRESS, SMTP_PORT), daemon = True).start()
-    threading.Thread(name = 'mailer', target = thread_mailer, args = (params[1:])).start()
+    threading.Thread(name = 'mailer', target = thread_mailer, args = (params[1:], )).start()
 
 
 if __name__ == '__main__':
