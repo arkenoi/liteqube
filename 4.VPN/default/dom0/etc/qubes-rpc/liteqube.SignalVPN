@@ -1,6 +1,9 @@
 #!/bin/sh
 
 SEND_MESSAGE="True"
+# Liteqube's tray icons (10.Widgets), if they run here, show it. They also tell what has changed, so
+# there is no message from this script then.
+/usr/local/bin/lq-tray signal SignalVPN "${1}" 2>/dev/null && SEND_MESSAGE="False"
 
 # Pass $1, a Lua call, to the awesome window manager's widgets. dom0 services run as the desktop
 # user but without its session environment, so the session bus is found as liteqube.Message finds it.
@@ -25,8 +28,5 @@ case x"${1}" in
 esac
 
 awesome "vpn_state('${1}')"
-
-# The same for Liteqube's tray icons (10.Widgets), if they are installed
-[ ! -x /usr/local/bin/lq-tray ] || /usr/local/bin/lq-tray signal SignalVPN "${1}" 2>/dev/null
 
 exit 0

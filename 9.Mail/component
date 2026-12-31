@@ -1,0 +1,13 @@
+# Read by ../install.sh, in this folder
+TITLE="receiving and sending mail"
+NEEDS="base network"
+QUBES="${VM_GETMAIL} ${VM_SENDMAIL}"
+
+component_check()
+{
+    MAIL_READER="$(setting MAIL_QUBE settings-installer.sh)"
+    vm_exists "${MAIL_READER}" || problem "There is no ${MAIL_READER}. Set MAIL_QUBE in 9.Mail/settings-installer.sh to the qube you read mail in"
+    if grep '^[RS]E' settings-installer.sh | grep -q -e your.address@ -e another.address@ ; then
+        problem "9.Mail/settings-installer.sh still has the example accounts. Put yours there"
+    fi
+}

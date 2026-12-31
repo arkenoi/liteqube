@@ -24,7 +24,7 @@ case "\$2" in
         echo "4e65696768626f7572 55 wpa-psk - no"
         echo "656475726f616d 20 wpa-eap - no" ;;
     liteqube.WifiConnect*) exit 1 ;;
-    liteqube.WifiAdd) cat > "${DIR}/added" ;;
+    liteqube.WifiNew) cat > "${DIR}/new" ;;
     liteqube.SoundVolume+*) sleep 0.3 ;;
 esac
 [ "\$1" != "core-tor" ]
@@ -87,17 +87,14 @@ check "no call for the network in use" eval '! grep -q WifiConnect "${DIR}/calls
 row Wifi 2
 check "a click on a saved network connects" called "core-net liteqube.WifiConnect+aaaaaaaa-2222-3333-4444-555555555555"
 window Wifi 5-wifi-failed
-row Wifi 4
-xdotool type 'short' ; xdotool key Return ; sleep 0.3
-check "no connection with a password that is too short" [ ! -e "${DIR}/added" ]
-xdotool key BackSpace ; xdotool type 'T a\b"$~9' ; row Wifi 2
-window Wifi 8-password
-xdotool key Return ; sleep 0.3
-check "a new network with its password" [ "$(cat "${DIR}/added")" = "$(printf '%s\n' 4e65696768626f7572 wpa-psk 'shorT a\b"$~9')" ]
 row Wifi 7   # there is a second line, but only a third of a row high
 check "WiFi off" called "core-net liteqube.WifiSetState+off"
 xdotool key Escape ; sleep 0.3
 check "Escape closes the menu" eval '! open Wifi'
+icon 0
+sleep 0.5 ; row Wifi 4
+check "for a new network, dom0 asks for the password" [ "$(cat "${DIR}/new")" = "$(printf '4e65696768626f7572\nwpa-psk')" ]
+check "and the menu makes room for that" eval '! open Wifi'
 icon 2
 window Vpn 6-vpn
 row Vpn 2
