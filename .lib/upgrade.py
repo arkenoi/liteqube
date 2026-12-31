@@ -1323,6 +1323,7 @@ def manifest(det):
     packages: packages the module needs in debian-core
     rules:    policy rules between Liteqube qubes, (service, source, target, action)
     obsolete: rules older releases wrote by mistake, removed when present
+    replaced: (service, target, old action, new action), for rules whose action has changed, from any qube
     features: qubes that get servicevm=1 and expert-mode=1 (lib.sh vm_configure)
     prefs:    the installers' (virt_mode, memory), only reported
     post:     steps run in debian-core after the files are copied
@@ -1330,7 +1331,7 @@ def manifest(det):
     mods = {}
 
     def module(name):
-        mods[name] = {'payload': [], 'bins': [], 'packages': [], 'rules': [], 'obsolete': [],
+        mods[name] = {'payload': [], 'bins': [], 'packages': [], 'rules': [], 'obsolete': [], 'replaced': [],
                       'features': [], 'prefs': {}, 'post': []}
         return mods[name]
 
@@ -1382,6 +1383,10 @@ def manifest(det):
         tor_u = tor_kernel_u_name()
         if tor_u in (det.get('tor_kernel_qubes') or []):
             m['rules'].append(('liteqube.SignalTor', tor_u, 'dom0', 'allow'))
+            # The unikernel keeps no guards per network, so telling core-tor about a new network must not start it
+            m['rules'].remove(('liteqube.TorSetAP', VM['NET'], VM['TOR'], 'allow'))
+            m['rules'].append(('liteqube.TorSetAP', VM['NET'], VM['TOR'], 'allow autostart=no'))
+            m['replaced'] = [('liteqube.TorSetAP', VM['TOR'], 'allow', 'allow autostart=no')]
             m['features'].append(tor_u)
         # as 2.Network/install.sh leaves them: its last step sets core-net, core-tor and (Linux firewall)
         # fw-net and fw-tor to NET_VM_MEMORY, TOR_VM_MEMORY and FW_VM_MEMORY
@@ -1548,6 +1553,7 @@ def plan_policy(mods, tags):
         services, every, keys = set(), {'@anyvm': 'a policy directory could not be listed'}, set()
     wanted, order = {}, []
     obsolete = set()
+    replaced = {rule[:3]: rule[3] for module in mods.values() for rule in module.get('replaced', [])}
     for module in MODULES:
         for svc, src, dst, action in mods.get(module, {}).get('rules', []):
             key = (svc, '*', src, dst)
@@ -1571,6 +1577,11 @@ def plan_policy(mods, tags):
             changes.append('- %s   (duplicate; the first one already decides)' % line)
             continue
         seen.add(key)
+        if (key[0], key[3], action) in replaced:
+            changes.append('- ' + line)
+            action = replaced[(key[0], key[3], action)]
+            line = '\t'.join(key + (action,))
+            changes.append('+ ' + line)
         if key in wanted and action != wanted[key]:
             kept.append('%s   (this release would use: %s)' % (line, wanted[key]))
         out.append(line)
