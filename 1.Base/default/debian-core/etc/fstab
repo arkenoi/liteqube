@@ -1,5 +1,5 @@
 /dev/mapper/dmroot      /               ext4    noatime,ro,discard,commit=300                      0 1
-/dev/xvdb               /rw             auto    noauto,noatime,nosuid,nodev,discard,commit=300     0 2
+/dev/xvdb               /rw             ext4    noauto,noatime,nosuid,nodev,discard,commit=300     0 2
 /rw/home                /home           none    noauto,bind,noatime,nosuid,nodev                   0 0
 /rw/usrlocal            /usr/local      none    noauto,bind,noatime,nosuid,nodev                   0 0
 tmpfs                   /dev/shm        tmpfs   size=10M                                           0 0

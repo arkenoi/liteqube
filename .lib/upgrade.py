@@ -12,6 +12,8 @@ Upgrade (the release is the directory above this file):
                     by sha256 and the release's download cache lacks are
                     downloaded through core-update into that cache first.
   apply STATE       Apply the stored plan.
+  rules-left-out STATE
+                    Print the policy rules the upgrade did not add.
 
 Rollback (scoped to what the plan writes):
   snapshot DIR STATE           Record the dom0 files, ~/bin scripts, policy
@@ -55,8 +57,9 @@ of the qubes-mirage-tor release MIRAGE_TOR_RELEASE names, kept in
 release with its sha256). The upgrade never adds the
 image, and never touches the mirage firewall kernel.
 Missing packages are installed, a policy rule is added only for a service no
-policy line anywhere can decide yet (includes followed, and none at all when a
-rule covers every service), and the servicevm and expert-mode features are set.
+policy line anywhere can decide yet (includes followed, and rules for every
+service counted when they can be about its qube; those left out are listed at
+the end), and the servicevm and expert-mode features are set.
 Two installer steps fetch files pinned by sha256 instead of shipping them:
 3.USB's extra p11-kit server build and 2.Network's onion-grater. The upgrade
 does their debian-core half for what is installed, with the pins and switches
@@ -338,12 +341,15 @@ def all_policy_files():
 
 
 def services_with_rules(paths):
-    """Services that some policy line can decide: a rule, an !include-service
-    line, a rule in a file pulled in by !include or !include-dir, or a Qubes
-    4.0 per-service file (!compat-4.0). Contains '*' when a rule applies to
-    every service. Include paths are taken relative to the directory of the
-    top-level file, as qrexec does."""
-    services, visited = set(), set()
+    """What the policy lines everywhere can decide, as three values:
+    the services named by a rule, by an !include-service line, or by a Qubes
+    4.0 per-service file (!compat-4.0);
+    the rules for every service (*), as {source: reason to print};
+    and (service, argument, source, target) of every rule.
+    Files pulled in by !include or !include-dir are read too, relative to the
+    directory of the top-level file, as qrexec does. A file that cannot be
+    read might hold a rule for every service from any qube."""
+    services, every, keys, visited = set(), {}, set(), set()
 
     def scan(path, base, depth):
         real = os.path.realpath(dom0_path(path))
@@ -352,10 +358,11 @@ def services_with_rules(paths):
         visited.add(real)
         if path.startswith(LEGACY_POLICY_DIR + '/'):
             services.update(r[0] for r in rules_of(path))
+            keys.update(r[:4] for r in rules_of(path))
             return
         data = read_bytes(real)
         if data is None:
-            services.add('*')   # unreadable: it might decide anything
+            every['@anyvm'] = '%s could not be read' % path
             return
         for line in data.decode(errors='replace').splitlines():
             fields = line.split()
@@ -363,6 +370,8 @@ def services_with_rules(paths):
                 continue
             if fields[0] == '!include-service' and len(fields) == 4:
                 services.add(fields[1])
+                if fields[1] == '*':
+                    every['@anyvm'] = '%s has a line for every service (*)' % path
             elif fields[0] == '!include' and len(fields) == 2:
                 scan(os.path.normpath(os.path.join(base, fields[1])), base, depth + 1)
             elif fields[0] == '!include-dir' and len(fields) == 2:
@@ -376,13 +385,27 @@ def services_with_rules(paths):
                             services.add(name.split('+', 1)[0])
             elif not fields[0].startswith('!') and len(fields) >= 5:
                 services.add(fields[0])
+                keys.add(tuple(fields[:4]))
+                if fields[0] == '*':
+                    every.setdefault(fields[2], '%s has a rule for every service (*) from %s' % (path, fields[2]))
 
     try:
         for path in paths:
             scan(path, os.path.dirname(path), 0)
     except OSError:
-        services.add('*')   # a directory that cannot be listed: assume the worst
-    return services
+        every['@anyvm'] = 'a policy directory could not be listed'
+    return services, every, keys
+
+
+def source_may_be(source, name, tags):
+    """False only if SOURCE, the third column of a rule, surely isn't the qube
+    NAME: it is another qube's name, or a tag that NAME doesn't have.
+    TAGS is {qube: its tags}."""
+    if source.startswith('@tag:') and name in tags:
+        return source[len('@tag:'):] in tags[name]
+    if re.fullmatch('[A-Za-z][A-Za-z0-9_.-]*', source):
+        return source == name
+    return True
 
 
 def print_detection(det):
@@ -1300,6 +1323,7 @@ def manifest(det):
     packages: packages the module needs in debian-core
     rules:    policy rules between Liteqube qubes, (service, source, target, action)
     obsolete: rules older releases wrote by mistake, removed when present
+    replaced: (service, target, old action, new action), for rules whose action has changed, from any qube
     features: qubes that get servicevm=1 and expert-mode=1 (lib.sh vm_configure)
     prefs:    the installers' (virt_mode, memory), only reported
     post:     steps run in debian-core after the files are copied
@@ -1307,7 +1331,7 @@ def manifest(det):
     mods = {}
 
     def module(name):
-        mods[name] = {'payload': [], 'bins': [], 'packages': [], 'rules': [], 'obsolete': [],
+        mods[name] = {'payload': [], 'bins': [], 'packages': [], 'rules': [], 'obsolete': [], 'replaced': [],
                       'features': [], 'prefs': {}, 'post': []}
         return mods[name]
 
@@ -1359,6 +1383,10 @@ def manifest(det):
         tor_u = tor_kernel_u_name()
         if tor_u in (det.get('tor_kernel_qubes') or []):
             m['rules'].append(('liteqube.SignalTor', tor_u, 'dom0', 'allow'))
+            # The unikernel keeps no guards per network, so telling core-tor about a new network must not start it
+            m['rules'].remove(('liteqube.TorSetAP', VM['NET'], VM['TOR'], 'allow'))
+            m['rules'].append(('liteqube.TorSetAP', VM['NET'], VM['TOR'], 'allow autostart=no'))
+            m['replaced'] = [('liteqube.TorSetAP', VM['TOR'], 'allow', 'allow autostart=no')]
             m['features'].append(tor_u)
         # as 2.Network/install.sh leaves them: its last step sets core-net, core-tor and (Linux firewall)
         # fw-net and fw-tor to NET_VM_MEMORY, TOR_VM_MEMORY and FW_VM_MEMORY
@@ -1451,7 +1479,7 @@ def manifest(det):
     if '9.Mail' in det['modules']:
         m = module('9.Mail')
         m['payload'] = ['default']
-        m['bins'] = ['lq-mail', 'lq-addkey']
+        m['bins'] = ['lq-mail', 'lq-addkey', 'lq-pin-getmailrc']
         m['packages'] = ['getmail6', 'msmtp']
         m['rules'] = (_setup_permissions(VM['GETMAIL'], 'xorg', 'password') +
                       [('liteqube.SignalMail', VM['GETMAIL'], 'dom0', 'allow'),
@@ -1505,11 +1533,12 @@ def lint_text(text):
         os.unlink(tmp.name)
 
 
-def plan_policy(mods):
+def plan_policy(mods, tags):
     """Edit only POLICY_FILE: drop known-bad and dead duplicate Liteqube
     rules, and add a release rule only when no policy line anywhere can
-    decide its service yet (see services_with_rules), so nothing you
-    restricted elsewhere is overridden. Everything else stays as it is."""
+    decide its service for its qube yet (see services_with_rules), so nothing
+    you restricted elsewhere is overridden. Everything else stays as it is.
+    TAGS is {qube: its tags}."""
     real = dom0_path(POLICY_FILE)
     if os.path.lexists(real):
         data = read_bytes(real)
@@ -1519,13 +1548,12 @@ def plan_policy(mods):
     else:
         text, created = '# Liteqube policy rules. Written by the Liteqube installers and upgrade.sh.\n', True
     try:
-        services = services_with_rules(all_policy_files())
-    except OSError:
-        services = {'*'}    # a policy directory that cannot be listed: add nothing
-    services.update(r[0] for r in parse_rules(text))
-    every_service = '*' in services
+        services, every, keys = services_with_rules(all_policy_files())
+    except OSError:     # add nothing
+        services, every, keys = set(), {'@anyvm': 'a policy directory could not be listed'}, set()
     wanted, order = {}, []
     obsolete = set()
+    replaced = {rule[:3]: rule[3] for module in mods.values() for rule in module.get('replaced', [])}
     for module in MODULES:
         for svc, src, dst, action in mods.get(module, {}).get('rules', []):
             key = (svc, '*', src, dst)
@@ -1534,7 +1562,7 @@ def plan_policy(mods):
             wanted[key] = action
         for svc, src, dst, action in mods.get(module, {}).get('obsolete', []):
             obsolete.add((svc, '*', src, dst, action))
-    out, seen, changes, kept, missing = [], set(), [], [], []
+    out, seen, changes, kept, added, missing, left_out = [], set(), [], [], [], [], []
     liteqube_keys = set(wanted) | {o[:4] for o in obsolete}
     for line in text.splitlines():
         rule = parse_rules(line)
@@ -1549,33 +1577,40 @@ def plan_policy(mods):
             changes.append('- %s   (duplicate; the first one already decides)' % line)
             continue
         seen.add(key)
+        if (key[0], key[3], action) in replaced:
+            changes.append('- ' + line)
+            action = replaced[(key[0], key[3], action)]
+            line = '\t'.join(key + (action,))
+            changes.append('+ ' + line)
         if key in wanted and action != wanted[key]:
             kept.append('%s   (this release would use: %s)' % (line, wanted[key]))
         out.append(line)
     for key in order:
-        if key in seen:
+        if key in seen or key in keys:
             continue
         line = '\t'.join(key + (wanted[key],))
-        if every_service or key[0] in services:
-            missing.append(line)
+        reasons = [why for source, why in every.items() if source_may_be(source, key[2], tags)]
+        if key[0] in services:
+            reasons.insert(0, 'other rules for this service exist')
+        if reasons:
+            missing.append('%s   (%s)' % (line, reasons[0]))
+            left_out.append(line)
         else:
+            added.append(line)
             changes.append('+ ' + line)
             out.append(line)
     new_text = '\n'.join(out) + '\n'
     result = {'path': POLICY_FILE, 'created': created, 'changes': changes, 'kept': kept,
-              'missing': missing, 'text': None, 'note': None,
+              'missing': missing, 'added': added, 'left_out': left_out, 'text': None, 'note': None,
               'sha_before': None if created else hashlib.sha256(data).hexdigest()}
-    if every_service and missing:
-        result['note'] = ('a policy rule for every service (*) exists, or some policy file could not be read, '
-                          'so no Liteqube rule is added; the ones this release would add are listed above')
     if changes:
         verdict = lint_text(new_text)
         if verdict:
             result['text'] = new_text
         else:
-            lint = ('qubes-policy-lint is missing' if verdict is None else
-                    'the edited policy does not pass qubes-policy-lint') + '; the policy is left unchanged'
-            result['note'] = lint if not result['note'] else result['note'] + '. Also: ' + lint
+            result['note'] = ('qubes-policy-lint is missing' if verdict is None else
+                              'the edited policy does not pass qubes-policy-lint') + '; the policy is left unchanged'
+            result['left_out'] = left_out + added
     return result
 
 
@@ -1718,7 +1753,7 @@ def cmd_plan(state_path, fetch=False):
         extras['og_user'] = False
         extra_notes = extras['notes'] + ['onion-grater is left as it is: its packages %s would not be installed '
                                          '(see the note on packages)' % ' '.join(extras['og_missing'])]
-    policy = plan_policy(mods)
+    policy = plan_policy(mods, {name: set(vm.tags) for name, vm in qubes.items()})
     post = [step for module in MODULES for step in mods.get(module, {}).get('post', [])]
     if policy['note']:
         notes.append(policy['note'])
@@ -1859,7 +1894,7 @@ def print_plan(plan):
         for line in pol['kept']:
             print('  policy rule kept with your action: ' + line)
         for line in pol['missing']:
-            print('  policy rule not added, its service already has rules: ' + line)
+            print('  policy rule not added: ' + line)
     if plan['prefs']:
         print('Not changed, for your information:')
         for line in plan['prefs']:
@@ -1887,6 +1922,13 @@ def _core_write_script(actions):
             lines.append('mkdir -p "$(dirname %s)" ; rm -f %s ; ln -s %s %s'
                          % (dest, dest, shlex.quote(a['link']), dest))
         elif a['action'] == 'file':
+            if a['path'].startswith('/etc/protect/template.'):
+                # so that vm-boot-protect.sh tells the old version in a qube from a file somebody changed there.
+                # A file that is new for one qube replaces the one the qube had from template.ALL.
+                for_all = '"$R"' + shlex.quote(re.sub(r'template\.[^/]*', 'template.ALL', a['path'], count=1))
+                lines.append('OLD=%s ; [ -f "$OLD" ] || OLD=%s\n'
+                             'if [ -f "$OLD" ] ; then sha256sum < "$OLD" | cut -d" " -f1 >> "$R/etc/protect/replaced" ; fi'
+                             % (dest, for_all))
             lines.append('mkdir -p "$(dirname %s)" ; rm -f %s ; base64 -d > %s <<\'LQ_DATA\'\n%s\nLQ_DATA\n'
                          'chown %s %s ; chmod %s %s' % (dest, dest, dest, a['data'], owner, dest, mode, dest))
     return '\n'.join(lines) + '\n'
@@ -1946,6 +1988,7 @@ def apply_policy(pol):
     now = None if current is None else hashlib.sha256(current).hexdigest()
     if now != pol['sha_before']:
         print('  policy %s changed since the plan; left as it is' % pol['path'])
+        pol['left_out'] += pol['added']
         return
     if not lint_text(pol['text']):
         raise RuntimeError('the edited policy no longer passes qubes-policy-lint')
@@ -2000,6 +2043,7 @@ def cmd_apply(state_path):
             apply_bins(plan['bins'])
         step = 'updating the policy'
         apply_policy(plan['policy'])
+        save_state(state_path, state)   # with the rules it left out
         if plan['features']:
             step = 'setting features'
             app = qubesadmin.Qubes()
@@ -2375,6 +2419,10 @@ def main(argv):
         return 0
     if cmd == 'apply' and len(args) == 2:
         return cmd_apply(args[1])
+    if cmd == 'rules-left-out' and len(args) == 2:
+        for line in load_state(args[1])['plan']['policy']['left_out']:
+            print(line)
+        return 0
     if cmd == 'snapshot' and len(args) == 3:
         cmd_snapshot(args[1], args[2])
         return 0

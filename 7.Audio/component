@@ -1,0 +1,12 @@
+# Read by ../install.sh, in this folder
+TITLE="sound"
+NEEDS="base"
+QUBES="${VM_AUDIO}"
+
+component_check()
+{
+    qvm-pci | grep -qi -e audio -e sound || problem "There is no sound card"
+    for QUBE in $(setting QUBES_WITH_SOUND settings-installer.sh) ; do
+        vm_exists "${QUBE}" || note "There is no ${QUBE}, its sound is not set up. See QUBES_WITH_SOUND in 7.Audio/settings-installer.sh"
+    done
+}
