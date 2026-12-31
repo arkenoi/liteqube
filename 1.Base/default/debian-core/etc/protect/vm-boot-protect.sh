@@ -123,6 +123,8 @@ quarantine(){
     fi
     if mv "${__QRN_FILE__}" "${QUARANTINE_DIR}" ; then
         echo "Quarantined ${__QRN_FILE__}"
+        # Makes /etc/rc.local tell dom0
+        : > /run/liteqube-quarantined
         return 0
     else
         set_aside "${__QRN_FILE__}"
