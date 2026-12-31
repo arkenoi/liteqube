@@ -1,0 +1,255 @@
+#!/bin/bash
+
+# Put a file, a password or an SSH key into core-keys, for another qube to use.
+#
+# core-keys keeps a file at its next start only if its template has the file's checksums (vm-boot-protect.sh), so
+# they are saved there, too.
+
+KEYS_QUBE="core-keys"
+POLICY="/etc/qubes/policy.d/40-config-liteqube.policy"
+CHECKSUMS="/etc/protect/checksum.${KEYS_QUBE}"
+
+usage()
+{
+    PROGRAM="$(basename "${0}")"
+    cat <<EOF
+${PROGRAM}: add key material to core-keys for usage by other qubes
+Usage: ${PROGRAM} <key-type> <target-qube> <parameters>
+
+Key type can be one of:
+
+  file: ${PROGRAM} file <target-qube> <source-qube>:<file-path>
+    Take file from file-path in source-qube and install it into
+    ${KEYS_QUBE}. It can be retrieved in target-qube by running
+    'qrexec-client-vm ${KEYS_QUBE} liteqube.SplitFile+<filename>'
+
+  password: ${PROGRAM} password <target-qube> <id>
+    Read password from stdin and install it into ${KEYS_QUBE}. It can
+    be retrieved in target-qube by running
+    'qrexec-client-vm ${KEYS_QUBE} liteqube.SplitPassword+<id>'
+
+  ssh: ${PROGRAM} ssh <target-qube> <source-qube>:</path/to/id_rsa[.pub]>
+    Install RSA public or private keys into ${KEYS_QUBE}.
+    You can then use these keys from another qube by first running
+    'systemctl start liteqube-split-ssh.socket'
+    'export SSH_AUTH_SOCK=/home/user/.ssh/ssh-agent-core-keys'
+    and then running ssh normally.
+
+  gpg: Not implemented yet
+EOF
+    exit 1
+}
+
+# Start a qube, and remember to stop it if it was not running
+start()
+{
+    [ -e "/run/qubes/qrexec.${1}" ] || STARTED="${STARTED} ${1}"
+    qvm-start --quiet --skip-if-running "${1}"
+}
+
+stop_started()
+{
+    for QUBE in ${STARTED} ; do
+        qvm-shutdown --quiet --wait --force "${QUBE}"
+    done
+}
+
+fail()
+{
+    stop_started
+    echo "${1}" >&2
+    exit 1
+}
+
+# Run command $2 as root in qube $1. Names in the command have to be quoted, see quote()
+run_in()
+{
+    qrexec-client -t -T -d "${1}" root:"${2}"
+}
+
+# A name for use in a command, whatever characters it has
+quote()
+{
+    printf '%q' "${1}"
+}
+
+require_qubes()
+{
+    for QUBE in "${KEYS_QUBE}" "$@" ; do
+        [ -e "/var/lib/qubes/appvms/${QUBE}" ] || fail "ERROR: Appvm '${QUBE}' not found"
+    done
+}
+
+start_template()
+{
+    TEMPLATE="$(qvm-prefs "${KEYS_QUBE}" template)"
+    start "${TEMPLATE}"
+    run_in "${TEMPLATE}" "[ -x /etc/protect/vm-boot-protect.sh ]" || fail "ERROR: Qube templating script not present in '${TEMPLATE}'"
+}
+
+# Save the checksums of a file in core-keys. $1 is its folder in /home/user, $2 its name
+save_checksums()
+{
+    FILE="$(quote "/home/user/${1}/${2}")"
+    SUMS="$(run_in "${KEYS_QUBE}" "sha256sum < ${FILE} ; sha512sum < ${FILE}" | cut -d' ' -f1)"
+    echo "${SUMS}" | run_in "${TEMPLATE}" "
+        umask 077
+        mkdir -p ${CHECKSUMS}/home/user/$(quote "${1}") && cat > ${CHECKSUMS}${FILE} &&
+        chown root:root ${CHECKSUMS} ${CHECKSUMS}/home && chmod 0700 ${CHECKSUMS} && chmod 0755 ${CHECKSUMS}/home &&
+        cd ${CHECKSUMS}/home/user && chown user:user . ./$(quote "${1}") ./$(quote "${1}/${2}") &&
+        chmod 0700 . ./$(quote "${1}") && chmod 0600 ./$(quote "${1}/${2}")
+    " || fail "ERROR: Saving the checksums of '${2}' in '${TEMPLATE}' failed"
+}
+
+# Offer to add a policy rule for TARGET_QUBE. $1 is the service, $2 what it gives
+check_policy()
+{
+    ! grep -q "liteqube.${1}[[:space:]]\*[[:space:]]${TARGET_QUBE}[[:space:]]${KEYS_QUBE}" "${POLICY}" 2>/dev/null || return 0
+    echo "WARNING: ${TARGET_QUBE} does not have permission to request ${2} from ${KEYS_QUBE}"
+    read -r -p "Do you want to add policy to allow this? (N/y): " INPUT
+    [ x"${INPUT}" != x"y" ] ||
+        echo "liteqube.${1}	*	${TARGET_QUBE}	${KEYS_QUBE}	ask default_target=${KEYS_QUBE}" | sudo tee -a "${POLICY}" >/dev/null
+}
+
+# Ask $1 for a password, show a star for each character, and leave it in PASSWORD
+read_password()
+{
+    PASSWORD=""
+    echo -n "${1}"
+    while IFS= read -r -s -n 1 CHAR && [ -n "${CHAR}" ] ; do
+        PASSWORD="${PASSWORD}${CHAR}"
+        echo -n "*"
+    done
+    echo
+}
+
+# Split SOURCE_QUBE:PATH, start that qube and look for the file
+find_source()
+{
+    SOURCE_QUBE="${1%%:*}"
+    SOURCE_PATH="${1#*:}"
+    # Not asked from the source qube: the name goes into commands and file names elsewhere
+    NAME="$(basename "${SOURCE_PATH}")"
+    [ -n "${TARGET_QUBE}" ] && [ -n "${SOURCE_QUBE}" ] && [ -n "${SOURCE_PATH}" ] || usage
+}
+
+start_source()
+{
+    start "${SOURCE_QUBE}"
+    run_in "${SOURCE_QUBE}" "[ -e $(quote "${SOURCE_PATH}") ]" || fail "ERROR: File '${SOURCE_PATH}' not found in '${SOURCE_QUBE}'"
+    qvm-start --quiet --skip-if-running "${KEYS_QUBE}"
+}
+
+read_source()
+{
+    qrexec-client -d "${SOURCE_QUBE}" root:"cat $(quote "${SOURCE_PATH}")"
+}
+
+
+add_file()
+{
+    find_source "${1}"
+    require_qubes "${TARGET_QUBE}" "${SOURCE_QUBE}"
+    start_template
+    start_source
+
+    DIR="$(quote "/home/user/${TARGET_QUBE}")"
+    FILE="$(quote "/home/user/${TARGET_QUBE}/${NAME}")"
+    if run_in "${KEYS_QUBE}" "[ -f ${FILE} ]" ; then
+        read -r -p "'${NAME}' is already present in '${KEYS_QUBE}' for ${TARGET_QUBE}. Overwrite? (N/y): " INPUT
+        [ x"${INPUT}" = x"y" ] || fail "Not overwriting '${NAME}' in '${KEYS_QUBE}', exiting"
+        run_in "${KEYS_QUBE}" "chattr -i ${FILE}" || fail "ERROR: Cannot remove immutable property of '${NAME}' in '${KEYS_QUBE}'"
+    fi
+    read_source | qrexec-client -d "${KEYS_QUBE}" root:"
+        umask 077
+        mkdir -p ${DIR} && chown user:user ${DIR} && cat > ${FILE} && chown user:user ${FILE} && chmod 0600 ${FILE}
+    " || fail "ERROR: Writing '${NAME}' to '${KEYS_QUBE}' failed"
+    save_checksums "${TARGET_QUBE}" "${NAME}"
+    check_policy "SplitFile" "files"
+
+    echo ""
+    echo "Congratulations, '${NAME}' is now accessible from ${TARGET_QUBE}"
+    echo "To get it, run the following command in ${TARGET_QUBE}:"
+    echo "'qrexec-client-vm ${KEYS_QUBE} liteqube.SplitFile+${NAME}'"
+}
+
+add_password()
+{
+    PASSWORD_ID="${1}"
+    [ -n "${TARGET_QUBE}" ] && [ -n "${PASSWORD_ID}" ] || usage
+    require_qubes "${TARGET_QUBE}"
+
+    read_password "Enter password: "
+    FIRST="${PASSWORD}"
+    [ -n "${FIRST}" ] || fail "ERROR: No password entered"
+    read_password "Re-enter password: "
+    [ x"${FIRST}" = x"${PASSWORD}" ] || fail "ERROR: Passwords do not match"
+
+    start_template
+    HASH="$(printf '%s\n' "${TARGET_QUBE}" "${PASSWORD_ID}" "${PASSWORD}" | qvm-run --quiet --autostart --pass-io --no-gui --no-color-output --user root --service "${KEYS_QUBE}" liteqube.SplitPasswordSave 2>/dev/null)"
+    [ -n "${HASH}" ] && printf '%s\n' "${TARGET_QUBE}" "${HASH}" | qvm-run --quiet --autostart --pass-io --no-gui --no-color-output --user root --service "${TEMPLATE}" liteqube.SplitPasswordChecksum >/dev/null 2>&1 ||
+        fail "Password for ${TARGET_QUBE} not saved"
+    check_policy "SplitPassword" "password"
+
+    echo ""
+    echo "Congratulations, your password is now accessible from ${TARGET_QUBE}"
+    echo "To get it, run the following command in ${TARGET_QUBE}:"
+    echo "'qrexec-client-vm ${KEYS_QUBE} liteqube.SplitPassword+${PASSWORD_ID}'"
+}
+
+add_ssh_key()
+{
+    find_source "${1}"
+    case "${NAME}" in
+        id_rsa|id_rsa.pub) ;;
+        *) fail "ERROR: Unknown key file '${NAME}'. Only 'id_rsa' and 'id_rsa.pub' are currently supported" ;;
+    esac
+    require_qubes "${SOURCE_QUBE}" "${TARGET_QUBE}"
+    start_template
+    start_source
+
+    FILE="/home/user/.ssh/${NAME}"
+    run_in "${KEYS_QUBE}" "chattr -i ${FILE}" || fail "ERROR: Cannot remove immutable property of '${FILE}' in '${KEYS_QUBE}'"
+    # Add the keys that are not there yet. A public key is one line, a private key several
+    ENTRY=""
+    read_source | while read -r LINE ; do
+        ENTRY="${ENTRY}${LINE}"
+        if [ x"${NAME}" = x"id_rsa" ] && [ x"${LINE}" != x"-----END RSA PRIVATE KEY-----" ] ; then
+            ENTRY="${ENTRY}
+"
+            continue
+        fi
+        if [ x"${NAME}" = x"id_rsa" ] ; then
+            ! echo "${ENTRY}" | run_in "${KEYS_QUBE}" "diff - ${FILE} | grep -q '^>'"
+        else
+            echo "${ENTRY}" | run_in "${KEYS_QUBE}" "grep -qF -f - ${FILE}"
+        fi || echo "${ENTRY}" | run_in "${KEYS_QUBE}" "cat >> ${FILE}"
+        ENTRY=""
+    done
+    save_checksums ".ssh" "${NAME}"
+    check_policy "SplitSSH" "SSH keys"
+
+    echo ""
+    echo "Congratulations, keys from '${NAME}' are now accessible in ${TARGET_QUBE}"
+    echo "To use these, run the following commands in ${TARGET_QUBE}:"
+    echo "'systemctl start liteqube-split-ssh.socket'"
+    echo "'export SSH_AUTH_SOCK=/home/user/.ssh/ssh-agent-core-keys'"
+    echo "and then run ssh normally."
+}
+
+
+TARGET_QUBE="${2}"
+STARTED=""
+case "${1}" in
+    file) add_file "${3}" ;;
+    password) add_password "${3}" ;;
+    ssh) add_ssh_key "${3}" ;;
+    *) usage ;;
+esac
+
+# Always stop debian-core, also when it was running before: core-keys sees the new checksum only after that, and until
+# then it moves the key to quarantine when it starts.
+stop_started
+qvm-shutdown --quiet --wait --force "${TEMPLATE}"
+
+exit 0

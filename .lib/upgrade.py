@@ -1337,7 +1337,7 @@ def manifest(det):
 
     m = module('1.Base')
     m['payload'] = ['default']
-    m['bins'] = ['lq-xterm']
+    m['bins'] = ['lq-xterm', 'lq-addkey']
     m['rules'] = (_setup_permissions(VM['CORE']) + _setup_permissions(VM['XORG']) +
                   _setup_permissions(VM['KEYS']) + _setup_permissions(VM['DVM'], 'xorg'))
     m['features'] = [VM['CORE'], VM['DVM'], VM['XORG'], VM['KEYS']]
@@ -1411,7 +1411,7 @@ def manifest(det):
     if '4.VPN' in det['modules']:
         m = module('4.VPN')
         m['payload'] = ['default']
-        m['bins'] = ['lq-vpn', 'lq-addkey']
+        m['bins'] = ['lq-vpn']
         if det['vpn_ssh']:
             m['payload'].append('default.ssh')
             m['packages'] += ['redsocks', 'dnscrypt-proxy']
@@ -1479,7 +1479,7 @@ def manifest(det):
     if '9.Mail' in det['modules']:
         m = module('9.Mail')
         m['payload'] = ['default']
-        m['bins'] = ['lq-mail', 'lq-addkey', 'lq-pin-getmailrc']
+        m['bins'] = ['lq-mail', 'lq-pin-getmailrc']
         m['packages'] = ['getmail6', 'msmtp']
         m['rules'] = (_setup_permissions(VM['GETMAIL'], 'xorg', 'password') +
                       [('liteqube.SignalMail', VM['GETMAIL'], 'dom0', 'allow'),
