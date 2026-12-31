@@ -35,7 +35,7 @@ push_files "dom0"
 setup_permissions "${VM_GETMAIL}" xorg password
 add_permission "SignalMail" "${VM_GETMAIL}" "dom0" "allow"
 add_permission "MailReceive" "dom0" "${VM_GETMAIL}" "allow"
-add_permission "MailDownload" "${MAIL_QUBE}" "${VM_GETMAIL}" "allow"
+add_permission "MailRead" "${MAIL_QUBE}" "${VM_GETMAIL}" "allow"
 setup_permissions "${VM_SENDMAIL}" xorg password gpg
 add_permission "MailSend" "${MAIL_QUBE}" "${VM_SENDMAIL}" "ask default_target=${VM_SENDMAIL}"
 dom0_install_command lq-mail
