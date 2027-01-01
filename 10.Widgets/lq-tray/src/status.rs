@@ -163,6 +163,11 @@ impl Status {
 }
 
 impl Wifi {
+    /// 1 to 4, or 0 until the first level has come
+    pub fn bars(&self) -> u8 {
+        self.signal.map_or(0, |signal| 1 + signal.min(99) / 25)
+    }
+
     /// EN-0, EN-1: switched off or on. ST-N: 0 not connected, 30 connecting, 100 connected.
     /// AP-NAME: the network. SI-N: signal strength.
     fn apply(&mut self, argument: &str) -> Option<String> {
@@ -221,6 +226,11 @@ impl Vpn {
 }
 
 impl Sound {
+    /// How many of the three arcs are lit
+    pub fn arcs(&self) -> usize {
+        [1, 34, 67].into_iter().filter(|&least| self.volume >= least).count()
+    }
+
     /// U50: 50 %, M50: 50 % but muted
     fn apply(&mut self, argument: &str) {
         let (muted, volume) = match (argument.strip_prefix('M'), argument.strip_prefix('U')) {

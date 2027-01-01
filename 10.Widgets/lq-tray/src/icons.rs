@@ -43,8 +43,7 @@ pub fn ink(widget: Widget, status: &Status, x: f32, y: f32) -> Ink {
     match widget {
         Widget::Wifi => {
             let bars = match status.wifi.link {
-                // grey until the first level has come
-                Link::Up => status.wifi.signal.map_or(0, |signal| 1 + signal.min(99) / 25),
+                Link::Up => status.wifi.bars(),
                 Link::Connecting => 1,
                 _ => 0,
             };
