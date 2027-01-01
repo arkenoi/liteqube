@@ -66,6 +66,8 @@ struct App {
     settings: Settings,
     status: Status,
     display: Arc<Display>,
+    /// Is this KDE's desktop? Its panel is dark, and it reads half-transparent pixels in its own way
+    kde: bool,
     icons: Vec<(Widget, Icon)>,
     /// The window of the tray that has our icons
     tray: Option<u32>,
@@ -180,6 +182,7 @@ fn run(settings: &str) -> Result<()> {
         settings,
         status: Status::default(),
         display,
+        kde: env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktop| desktop == "KDE"),
         icons: Vec::new(),
         tray: None,
         queue,
@@ -483,8 +486,11 @@ impl App {
             let mut canvas = Canvas::new(width, height, background);
             // a tray may give more room than the icon needs
             let size = width.min(height).min(64);
-            let color = self.color("foreground", 0x404040);
+            let color = if self.kde { self.color("foreground-kde", 0xfcfcfc) } else { self.color("foreground", 0x404040) };
             canvas.icon((width - size) / 2, (height - size) / 2, size, color, |x, y| icons::ink(*widget, &self.status, x, y));
+            if self.kde {
+                canvas.brighten_edges();
+            }
             self.display.set_title(icon.window, &self.status.describe(*widget))?;
             self.display.show(icon, &canvas)?;
         }
