@@ -4,7 +4,7 @@
 
 # Where to get the program. The file has to be the one that lq-tray/lq-tray.sha256 names. If you
 # would rather build it yourself, run lq-tray/build.sh and put the result at files/lq-tray.
-LQ_TRAY_URL="https://github.com/arkenoi/liteqube/releases/download/lq-tray-0.3.2/lq-tray"
+LQ_TRAY_URL="https://github.com/arkenoi/liteqube/releases/download/lq-tray-0.3.3/lq-tray"
 
 
 #########################################################################

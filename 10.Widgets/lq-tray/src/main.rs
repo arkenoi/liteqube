@@ -93,8 +93,8 @@ struct Volume {
 /// The state of an icon is shown when the pointer has been on it for so long
 const REST: Duration = Duration::from_millis(300);
 
-/// A qube that was killed doesn't tell us: ask it this often
-const ASK_AGAIN: Duration = Duration::from_secs(300);
+/// A qube that is shut down doesn't tell us: ask it this often. So long can an icon be wrong
+const ASK_AGAIN: Duration = Duration::from_secs(60);
 
 /// In pixels, unless the settings say something else: 10 points, as in most desktops
 const FONT_SIZE: f32 = 13.3;
@@ -236,6 +236,10 @@ impl App {
                 // "connected: ...": the first word is what SignalVPN would send
                 let state = output.split(|c: char| !c.is_ascii_alphabetic()).next().unwrap_or("");
                 self.status.apply(qube, "SignalVPN", state);
+                None
+            }
+            ("liteqube.VpnStatus", Err(NOT_RUNNING)) => {
+                self.status.forget(widget, qube);
                 None
             }
             // only the unikernel has this call; the other VPN qube tells us each change by itself
