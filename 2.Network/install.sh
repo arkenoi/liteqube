@@ -166,7 +166,6 @@ qvm-volume info "${VM_CORE}:root" revisions|tail -1 >"/tmp/liteqube-rollback.2/s
 qvm-volume info "${VM_CORE}:private" revisions|tail -1 >"/tmp/liteqube-rollback.2/snapshot-${VM_CORE}-private.id"
 message "MAKING ${YELLOW}dom0 ${PREFIX}CONFIG BACKUPS"
 qubes-prefs --quiet --get updatevm >/tmp/liteqube-rollback.2/updatevm
-cp ${LQ_POLICYFILE} /tmp/liteqube-rollback.2/
 [ ! -e /etc/qubes/policy.d/50-config-updates.policy ] || cp /etc/qubes/policy.d/50-config-updates.policy /tmp/liteqube-rollback.2/
 cp /etc/yum.repos.d/qubes-dom0.repo /tmp/liteqube-rollback.2
 cp /etc/dnf/dnf.conf /tmp/liteqube-rollback.2

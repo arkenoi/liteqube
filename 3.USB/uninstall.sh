@@ -15,7 +15,6 @@ qvm-prefs --set "${SYS_USB}" autostart True
 if [ -d /tmp/liteqube-rollback.3 ] ; then
     [ ! -e /tmp/liteqube-rollback.3/50-config-input.policy ] || sudo cp /tmp/liteqube-rollback.3/50-config-input.policy /etc/qubes/policy.d/
     [ ! -e /tmp/liteqube-rollback.3/50-config-u2f.policy ] || sudo cp /tmp/liteqube-rollback.3/50-config-u2f.policy /etc/qubes/policy.d/
-    sudo cp /tmp/liteqube-rollback.3/40-config-liteqube.policy /etc/qubes/policy.d/
     qvm-volume revert "${VM_CORE}:root" `cat /tmp/liteqube-rollback.3/snapshot-${VM_CORE}-root.id`
     qvm-volume revert "${VM_CORE}:private" `cat /tmp/liteqube-rollback.3/snapshot-${VM_CORE}-private.id`
 else

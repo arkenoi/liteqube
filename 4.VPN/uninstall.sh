@@ -62,7 +62,6 @@ vm_exists "${VM_GETMAIL}" || vm_exists "${VM_SENDMAIL}" || rm -f ~/bin/lq-addkey
 #
 if [ -d /tmp/liteqube-rollback.4 ] ; then
     message "ROLLBACK DIRECTORY FOUND, RESTORING STATE"
-    sudo cp /tmp/liteqube-rollback.4/40-config-liteqube.policy /etc/qubes/policy.d/
     qvm-volume revert "${VM_CORE}:root" `cat /tmp/liteqube-rollback.4/snapshot-${VM_CORE}-root.id`
     qvm-volume revert "${VM_CORE}:private" `cat /tmp/liteqube-rollback.4/snapshot-${VM_CORE}-private.id`
 else

@@ -19,8 +19,6 @@ qvm-shutdown --force --wait ${VM_CORE}
 mkdir -p /tmp/liteqube-rollback.9
 qvm-volume info "${VM_CORE}:root" revisions|tail -1 >"/tmp/liteqube-rollback.9/snapshot-${VM_CORE}-root.id"
 qvm-volume info "${VM_CORE}:private" revisions|tail -1 >"/tmp/liteqube-rollback.9/snapshot-${VM_CORE}-private.id"
-message "MAKING ${YELLOW}dom0${PREFIX} CONFIG BACKUPS"
-cp ${LQ_POLICYFILE} /tmp/liteqube-rollback.9/
 
 message "CONFIGURING ${YELLOW}${VM_CORE}"
 qvm-start --quiet --skip-if-running "${VM_CORE}"

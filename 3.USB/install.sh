@@ -66,7 +66,6 @@ qvm-volume info "${VM_CORE}:private" revisions|tail -1 >"/tmp/liteqube-rollback.
 message "MAKING ${YELLOW}dom0${PREFIX} CONFIG BACKUPS"
 [ ! -e /etc/qubes/policy.d/50-config-input.policy ] || cp /etc/qubes/policy.d/50-config-input.policy /tmp/liteqube-rollback.3/
 [ ! -e /etc/qubes/policy.d/50-config-u2f.policy ] || cp /etc/qubes/policy.d/50-config-u2f.policy /tmp/liteqube-rollback.3/
-cp ${LQ_POLICYFILE} /tmp/liteqube-rollback.3/
 
 vm_create "${VM_USB}" dispvm
 vm_configure ${VM_USB} hvm ${USB_VM_MEMORY} '' '' ''
