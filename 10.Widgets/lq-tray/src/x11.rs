@@ -121,7 +121,17 @@ impl Display {
     }
 
     pub fn show(&self, icon: &Icon, canvas: &Canvas) -> Result<()> {
-        self.put(icon.window, icon.gc, if icon.see_through { 32 } else { 24 }, canvas)
+        let c = &self.connection;
+        let (depth, width, height) = (if icon.see_through { 32 } else { 24 }, canvas.width as u16, canvas.height as u16);
+        // As the background of the window: what is drawn straight into it loses its transparency on KDE with Wayland
+        let pixmap = c.generate_id()?;
+        c.create_pixmap(depth, pixmap, icon.window, width, height)?;
+        self.put(pixmap, icon.gc, depth, canvas)?;
+        c.change_window_attributes(icon.window, &ChangeWindowAttributesAux::new().background_pixmap(pixmap))?;
+        c.clear_area(false, icon.window, 0, 0, 0, 0)?;
+        c.free_pixmap(pixmap)?;
+        c.flush()?;
+        Ok(())
     }
 
     /// Open a menu of this size at an icon. The window manager leaves it alone; Qubes puts a frame in
@@ -193,13 +203,13 @@ impl Display {
     }
 
     /// Send the picture, in stripes: one request has room for 256 KiB
-    fn put(&self, window: Window, gc: Gcontext, depth: u8, canvas: &Canvas) -> Result<()> {
+    fn put(&self, target: Drawable, gc: Gcontext, depth: u8, canvas: &Canvas) -> Result<()> {
         let lines = (60_000 / canvas.width).max(1);
         for (n, stripe) in canvas.pixels.chunks(lines * canvas.width).enumerate() {
             let bytes: Vec<u8> = stripe.iter().flat_map(|pixel| self.pixel_bytes(*pixel)).collect();
             let height = (stripe.len() / canvas.width) as u16;
             let (format, top) = (ImageFormat::Z_PIXMAP, (n * lines) as i16);
-            self.connection.put_image(format, window, gc, canvas.width as u16, height, 0, top, 0, depth, &bytes)?;
+            self.connection.put_image(format, target, gc, canvas.width as u16, height, 0, top, 0, depth, &bytes)?;
         }
         self.connection.flush()?;
         Ok(())
