@@ -60,9 +60,6 @@ mkdir -p /tmp/liteqube-rollback.3
 qvm-shutdown --force --wait "${VM_CORE}"
 qvm-volume config "${VM_CORE}:root" revisions_to_keep 10
 qvm-volume config "${VM_CORE}:private" revisions_to_keep 10
-message "RECORDING SNAPSHOT FOR ${YELLOW}${VM_CORE}"
-qvm-volume info "${VM_CORE}:root" revisions|tail -1 >"/tmp/liteqube-rollback.3/snapshot-${VM_CORE}-root.id"
-qvm-volume info "${VM_CORE}:private" revisions|tail -1 >"/tmp/liteqube-rollback.3/snapshot-${VM_CORE}-private.id"
 message "MAKING ${YELLOW}dom0${PREFIX} CONFIG BACKUPS"
 [ ! -e /etc/qubes/policy.d/50-config-input.policy ] || cp /etc/qubes/policy.d/50-config-input.policy /tmp/liteqube-rollback.3/
 [ ! -e /etc/qubes/policy.d/50-config-u2f.policy ] || cp /etc/qubes/policy.d/50-config-u2f.policy /tmp/liteqube-rollback.3/

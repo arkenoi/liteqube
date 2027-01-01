@@ -9,12 +9,12 @@ qvm-shutdown --quiet --wait --force "${VM_DECRYPT}" 2>/dev/null
 qvm-remove --force "${VM_ISCSI}" 2>/dev/null
 qvm-remove --force "${VM_DECRYPT}" 2>/dev/null
 
-if [ -d /tmp/liteqube-rollback.5 ] ; then
-    message "ROLLBACK DIRECTORY FOUND, RESTORING STATE"
-    qvm-shutdown --force --wait ${VM_CORE}
-    qvm-volume revert "${VM_CORE}:root" `cat /tmp/liteqube-rollback.5/snapshot-${VM_CORE}-root.id`
-    qvm-volume revert "${VM_CORE}:private" `cat /tmp/liteqube-rollback.5/snapshot-${VM_CORE}-private.id`
-else
-    message "ROLLBACK DIRECTORY NOT FOUND"
-fi
+message "CLEANUP ${YELLOW}${VM_CORE}"
+push_command "${VM_CORE}" "rm -rf /etc/protect/template.${VM_DECRYPT} /etc/protect/template.${VM_ISCSI} /lib/systemd/system/liteqube-at-shutdown.service"
+# lvm2, cryptsetup-bin and ethtool stay: other qubes based on debian-core may use them
+purge_packages "${VM_CORE}" open-iscsi
+# A copy of files/open-iscsi
+push_command "${VM_CORE}" "rm -rf /etc/iscsi"
+qvm-shutdown --quiet --wait --force "${VM_CORE}" 2>/dev/null
+
 remove_permissions_of "${VM_DECRYPT}" "${VM_ISCSI}"
