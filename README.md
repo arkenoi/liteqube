@@ -330,6 +330,7 @@ Within this service, several status updates are signaled to dom0 via liteqube.Si
 - ST-100, WiFi connected
 - SI-<1-100>, signal strength
 - AP-<SSID> access point name
+- LN-0, LN-1: the cable is not in use, or carries the default route
 
 Now dom0 handler is a simple notification, but it could be used to make a meter widget in the future.
 

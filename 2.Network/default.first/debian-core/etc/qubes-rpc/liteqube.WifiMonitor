@@ -5,6 +5,15 @@
 #/bin/systemctl stop liteqube-wifi-monitor-state
 #/bin/systemctl start liteqube-wifi-monitor-state
 
+get_wired_status()
+{
+    # does the cable carry the default route? Then it is in use, also if there is WiFi
+    case "$(busctl get-property org.freedesktop.NetworkManager /org/freedesktop/NetworkManager org.freedesktop.NetworkManager PrimaryConnectionType)" in
+        *802-3-ethernet*) WIRED=1 ;;
+        *) WIRED=0 ;;
+    esac
+}
+
 get_radio_status()
 {
     WIFI_DEVICE="$(nmcli -t -f type,dbus-path d status | grep ^wifi: | head -1 | cut -d\: -f2 )"
@@ -20,7 +29,8 @@ get_radio_status()
 
 get_ap_name()
 {
-    WIFI_AP="$(nmcli -t -f state,name c show | grep ^activated | grep -v ':lo$' | grep -v :vif | cut -d\: -f2 )"
+    # only WiFi: with the cable in there is a second connection
+    WIFI_AP="$(nmcli -t -f state,type,name c show | sed -n 's/^activated:802-11-wireless://p')"
 }
 
 get_ap_status()
@@ -42,6 +52,8 @@ get_signal_strength()
     WIFI_SIGNAL="$(nmcli -t -f active,signal d wifi list --rescan no | grep ^yes | cut -d\: -f2 )"
 }
 
+get_wired_status
+qrexec-client-vm -tT dom0 "liteqube.SignalWifi+LN-${WIRED}"
 get_radio_status
 if [ x"${WIFI_STATE}" = x"off" ] ; then
     qrexec-client-vm -tT dom0 "liteqube.SignalWifi+EN-0"

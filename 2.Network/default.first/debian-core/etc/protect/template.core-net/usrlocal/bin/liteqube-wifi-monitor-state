@@ -1,5 +1,14 @@
 #!/bin/sh
 
+get_wired_status()
+{
+    # does the cable carry the default route? Then it is in use, also if there is WiFi
+    case "$(busctl get-property org.freedesktop.NetworkManager /org/freedesktop/NetworkManager org.freedesktop.NetworkManager PrimaryConnectionType)" in
+        *802-3-ethernet*) WIRED=1 ;;
+        *) WIRED=0 ;;
+    esac
+}
+
 get_radio_status()
 {
     WIFI_DEVICE="$(nmcli -t -f type,dbus-path d status | grep ^wifi: | head -1|cut -d\: -f2 )"
@@ -15,7 +24,8 @@ get_radio_status()
 
 get_ap_name()
 {
-    WIFI_AP="$(nmcli -t -f state,name c show | grep ^activated | grep -v ':lo$' | grep -v :vif| cut -d\: -f2 )"
+    # only WiFi: with the cable in there is a second connection
+    WIFI_AP="$(nmcli -t -f state,type,name c show | sed -n 's/^activated:802-11-wireless://p')"
 }
 
 get_ap_status()
@@ -36,6 +46,8 @@ get_signal_strength()
     WIFI_SIGNAL="$(nmcli -t -f active,signal d wifi list | grep ^yes | cut -d\: -f2 )"
 }
 
+get_wired_status
+qrexec-client-vm -tT dom0 "liteqube.SignalWifi+LN-${WIRED}"
 get_radio_status
 if [ x"${WIFI_STATE}" = x"off" ] ; then
     qrexec-client-vm -tT dom0 "liteqube.SignalWifi+EN-0"
@@ -57,6 +69,9 @@ else
 fi
 
 FIRST_TIME="yes"
+
+# without a WiFi card only the cable is watched, but dbus-monitor wants a path here
+[ -n "${WIFI_DEVICE}" ] || WIFI_DEVICE="/none"
 
 dbus-monitor --system "type='signal',path='/org/freedesktop/NetworkManager',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged'" \
                       "type='signal',path='${WIFI_DEVICE}',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged'" \
@@ -126,11 +141,23 @@ while read LINE ; do
             fi
             ;;
 
+        "string \"PrimaryConnectionType\"")
+            read TYPE
+            case "${TYPE}" in
+                *802-3-ethernet*) WIRED=1 ;;
+                *) WIRED=0 ;;
+            esac
+            qrexec-client-vm -tT dom0 "liteqube.SignalWifi+LN-${WIRED}" </dev/null
+            ;;
+
         "string \"Id\"")
             read AP
-            WIFI_AP="${AP#variant                   string }"
-            WIFI_AP="${WIFI_AP#\"}"
-            WIFI_AP="${WIFI_AP%\"}"
+            AP="${AP#variant                   string }"
+            AP="${AP#\"}"
+            AP="${AP%\"}"
+            # the cable's connection comes here, too
+            nmcli -g connection.type c show id "${AP}" | grep -q wireless || continue
+            WIFI_AP="${AP}"
             qrexec-client-vm -tT dom0 "liteqube.SignalWifi+AP-${WIFI_AP}"
             qrexec-client-vm -tT dom0 "liteqube.SignalWifi+ST-100"
             TIMESTAMP="$(date +%s)"
