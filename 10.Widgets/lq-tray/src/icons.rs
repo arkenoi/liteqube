@@ -146,9 +146,9 @@ mod tests {
         }
         let mut last = 0;
         for argument in ["ST-30", "SI-26", "SI-51", "SI-76"] {
-            status.apply("SignalWifi", argument);
+            status.apply("qube", "SignalWifi", argument);
             if argument == "SI-26" {
-                status.apply("SignalWifi", "ST-100");
+                status.apply("qube", "SignalWifi", "ST-100");
             }
             let (full, _) = count(Widget::Wifi, &status);
             assert!(full > last);
@@ -156,7 +156,7 @@ mod tests {
         }
         last = 0;
         for argument in ["10", "50", "100"] {
-            status.apply("SignalTor", argument);
+            status.apply("qube", "SignalTor", argument);
             let (full, any) = count(Widget::Tor, &status);
             assert!(full > last && (full == any) == (argument == "100"));
             last = full;

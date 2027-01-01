@@ -31,10 +31,10 @@ esac
 EOF
 echo 126 > "${DIR}/tor"   # not running
 chmod +x "${DIR}/lq-tray-call"
-printf 'wifi=core-net\ntor=core-tor\nvpn=core-vpn-u\nsound=core-sound\nvpn-profiles=home work\nnotify=yes\nforeground=#ffffff\nbackground=#303030\nfont-size=26\n' > "${DIR}/conf"
+printf 'wifi=core-net\ntor=core-tor-u core-tor\nvpn=core-vpn-u\nsound=core-sound\nvpn-profiles=home work\nnotify=yes\nforeground=#ffffff\nbackground=#303030\nfont-size=26\n' > "${DIR}/conf"
 
 check() { if "${@:2}" ; then echo "ok      ${1}" ; else echo "FAILED  ${1}" ; FAILED=1 ; fi ; }
-signal() { "${DIR}/lq-tray" signal "$@" ; }
+signal() { QREXEC_REMOTE_DOMAIN="${FROM:-core-tor}" "${DIR}/lq-tray" signal "$@" ; }
 called() { grep -qxF "$1" "${DIR}/calls" ; }
 picture() { sleep 0.5 ; import -window root -crop 192x48+0+0 +repage "$1.png" ; }
 # Each icon has 48 x 48 pixels: how many of icon $2 (0 to 3) in picture $1 have the colour $3?
@@ -55,7 +55,7 @@ sleep 1
 sleep 0.5
 start_tray
 picture 1-start
-for SERVICE in "core-net liteqube.WifiMonitor" "core-tor liteqube.TorMonitor" "core-vpn-u liteqube.VpnStatus" "core-sound liteqube.SoundVolume+NOOP" ; do
+for SERVICE in "core-net liteqube.WifiMonitor" "core-tor liteqube.TorMonitor" "core-tor-u liteqube.TorMonitor" "core-vpn-u liteqube.VpnStatus" "core-sound liteqube.SoundVolume+NOOP" ; do
     check "asks at the start: ${SERVICE}" called "${SERVICE}"
 done
 check "a tray that starts later gets the icons, grey" dark 1-start 0
@@ -67,6 +67,12 @@ echo 1 > "${DIR}/tor" ; icon 1 ; icon 1
 check "it runs, but the call fails: no answer" title "Tor: no answer"
 echo 0 > "${DIR}/tor" ; icon 1 ; icon 1
 check "it answers without a state: inactive" title "Tor is inactive"
+echo 126 > "${DIR}/tor" ; FROM=core-tor-u signal SignalTor 100 ; icon 1 ; icon 1
+check "the other Tor qube is connected: that is enough" title "Tor is connected"
+FROM=core-tor-u signal SignalTor 200
+check "until that one isn't either" title "Tor is inactive"
+FROM=other signal SignalTor 100
+check "a qube that isn't in the settings doesn't count" title "Tor is inactive"
 
 BEFORE="$(grep -c WifiMonitor "${DIR}/calls")"
 signal SignalWifi EN-1 ; signal SignalWifi "AP-My_net" ; signal SignalWifi ST-100

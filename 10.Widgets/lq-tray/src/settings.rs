@@ -20,7 +20,8 @@ impl Settings {
         self.get(name) == "yes"
     }
 
-    /// The qube a widget belongs to: the one it asks and gives commands to
+    /// The qube a widget belongs to: the one it asks and gives commands to. For Tor there can be
+    /// several, separated by spaces.
     pub fn qube(&self, widget: Widget) -> &str {
         self.get(match widget {
             Widget::Wifi => "wifi",

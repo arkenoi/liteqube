@@ -45,9 +45,9 @@ use x11rb::protocol::Event as XEvent;
 
 enum Event {
     X(XEvent),
-    Status { service: String, argument: String },
+    Status { qube: String, service: String, argument: String },
     /// A call to a widget's qube has ended
-    Answer { widget: Widget, service: String, output: Answer },
+    Answer { widget: Widget, qube: String, service: String, output: Answer },
     /// The pointer has come to an icon a moment ago
     Resting { widget: Widget, visit: u32 },
     /// It is time to look if the states are still true
@@ -131,7 +131,9 @@ fn socket_path() -> Result<PathBuf> {
 }
 
 fn send_signal(service: &str, argument: &str) -> Result<()> {
-    UnixDatagram::unbound()?.send_to(format!("{service} {argument}").as_bytes(), socket_path()?)?;
+    // qrexec tells each service which qube has called it
+    let qube = env::var("QREXEC_REMOTE_DOMAIN").unwrap_or_default();
+    UnixDatagram::unbound()?.send_to(format!("{qube} {service} {argument}").as_bytes(), socket_path()?)?;
     Ok(())
 }
 
@@ -152,8 +154,8 @@ fn run(settings: &str) -> Result<()> {
         let mut buffer = [0; 256];
         while let Ok(length) = socket.recv(&mut buffer) {
             let text = String::from_utf8_lossy(&buffer[..length]);
-            if let Some((service, argument)) = text.split_once(' ') {
-                let _ = statuses.send(Event::Status { service: service.into(), argument: argument.into() });
+            if let [qube, service, argument] = text.splitn(3, ' ').collect::<Vec<_>>()[..] {
+                let _ = statuses.send(Event::Status { qube: qube.into(), service: service.into(), argument: argument.into() });
             }
         }
     });
@@ -199,9 +201,11 @@ fn run(settings: &str) -> Result<()> {
 impl App {
     fn handle(&mut self, event: Event) -> Result<()> {
         match event {
-            Event::Status { service, argument } => {
+            // a Tor qube that we don't ask could go away unnoticed
+            Event::Status { qube, service, .. } if service == "SignalTor" && !self.settings.qube(Widget::Tor).split_whitespace().any(|name| name == qube) => {}
+            Event::Status { qube, service, argument } => {
                 let before = self.status.wifi.link;
-                let news = self.status.apply(&service, &argument);
+                let news = self.status.apply(&qube, &service, &argument);
                 // core-net measures only once a minute, but it can be asked
                 if before != Link::Up && self.status.wifi.link == Link::Up && self.status.wifi.signal.is_none() {
                     self.ask(Widget::Wifi);
@@ -211,7 +215,7 @@ impl App {
                 }
                 self.redraw()?;
             }
-            Event::Answer { widget, service, output } => self.answered(widget, &service, output)?,
+            Event::Answer { widget, qube, service, output } => self.answered(widget, &qube, &service, output)?,
             Event::Resting { widget, visit } if visit == self.visit && self.panel.is_none() => self.open_panel(widget, false)?,
             Event::Resting { .. } => {}
             Event::AskAgain => self.settings.widgets().into_iter().filter(|widget| self.status.knows(*widget)).for_each(|widget| self.ask(widget)),
@@ -221,29 +225,28 @@ impl App {
     }
 
     /// A call to a qube has ended
-    fn answered(&mut self, widget: Widget, service: &str, output: Answer) -> Result<()> {
+    fn answered(&mut self, widget: Widget, qube: &str, service: &str, output: Answer) -> Result<()> {
         // of the service, what is before the argument
         let name = service.split('+').next().unwrap_or("");
         let problem = match (name, output) {
             ("liteqube.VpnStatus", Ok(output)) => {
                 // "connected: ...": the first word is what SignalVPN would send
                 let state = output.split(|c: char| !c.is_ascii_alphabetic()).next().unwrap_or("");
-                self.status.apply("SignalVPN", state);
+                self.status.apply(qube, "SignalVPN", state);
                 None
             }
             // only the unikernel has this call; the other VPN qube tells us each change by itself
             ("liteqube.VpnStatus", Err(_)) => None,
-            // a Tor that runs has sent its state before this, or sends it right after
-            ("liteqube.TorMonitor", Ok(_)) if self.status.tor.link == Link::Unknown => {
-                self.status.tor_is_inactive();
+            ("liteqube.TorMonitor", Ok(_)) => {
+                self.status.tor_has_answered(qube);
                 None
             }
             ("liteqube.TorMonitor", Err(NOT_RUNNING)) => {
-                self.status.tor_is_inactive();
+                self.status.tor_is_off(qube);
                 None
             }
             ("liteqube.WifiMonitor" | "liteqube.TorMonitor", Err(_)) => {
-                self.status.forget(widget);
+                self.status.forget(widget, qube);
                 None
             }
             ("liteqube.WifiList", Ok(output)) => {
@@ -256,7 +259,7 @@ impl App {
             ("liteqube.SoundVolume", output) => {
                 self.volume.calling = false;
                 if output.is_err() {
-                    self.status.forget(widget);
+                    self.status.forget(widget, qube);
                 }
                 self.send_volume();
                 None
@@ -501,12 +504,16 @@ impl App {
 
     /// Ask a widget's qube for its state. It comes as a status call; only the VPN's is the answer itself.
     fn ask(&self, widget: Widget) {
-        self.call(widget, match widget {
+        let service = match widget {
             Widget::Wifi => "liteqube.WifiMonitor",
             Widget::Tor => "liteqube.TorMonitor",
             Widget::Vpn => "liteqube.VpnStatus",
             Widget::Sound => "liteqube.SoundVolume+NOOP",
-        });
+        };
+        // there can be two Tor qubes
+        for qube in self.settings.qube(widget).split_whitespace() {
+            self.call_qube(widget, qube, service, String::new());
+        }
     }
 
     /// Make a qrexec call to a widget's qube, without waiting for it
@@ -520,7 +527,7 @@ impl App {
         let queue = self.queue.clone();
         thread::spawn(move || {
             let output = call_and_wait(&qube, &service, &input).unwrap_or(Err(FAILED));
-            let _ = queue.send(Event::Answer { widget, service, output });
+            let _ = queue.send(Event::Answer { widget, qube, service, output });
         });
     }
 

@@ -35,6 +35,15 @@ first_qube()
     true
 }
 
+# All of the given qubes that exist
+every_qube()
+{
+    for VM in "$@" ; do
+        vm_exists "${VM}" && printf '%s ' "${VM}"
+    done
+    true
+}
+
 # The font that dom0's desktop uses: FONT_FILE, and FONT_SIZE in pixels
 find_font()
 {
@@ -64,7 +73,7 @@ if [ ! -e "${CONFIG}" ] ; then
     sudo mkdir -p /etc/liteqube
     # The unikernels come first: where one is installed, it is the one in use
     sed -e "s/^wifi=.*/wifi=$(first_qube core-net)/" \
-        -e "s/^tor=.*/tor=$(first_qube core-tor-u core-tor)/" \
+        -e "s/^tor=.*/tor=$(every_qube core-tor-u core-tor)/" \
         -e "s/^vpn=.*/vpn=$(first_qube core-vpn-u core-vpn)/" \
         -e "s/^sound=.*/sound=$(first_qube core-sound)/" \
         lq-tray/lq-tray.conf | sudo tee "${CONFIG}" >/dev/null

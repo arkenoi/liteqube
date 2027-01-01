@@ -262,9 +262,9 @@ mod tests {
     fn wifi() {
         let (mut panel, mut status) = (Panel::new(Widget::Wifi, true), Status::default());
         assert_eq!(calls(&panel, &status, ""), [""; 0], "nothing to do before core-net has answered");
-        status.apply("SignalWifi", "EN-0");
+        status.apply("qube", "SignalWifi", "EN-0");
         assert_eq!(calls(&panel, &status, ""), ["liteqube.WifiSetState+on"]);
-        status.apply("SignalWifi", "EN-1");
+        status.apply("qube", "SignalWifi", "EN-1");
         let uuid = "5b3c1e52-1f0b-4f5a-9d6e-0a4c2f1b7d11";
         panel.networks = Some(networks::parse(&format!("41 50 wpa-psk {uuid} yes\n42 40 wpa-psk {uuid} no\n43 90 wpa-psk - no"), false));
         // nothing for the network in use; dom0 asks for the password of the third one
@@ -287,11 +287,11 @@ mod tests {
     #[test]
     fn vpn_and_sound() {
         let mut status = Status::default();
-        status.apply("SignalVPN", "connected");
+        status.apply("qube", "SignalVPN", "connected");
         let vpn = Panel::new(Widget::Vpn, true);
         assert_eq!(calls(&vpn, &status, ""), [""; 0], "without profiles there is nothing to choose");
         assert_eq!(calls(&vpn, &status, "home work"), ["liteqube.VpnConnect+home", "liteqube.VpnConnect+work", "liteqube.VpnDisconnect"]);
-        status.apply("SignalSound", "M30");
+        status.apply("qube", "SignalSound", "M30");
         assert_eq!(calls(&Panel::new(Widget::Sound, true), &status, ""), ["Volume", "liteqube.SoundVolume+UNMUTE"]);
         let look = |size| Look { text: 0, paper: 0xffffff, letters: Letters::new("", size).unwrap() };
         let volumes = [-5, 135, 900].map(|x| look(13.0).volume_at(x));
