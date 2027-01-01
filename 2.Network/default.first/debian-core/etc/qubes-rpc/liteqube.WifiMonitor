@@ -38,7 +38,8 @@ get_ap_status()
 
 get_signal_strength()
 {
-    WIFI_SIGNAL="$(nmcli -t -f active,signal d wifi list | grep ^yes | cut -d\: -f2 )"
+    # the tray icons ask every minute: take the level that is known, without a new search for networks
+    WIFI_SIGNAL="$(nmcli -t -f active,signal d wifi list --rescan no | grep ^yes | cut -d\: -f2 )"
 }
 
 get_radio_status
