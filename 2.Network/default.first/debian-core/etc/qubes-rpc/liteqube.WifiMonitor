@@ -53,8 +53,8 @@ else
         qrexec-client-vm -tT dom0 "liteqube.SignalWifi+AP-${WIFI_AP}"
         qrexec-client-vm -tT dom0 "liteqube.SignalWifi+ST-100"
         get_signal_strength
-        [ -n "${WIFI_SIGNAL}" ] || WIFI_SIGNAL="0"
-        qrexec-client-vm -tT dom0 "liteqube.SignalWifi+SI-${WIFI_SIGNAL}"
+        # right after connecting there is none yet
+        [ -z "${WIFI_SIGNAL}" ] || qrexec-client-vm -tT dom0 "liteqube.SignalWifi+SI-${WIFI_SIGNAL}"
     else
         [ x"${WIFI_STATUS}" = x"disconnected" ] && qrexec-client-vm -tT dom0 "liteqube.SignalWifi+ST-0"
         [ x"${WIFI_STATUS}" = x"connecting" ] && qrexec-client-vm -tT dom0 "liteqube.SignalWifi+ST-30"
