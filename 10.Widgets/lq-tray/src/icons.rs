@@ -27,7 +27,7 @@ pub fn ink(widget: Widget, status: &Status, x: f32, y: f32) -> Ink {
     // a line across the icon, with a gap on both sides, for "switched off" and "not connected"
     let crossed = match widget {
         Widget::Wifi => status.wifi.link == Link::Off,
-        Widget::Tor => status.tor.link == Link::Down,
+        Widget::Tor => matches!(status.tor.link, Link::Down | Link::Inactive),
         Widget::Vpn => status.vpn.link == Link::Down,
         Widget::Sound => status.sound.known && status.sound.muted,
     };
@@ -43,7 +43,8 @@ pub fn ink(widget: Widget, status: &Status, x: f32, y: f32) -> Ink {
     match widget {
         Widget::Wifi => {
             let bars = match status.wifi.link {
-                Link::Up => 1 + status.wifi.signal.min(99) / 25,
+                // grey until the first level has come
+                Link::Up => status.wifi.signal.map_or(0, |signal| 1 + signal.min(99) / 25),
                 Link::Connecting => 1,
                 _ => 0,
             };

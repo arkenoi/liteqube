@@ -9,6 +9,8 @@
 pub enum Link {
     #[default]
     Unknown,
+    /// Only Tor: its qube isn't running, or has nothing to say because Tor isn't
+    Inactive,
     Off,
     Down,
     Connecting,
@@ -20,8 +22,8 @@ pub struct Wifi {
     pub link: Link,
     /// The network's name as qrexec lets it through: "_" for anything unusual
     pub network: String,
-    /// 0 to 100
-    pub signal: u8,
+    /// 0 to 100, or None until core-net has measured it
+    pub signal: Option<u8>,
 }
 
 #[derive(Default)]
@@ -89,11 +91,16 @@ impl Status {
         }
     }
 
+    /// Tor's qube isn't running, or has answered without naming a state
+    pub fn tor_is_inactive(&mut self) {
+        self.tor = Tor { link: Link::Inactive, percent: 0 };
+    }
+
     /// Has the qube of this widget told us its state?
     pub fn knows(&self, widget: Widget) -> bool {
         match widget {
             Widget::Wifi => self.wifi.link != Link::Unknown,
-            Widget::Tor => self.tor.link != Link::Unknown,
+            Widget::Tor => !matches!(self.tor.link, Link::Unknown | Link::Inactive),
             Widget::Vpn => self.vpn.link != Link::Unknown,
             Widget::Sound => self.sound.known,
         }
@@ -105,15 +112,18 @@ impl Status {
             Widget::Wifi => match self.wifi.link {
                 Link::Unknown => "WiFi: no answer".into(),
                 Link::Off => "WiFi is switched off".into(),
-                Link::Down => "WiFi is not connected".into(),
                 Link::Connecting => "WiFi is connecting".into(),
-                Link::Up => format!("WiFi: {}, {} %", self.wifi.network, self.wifi.signal),
+                Link::Up => match self.wifi.signal {
+                    Some(signal) => format!("WiFi: {}, {signal} %", self.wifi.network),
+                    None => format!("WiFi: {}", self.wifi.network),
+                },
+                _ => "WiFi is not connected".into(),
             },
             Widget::Tor => match self.tor.link {
                 Link::Unknown => "Tor: no answer".into(),
                 Link::Up => "Tor is connected".into(),
                 Link::Connecting => format!("Tor is connecting, {} %", self.tor.percent),
-                _ => "Tor is not connected".into(),
+                _ => "Tor is inactive".into(),
             },
             Widget::Vpn => match self.vpn.link {
                 Link::Unknown => "VPN: no answer".into(),
@@ -144,8 +154,12 @@ impl Wifi {
             ("ST", "30") => self.link = Link::Connecting,
             ("ST", "100") => self.link = Link::Up,
             ("AP", name) => self.network = printable(name),
-            ("SI", n) => self.signal = percent(n)?,
+            ("SI", n) => self.signal = Some(percent(n)?),
             _ => {}
+        }
+        if self.link != before && self.link != Link::Up {
+            // the next network has a level of its own
+            self.signal = None;
         }
         if self.link == before || before == Link::Unknown {
             return None;
@@ -203,7 +217,7 @@ impl Sound {
 }
 
 fn news(what: &str, before: Link, now: Link) -> Option<String> {
-    if now == before || before == Link::Unknown {
+    if now == before || matches!(before, Link::Unknown | Link::Inactive) {
         return None;
     }
     Some(match now {
@@ -245,6 +259,7 @@ mod tests {
             assert_eq!(s.wifi.link, link);
         }
         assert_eq!(s.apply("SignalWifi", "ST-100"), Some("Connected to Home".into()));
+        assert_eq!(s.describe(Widget::Wifi), "WiFi: Home", "no level before the first one has come");
         assert_eq!(s.apply("SignalWifi", "SI-73"), None);
         assert_eq!(s.describe(Widget::Wifi), "WiFi: Home, 73 %");
         // the same again is no news
@@ -252,6 +267,7 @@ mod tests {
             assert_eq!(s.apply("SignalWifi", argument), None);
         }
         assert_eq!(s.apply("SignalWifi", "ST-30"), Some("WiFi connecting".into()));
+        assert_eq!(s.wifi.signal, None, "the level belongs to the last network");
         assert_eq!(s.apply("SignalWifi", "ST-0"), Some("WiFi disconnected".into()));
         assert_eq!(s.apply("SignalWifi", "EN-0"), Some("WiFi disabled".into()));
         assert_eq!(s.apply("SignalWifi", "EN-1"), Some("WiFi enabled".into()));
@@ -265,6 +281,12 @@ mod tests {
         assert_eq!(s.apply("SignalTor", "50"), None);
         assert_eq!(s.apply("SignalTor", "100"), Some("Tor connected".into()));
         assert_eq!(s.apply("SignalTor", "200"), Some("Tor disconnected".into()));
+        assert_eq!(s.describe(Widget::Tor), "Tor is inactive");
+        s.forget(Widget::Tor);
+        assert_eq!(s.describe(Widget::Tor), "Tor: no answer");
+        s.tor_is_inactive();
+        assert_eq!((s.describe(Widget::Tor).as_str(), s.knows(Widget::Tor)), ("Tor is inactive", false));
+        assert_eq!(s.apply("SignalTor", "100"), None, "the first state is no news");
         assert_eq!(s.apply("SignalVPN", "connecting"), None);
         assert_eq!(s.apply("SignalVPN", "connected"), Some("VPN connected".into()));
         s.forget(Widget::Vpn);

@@ -27,8 +27,9 @@ case "\$2" in
     liteqube.WifiNew) cat > "${DIR}/new" ;;
     liteqube.SoundVolume+*) sleep 0.3 ;;
 esac
-[ "\$1" != "core-tor" ]
+[ "\$1" != "core-tor" ] || exit "\$(cat "${DIR}/tor")"
 EOF
+echo 126 > "${DIR}/tor"   # not running
 chmod +x "${DIR}/lq-tray-call"
 printf 'wifi=core-net\ntor=core-tor\nvpn=core-vpn-u\nsound=core-sound\nvpn-profiles=home work\nnotify=yes\nforeground=#ffffff\nbackground=#303030\nfont-size=26\n' > "${DIR}/conf"
 
@@ -60,7 +61,19 @@ done
 check "a tray that starts later gets the icons, grey" dark 1-start 0
 check "VPN is not connected: the line across" lit 1-start 2
 
-signal SignalWifi EN-1 ; signal SignalWifi "AP-My_net" ; signal SignalWifi ST-100 ; signal SignalWifi SI-60
+title() { xwininfo -root -tree | grep -qF "\"$1\"" ; }
+check "Tor's qube isn't running: inactive, the line across" eval 'title "Tor is inactive" && lit 1-start 1'
+echo 1 > "${DIR}/tor" ; icon 1 ; icon 1
+check "it runs, but the call fails: no answer" title "Tor: no answer"
+echo 0 > "${DIR}/tor" ; icon 1 ; icon 1
+check "it answers without a state: inactive" title "Tor is inactive"
+
+BEFORE="$(grep -c WifiMonitor "${DIR}/calls")"
+signal SignalWifi EN-1 ; signal SignalWifi "AP-My_net" ; signal SignalWifi ST-100
+picture 9-no-level
+check "no level has come yet: grey, and no percentage" eval 'dark 9-no-level 0 && title "WiFi: My_net"'
+check "and core-net was asked for it once" [ "$(grep -c WifiMonitor "${DIR}/calls")" -eq "$(( BEFORE + 1 ))" ]
+signal SignalWifi SI-60
 signal SignalTor 60 ; signal SignalVPN connected ; signal SignalSound U40
 picture 2-connected
 for ICON in 0 1 2 3 ; do check "icon ${ICON} is lit" lit 2-connected "${ICON}" ; done

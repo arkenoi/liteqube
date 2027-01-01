@@ -29,7 +29,7 @@ mod x11;
 use draw::{Canvas, Letters};
 use panel::{Action, Look, Panel};
 use settings::Settings;
-use status::{Status, Widget};
+use status::{Link, Status, Widget};
 use std::io::{Read, Write};
 use std::os::unix::net::UnixDatagram;
 use std::path::PathBuf;
@@ -46,13 +46,21 @@ use x11rb::protocol::Event as XEvent;
 enum Event {
     X(XEvent),
     Status { service: String, argument: String },
-    /// A call to a widget's qube has ended, with this output if all went well
-    Answer { widget: Widget, service: String, output: Option<String> },
+    /// A call to a widget's qube has ended
+    Answer { widget: Widget, service: String, output: Answer },
     /// The pointer has come to an icon a moment ago
     Resting { widget: Widget, visit: u32 },
     /// It is time to look if the states are still true
     AskAgain,
 }
+
+/// What a call has brought: the output, or the exit code of lq-tray-call if it failed
+type Answer = std::result::Result<String, i32>;
+
+/// lq-tray-call's exit code when the qube isn't running. It is qrexec's own for "refused", which is
+/// all that core-control learns: dom0's policy doesn't let it start a qube.
+const NOT_RUNNING: i32 = 126;
+const FAILED: i32 = 1;
 
 struct App {
     settings: Settings,
@@ -192,7 +200,12 @@ impl App {
     fn handle(&mut self, event: Event) -> Result<()> {
         match event {
             Event::Status { service, argument } => {
+                let before = self.status.wifi.link;
                 let news = self.status.apply(&service, &argument);
+                // core-net measures only once a minute, but it can be asked
+                if before != Link::Up && self.status.wifi.link == Link::Up && self.status.wifi.signal.is_none() {
+                    self.ask(Widget::Wifi);
+                }
                 if let Some(news) = news.filter(|_| self.settings.yes("notify")) {
                     self.notify(&news);
                 }
@@ -208,23 +221,32 @@ impl App {
     }
 
     /// A call to a qube has ended
-    fn answered(&mut self, widget: Widget, service: &str, output: Option<String>) -> Result<()> {
+    fn answered(&mut self, widget: Widget, service: &str, output: Answer) -> Result<()> {
         // of the service, what is before the argument
         let name = service.split('+').next().unwrap_or("");
         let problem = match (name, output) {
-            ("liteqube.VpnStatus", Some(output)) => {
+            ("liteqube.VpnStatus", Ok(output)) => {
                 // "connected: ...": the first word is what SignalVPN would send
                 let state = output.split(|c: char| !c.is_ascii_alphabetic()).next().unwrap_or("");
                 self.status.apply("SignalVPN", state);
                 None
             }
             // only the unikernel has this call; the other VPN qube tells us each change by itself
-            ("liteqube.VpnStatus", None) => None,
-            ("liteqube.WifiMonitor" | "liteqube.TorMonitor", None) => {
+            ("liteqube.VpnStatus", Err(_)) => None,
+            // a Tor that runs has sent its state before this, or sends it right after
+            ("liteqube.TorMonitor", Ok(_)) if self.status.tor.link == Link::Unknown => {
+                self.status.tor_is_inactive();
+                None
+            }
+            ("liteqube.TorMonitor", Err(NOT_RUNNING)) => {
+                self.status.tor_is_inactive();
+                None
+            }
+            ("liteqube.WifiMonitor" | "liteqube.TorMonitor", Err(_)) => {
                 self.status.forget(widget);
                 None
             }
-            ("liteqube.WifiList", Some(output)) => {
+            ("liteqube.WifiList", Ok(output)) => {
                 if let Some((_, panel)) = &mut self.panel {
                     panel.networks = Some(networks::parse(&output, self.settings.yes("ascii")));
                     panel.first = 0;
@@ -233,22 +255,22 @@ impl App {
             }
             ("liteqube.SoundVolume", output) => {
                 self.volume.calling = false;
-                if output.is_none() {
+                if output.is_err() {
                     self.status.forget(widget);
                 }
                 self.send_volume();
                 None
             }
             // a new connection changes the list
-            ("liteqube.WifiConnect" | "liteqube.WifiNew", Some(_)) => {
+            ("liteqube.WifiConnect" | "liteqube.WifiNew", Ok(_)) => {
                 self.call(widget, "liteqube.WifiList");
                 None
             }
-            (_, Some(_)) => None,
-            ("liteqube.WifiConnect", None) => Some("It did not connect"),
+            (_, Ok(_)) => None,
+            ("liteqube.WifiConnect", Err(_)) => Some("It did not connect"),
             // dom0 has said why in its own window
-            ("liteqube.WifiNew", None) => None,
-            (_, None) => Some("That did not work"),
+            ("liteqube.WifiNew", Err(_)) => None,
+            (_, Err(_)) => Some("That did not work"),
         };
         if let Some((_, panel)) = self.panel.as_mut().filter(|(_, panel)| panel.widget == widget) {
             panel.problem = problem;
@@ -497,7 +519,7 @@ impl App {
         let (qube, service) = (qube.to_string(), service.to_string());
         let queue = self.queue.clone();
         thread::spawn(move || {
-            let output = call_and_wait(&qube, &service, &input).ok();
+            let output = call_and_wait(&qube, &service, &input).unwrap_or(Err(FAILED));
             let _ = queue.send(Event::Answer { widget, service, output });
         });
     }
@@ -513,7 +535,7 @@ impl App {
 
 /// Run the script that makes qrexec calls: lq-tray-call QUBE SERVICE[+ARGUMENT]. Of what the qube
 /// answers we take 16 KiB at most.
-fn call_and_wait(qube: &str, service: &str, input: &str) -> Result<String> {
+fn call_and_wait(qube: &str, service: &str, input: &str) -> Result<Answer> {
     let script = env::current_exe()?.with_file_name("lq-tray-call");
     let mut call = Command::new(script).args([qube, service]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
     // a call that ends without reading it is no error of ours
@@ -521,8 +543,6 @@ fn call_and_wait(qube: &str, service: &str, input: &str) -> Result<String> {
     let mut output = Vec::new();
     // reading ends here, so a qube that sends more is cut off
     call.stdout.take().unwrap().take(16 * 1024).read_to_end(&mut output)?;
-    if !call.wait()?.success() {
-        return Err("the call failed".into());
-    }
-    Ok(String::from_utf8_lossy(&output).into_owned())
+    let end = call.wait()?;
+    Ok(if end.success() { Ok(String::from_utf8_lossy(&output).into_owned()) } else { Err(end.code().unwrap_or(FAILED)) })
 }
