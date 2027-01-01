@@ -104,6 +104,12 @@ picture 2-connected
 for ICON in 0 1 2 3 ; do check "icon ${ICON} is lit" lit 2-connected "${ICON}" ; done
 check "says that the VPN is connected" called "dom0 liteqube.Message+VPN_connected"
 
+signal SignalWifi LN-1
+picture 10-wired
+check "the cable is in use: the icon and the text say so" eval 'lit 10-wired 0 && title "Wired network, WiFi: My_net, 60 %"'
+signal SignalWifi LN-0
+check "and WiFi again when it is pulled out" title "WiFi: My_net, 60 %"
+
 xdotool mousemove 24 24 ; sleep 0.8
 check "resting on an icon shows its state" open Wifi
 check "and that is just one row" [ "$(xdotool search --name '^Wifi$' getwindowgeometry | awk '/Geometry/ { print $2 }' | cut -dx -f2)" -eq 70 ]

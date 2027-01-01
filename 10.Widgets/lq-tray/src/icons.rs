@@ -26,7 +26,7 @@ fn distance(x: f32, y: f32, to_x: f32, to_y: f32) -> f32 {
 pub fn ink(widget: Widget, status: &Status, x: f32, y: f32) -> Ink {
     // a line across the icon, with a gap on both sides, for "switched off" and "not connected"
     let crossed = match widget {
-        Widget::Wifi => status.wifi.link == Link::Off,
+        Widget::Wifi => status.wifi.link == Link::Off && !status.wifi.wired,
         Widget::Tor => matches!(status.tor.link, Link::Down | Link::Inactive),
         Widget::Vpn => status.vpn.link == Link::Down,
         Widget::Sound => status.sound.known && status.sound.muted,
@@ -41,6 +41,7 @@ pub fn ink(widget: Widget, status: &Status, x: f32, y: f32) -> Ink {
         }
     }
     match widget {
+        Widget::Wifi if status.wifi.wired => socket(x, y),
         Widget::Wifi => {
             let bars = match status.wifi.link {
                 Link::Up => status.wifi.bars(),
@@ -75,6 +76,17 @@ pub fn wifi(bars: u8, x: f32, y: f32) -> Ink {
         }
     }
     Ink::None
+}
+
+/// The socket for a network cable: a square with a hole that gets narrower in two steps, and contacts
+/// in it. Measured in the pixels of a tray's usual 22 x 22, where it is sharp that way.
+fn socket(x: f32, y: f32) -> Ink {
+    let (from_mid, y) = ((x - 0.5).abs() * 22.0, y * 22.0);
+    let square = from_mid < 10.0 && (2.0..20.0).contains(&y);
+    let half = if y < 13.0 { 8.0 } else if y < 15.0 { 5.0 } else { 3.0 };
+    let hole = (4.0..17.0).contains(&y) && from_mid < half;
+    let contact = y < 8.0 && ((1.0..2.0).contains(&from_mid) || (4.0..5.0).contains(&from_mid));
+    if square && (!hole || contact) { Ink::Full } else { Ink::None }
 }
 
 /// An onion cut in half, lit from below up to `height` (0 to 1)
@@ -153,6 +165,10 @@ mod tests {
             assert!(full > last);
             last = full;
         }
+        status.apply("qube", "SignalWifi", "EN-0");
+        status.apply("qube", "SignalWifi", "LN-1");
+        let (full, any) = count(Widget::Wifi, &status);
+        assert!(full > 2000 && full == any, "the cable is in use: another icon, and no line across");
         last = 0;
         for argument in ["10", "50", "100"] {
             status.apply("qube", "SignalTor", argument);

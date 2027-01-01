@@ -27,6 +27,8 @@ pub struct Wifi {
     pub network: String,
     /// 0 to 100, or None until core-net has measured it
     pub signal: Option<u8>,
+    /// The cable is in use. Then the icon shows that, whatever WiFi does.
+    pub wired: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
@@ -121,7 +123,7 @@ impl Status {
     /// Has the qube of this widget told us its state?
     pub fn knows(&self, widget: Widget) -> bool {
         match widget {
-            Widget::Wifi => self.wifi.link != Link::Unknown,
+            Widget::Wifi => self.wifi.link != Link::Unknown || self.wifi.wired,
             Widget::Tor => !matches!(self.tor.link, Link::Unknown | Link::Inactive),
             Widget::Vpn => self.vpn.link != Link::Unknown,
             Widget::Sound => self.sound.known,
@@ -131,15 +133,12 @@ impl Status {
     /// One line about a widget: the title of its window
     pub fn describe(&self, widget: Widget) -> String {
         match widget {
-            Widget::Wifi => match self.wifi.link {
-                Link::Unknown => "WiFi: no answer".into(),
-                Link::Off => "WiFi is switched off".into(),
-                Link::Connecting => "WiFi is connecting".into(),
-                Link::Up => match self.wifi.signal {
-                    Some(signal) => format!("WiFi: {}, {signal} %", self.wifi.network),
-                    None => format!("WiFi: {}", self.wifi.network),
-                },
-                _ => "WiFi is not connected".into(),
+            Widget::Wifi => match (self.wifi.wired, self.wifi.link) {
+                (true, Link::Unknown) => "Wired network".into(),
+                // core-net-u has only a cable, but calls that ST-100, too. It never sends a level.
+                (true, Link::Up) if self.wifi.signal.is_none() => "Wired network".into(),
+                (true, _) => format!("Wired network, {}", self.wifi.describe()),
+                _ => self.wifi.describe(),
             },
             Widget::Tor => match self.tor.link {
                 Link::Unknown => "Tor: no answer".into(),
@@ -163,13 +162,26 @@ impl Status {
 }
 
 impl Wifi {
+    fn describe(&self) -> String {
+        match self.link {
+            Link::Unknown => "WiFi: no answer".into(),
+            Link::Off => "WiFi is switched off".into(),
+            Link::Connecting => "WiFi is connecting".into(),
+            Link::Up => match self.signal {
+                Some(signal) => format!("WiFi: {}, {signal} %", self.network),
+                None => format!("WiFi: {}", self.network),
+            },
+            _ => "WiFi is not connected".into(),
+        }
+    }
+
     /// 1 to 4, or 0 until the first level has come
     pub fn bars(&self) -> u8 {
         self.signal.map_or(0, |signal| 1 + signal.min(99) / 25)
     }
 
     /// EN-0, EN-1: switched off or on. ST-N: 0 not connected, 30 connecting, 100 connected.
-    /// AP-NAME: the network. SI-N: signal strength.
+    /// AP-NAME: the network. SI-N: signal strength. LN-0, LN-1: the cable is not in use, or is.
     fn apply(&mut self, argument: &str) -> Option<String> {
         let before = self.link;
         let (kind, value) = argument.split_once('-')?;
@@ -182,13 +194,23 @@ impl Wifi {
             ("ST", "100") => self.link = Link::Up,
             ("AP", name) => self.network = printable(name),
             ("SI", n) => self.signal = Some(percent(n)?),
+            ("LN", "0" | "1") => {
+                let was = std::mem::replace(&mut self.wired, value == "1");
+                return match (before, was, self.wired) {
+                    (Link::Unknown, _, _) => None,
+                    (_, false, true) => Some("Cable connected".into()),
+                    (_, true, false) => Some("Cable disconnected".into()),
+                    _ => None,
+                };
+            }
             _ => {}
         }
         if self.link != before && self.link != Link::Up {
             // the next network has a level of its own
             self.signal = None;
         }
-        if self.link == before || before == Link::Unknown {
+        // with the cable in use, WiFi coming and going is no news
+        if self.link == before || before == Link::Unknown || self.wired {
             return None;
         }
         Some(match self.link {
@@ -302,6 +324,35 @@ mod tests {
     }
 
     #[test]
+    fn cable() {
+        let mut s = Status::default();
+        assert_eq!(s.apply("qube", "SignalWifi", "LN-1"), None, "the first state is no news");
+        assert_eq!((s.describe(Widget::Wifi).as_str(), s.knows(Widget::Wifi)), ("Wired network", true));
+        s.apply("qube", "SignalWifi", "EN-0");
+        assert_eq!(s.describe(Widget::Wifi), "Wired network, WiFi is switched off");
+        assert_eq!(s.apply("qube", "SignalWifi", "LN-1"), None);
+        assert_eq!(s.apply("qube", "SignalWifi", "LN-0"), Some("Cable disconnected".into()));
+        assert_eq!(s.describe(Widget::Wifi), "WiFi is switched off");
+        assert_eq!(s.apply("qube", "SignalWifi", "LN-1"), Some("Cable connected".into()));
+        for argument in ["EN-1", "AP-Home", "ST-100", "SI-73"] {
+            assert_eq!(s.apply("qube", "SignalWifi", argument), None, "WiFi is no news with the cable in");
+        }
+        assert_eq!(s.describe(Widget::Wifi), "Wired network, WiFi: Home, 73 %");
+        s.forget(Widget::Wifi, "qube");
+        assert_eq!(s.describe(Widget::Wifi), "WiFi: no answer");
+    }
+
+    #[test]
+    fn qube_with_a_cable_only() {
+        let mut s = Status::default();
+        let mut news = |arguments: &[&str]| -> Vec<String> { arguments.iter().filter_map(|a| s.apply("qube", "SignalWifi", a)).collect() };
+        assert!(news(&["LN-1", "AP-Ethernet", "ST-100"]).is_empty());
+        assert_eq!(news(&["ST-0", "AP-", "LN-0"]), ["Cable disconnected"]);
+        assert_eq!(news(&["LN-1", "AP-Ethernet", "ST-100"]), ["Cable connected"]);
+        assert_eq!(s.describe(Widget::Wifi), "Wired network");
+    }
+
+    #[test]
     fn tor_and_vpn() {
         let mut s = Status::default();
         assert_eq!(s.apply("qube", "SignalTor", "45"), None);
@@ -349,7 +400,7 @@ mod tests {
     fn nonsense_changes_nothing() {
         let mut s = Status::default();
         for service in ["SignalWifi", "SignalTor", "SignalVPN", "SignalSound", "Other"] {
-            for argument in ["", "-", "101", "+5", "300", "ST-", "ST-7", "EN-2", "SI-101", "SI--1", "U", "U101", "M-1", "é"] {
+            for argument in ["", "-", "101", "+5", "300", "ST-", "ST-7", "EN-2", "LN-2", "LN-", "SI-101", "SI--1", "U", "U101", "M-1", "é"] {
                 assert_eq!(s.apply("qube", service, argument), None);
             }
         }

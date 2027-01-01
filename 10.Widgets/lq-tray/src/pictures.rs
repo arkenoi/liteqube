@@ -39,6 +39,7 @@ fn name(widget: Widget, status: &Status) -> String {
         Link::Up => "up",
     };
     match widget {
+        Widget::Wifi if status.wifi.wired => "wired".into(),
         Widget::Wifi if status.wifi.link == Link::Up => format!("wifi-{}", status.wifi.bars()),
         Widget::Wifi => format!("wifi-{}", link(status.wifi.link)),
         Widget::Tor => format!("tor-{}", link(status.tor.link)),
@@ -132,5 +133,7 @@ mod tests {
             status.apply("qube", service, argument);
         }
         assert_eq!(names(&status), "wifi-4 tor-up vpn-unknown sound-0");
+        status.apply("qube", "SignalWifi", "LN-1");
+        assert_eq!(names(&status), "wired tor-up vpn-unknown sound-0");
     }
 }
