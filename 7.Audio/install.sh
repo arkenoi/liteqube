@@ -9,11 +9,7 @@ set -e
 vm_fail_if_missing "${VM_CORE}"
 vm_fail_if_missing "${VM_DVM}"
 
-message "RECORDING SNAPSHOT FOR ${YELLOW}${VM_CORE}"
 qvm-shutdown --force --wait ${VM_CORE}
-mkdir -p /tmp/liteqube-rollback.7
-qvm-volume info "${VM_CORE}:root" revisions|tail -1 >"/tmp/liteqube-rollback.7/snapshot-${VM_CORE}-root.id"
-qvm-volume info "${VM_CORE}:private" revisions|tail -1 >"/tmp/liteqube-rollback.7/snapshot-${VM_CORE}-private.id"
 
 vm_exists "${VM_AUDIO}" && qvm-shutdown --quiet --wait --force "${VM_AUDIO}" || vm_create "${VM_AUDIO}" "dispvm"
 vm_configure "${VM_AUDIO}" "hvm" 208 '' ''

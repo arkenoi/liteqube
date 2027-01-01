@@ -16,7 +16,7 @@ if vm_exists "${VM_PRINT}" ; then
 fi
 
 message "CLEANUP ${YELLOW}${VM_CORE}"
-push_command "${VM_CORE}" "rm -rf /etc/protect/template.${VM_PRINT} 2>/dev/null 1>&2"
+push_command "${VM_CORE}" "rm -rf /etc/protect/template.${VM_PRINT} /lib/systemd/system/liteqube-print-monitor.service 2>/dev/null 1>&2"
 # whiptail and qubes-usb-proxy stay: other qubes based on debian-core may use them
 purge_packages "${VM_CORE}" cups ${PDF_PREVIEW} ${PRINTER_DRIVERS}
 qvm-shutdown --quiet --wait --force "${VM_CORE}" 2>/dev/null
@@ -25,14 +25,6 @@ message "CLEANUP ${YELLOW}dom0"
 rm -f ~/bin/lq-printers 2>/dev/null
 [ ! -d ~/bin ] || rmdir ~/bin 2>/dev/null || true
 
-if [ -d /tmp/liteqube-rollback.8 ] ; then
-    message "ROLLBACK DIRECTORY FOUND, RESTORING STATE"
-    qvm-shutdown --force --wait ${VM_CORE}
-    qvm-volume revert "${VM_CORE}:root" `cat /tmp/liteqube-rollback.8/snapshot-${VM_CORE}-root.id`
-    qvm-volume revert "${VM_CORE}:private" `cat /tmp/liteqube-rollback.8/snapshot-${VM_CORE}-private.id`
-else
-    message "ROLLBACK DIRECTORY NOT FOUND"
-fi
 # Includes the liteqube.PrintFile rules of the qubes that print, whose target is core-print
 remove_permissions_of "${VM_PRINT}"
 # Older releases put an empty legacy policy file here

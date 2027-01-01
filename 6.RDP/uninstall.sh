@@ -30,14 +30,6 @@ message "CLEANUP ${YELLOW}dom0"
 rm -f ~/bin/lq-remote 2>/dev/null
 [ ! -d ~/bin ] || rmdir ~/bin 2>/dev/null || true
 
-if [ -d /tmp/liteqube-rollback.6 ] ; then
-    message "ROLLBACK DIRECTORY FOUND, RESTORING STATE"
-    qvm-shutdown --force --wait ${VM_CORE}
-    qvm-volume revert "${VM_CORE}:root" `cat /tmp/liteqube-rollback.6/snapshot-${VM_CORE}-root.id`
-    qvm-volume revert "${VM_CORE}:private" `cat /tmp/liteqube-rollback.6/snapshot-${VM_CORE}-private.id`
-else
-    message "ROLLBACK DIRECTORY NOT FOUND"
-fi
 remove_permissions_of "${VM_RDP}"
 
 message "DONE"

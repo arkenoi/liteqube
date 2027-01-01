@@ -7,7 +7,6 @@
 
 
 # The profiles in core-keys may be the only copies, so this doesn't delete them but tells you about them at the end.
-# Looked up now: once debian-core is restored below, core-keys moves them away when it starts.
 WITH_PROFILES=""
 for VPN in "${VM_VPN}" "${VM_VPN_U}" ; do
     if vm_exists "${VM_KEYS}" && push_command "${VM_KEYS}" "[ -d /home/user/${VPN} ]" ; then
@@ -58,15 +57,6 @@ rm -f ~/bin/lq-vpn 2>/dev/null
 vm_exists "${VM_GETMAIL}" || vm_exists "${VM_SENDMAIL}" || rm -f ~/bin/lq-addkey 2>/dev/null
 [ ! -d ~/bin ] || rmdir ~/bin 2>/dev/null || true
 
-# Redundant
-#
-if [ -d /tmp/liteqube-rollback.4 ] ; then
-    message "ROLLBACK DIRECTORY FOUND, RESTORING STATE"
-    qvm-volume revert "${VM_CORE}:root" `cat /tmp/liteqube-rollback.4/snapshot-${VM_CORE}-root.id`
-    qvm-volume revert "${VM_CORE}:private" `cat /tmp/liteqube-rollback.4/snapshot-${VM_CORE}-private.id`
-else
-    message "ROLLBACK DIRECTORY NOT FOUND"
-fi
 remove_permissions_of "${VM_VPN}" "${VM_VPN}-ssh" "${VM_VPN_U}"
 
 for VPN in ${WITH_PROFILES} ; do

@@ -226,8 +226,6 @@ Uninstalling the VPN part doesn't delete your profiles and the private keys in t
     qvm-run --no-gui -u root debian-core "rm -r /etc/protect/checksum.core-keys/home/user/core-vpn-u"
     qvm-shutdown --wait debian-core
 
-If the uninstaller found a rollback directory, `debian-core` may have forgotten the profiles. `core-keys` then moves them to `/rw/QUARANTINE` the next time it starts, so look there too.
-
 SSH keys stay in `/home/user/.ssh` of `core-keys`. Other parts, such as RDP, may use the same ones.
 
 ### Storage

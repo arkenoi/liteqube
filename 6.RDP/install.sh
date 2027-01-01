@@ -24,11 +24,7 @@ if ! vm_exists "${VM_FW_NET}" ; then
     exit 1
 fi
 
-message "RECORDING SNAPSHOT FOR ${YELLOW}${VM_CORE}"
 qvm-shutdown --force --wait ${VM_CORE}
-mkdir -p /tmp/liteqube-rollback.6
-qvm-volume info "${VM_CORE}:root" revisions|tail -1 >"/tmp/liteqube-rollback.6/snapshot-${VM_CORE}-root.id"
-qvm-volume info "${VM_CORE}:private" revisions|tail -1 >"/tmp/liteqube-rollback.6/snapshot-${VM_CORE}-private.id"
 
 vm_create "${VM_RDP}" "dispvm"
 vm_configure "${VM_RDP}" "pvh" "384" "${VM_FW_NET}"

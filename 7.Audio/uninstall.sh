@@ -32,14 +32,6 @@ sudo rm -f /etc/qubes-rpc/liteqube.SignalSound 2>/dev/null
 rm -f ~/bin/lq-volume ~/bin/lq-mic 2>/dev/null
 [ ! -d ~/bin ] || rmdir ~/bin 2>/dev/null || true
 
-if [ -d /tmp/liteqube-rollback.7 ] ; then
-    message "ROLLBACK DIRECTORY FOUND, RESTORING STATE"
-    qvm-shutdown --force --wait ${VM_CORE}
-    qvm-volume revert "${VM_CORE}:root" `cat /tmp/liteqube-rollback.7/snapshot-${VM_CORE}-root.id`
-    qvm-volume revert "${VM_CORE}:private" `cat /tmp/liteqube-rollback.7/snapshot-${VM_CORE}-private.id`
-else
-    message "ROLLBACK DIRECTORY NOT FOUND"
-fi
 # The rules 7.Audio wrote: core-sound's own, and its admin.* rules for the qubes it serves
 remove_permissions_of "${VM_AUDIO}"
 
