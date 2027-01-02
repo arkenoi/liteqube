@@ -80,10 +80,12 @@ done
 result "all uninstalled: what 3.USB left for 5.Storage is gone" \
     "$(files_of 3.USB | comm -23 - <(files_of 1.Base) | present)"
 result "all uninstalled: only the commands of 1.Base are left in ~/bin" "$(ls ~/bin | grep -vxFf <(ls 1.Base/files))"
-for LIST in sources.list sources.list.d/qubes-r4.list ; do
-    result "all uninstalled: apt has the ${LIST} of 1.Base again" \
-        "$(comm -3 <(in_core "cat /etc/apt/${LIST}" | sort) <(sort "1.Base/default/debian-core/etc/apt/${LIST}"))"
-done
+LISTS="/etc/apt/sources.list /etc/apt/sources.list.d/qubes-r4.list"
+result "all uninstalled: apt has the sources.list of 1.Base again" \
+    "$(in_core "cat /etc/apt/sources.list" | sort | comm -3 - <(sort 1.Base/default/debian-core/etc/apt/sources.list))"
+result "all uninstalled: apt and dom0 get Qubes' updates from the ordinary address" \
+    "$(in_core "grep '^deb .*onion' ${LISTS} ; grep -L '^deb .*https://deb.qubes-os.org/' /etc/apt/sources.list.d/qubes-r4.list"
+       grep '^baseurl.*onion' /etc/yum.repos.d/qubes-dom0.repo ; grep -L ^metalink /etc/yum.repos.d/qubes-dom0.repo)"
 result "all uninstalled: dom0 has its settings from before, and no copies of them are left" \
     "$(sudo grep -l core-update /etc/qubes/policy.d/* ; grep 9050 /etc/dnf/dnf.conf ; ls -d ~/.liteqube-before 2>&1 | grep -v 'No such')"
 qvm-shutdown debian-core
