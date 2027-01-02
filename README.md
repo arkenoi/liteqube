@@ -73,7 +73,7 @@ Here is how this level of efficiency is achieved:
  2. Transfer it to dom0 and unpack to a folder of your choice.
  3. Review the settings of the components you want and change them as needed. They are at the top of `install.sh` in the folder of the component, or in its `settings-installer.sh`.
  4. Run `./install.sh`. It asks which components you want, adds the ones they need, and checks all of them before it changes anything. `./install.sh --check` only checks. You can run it again later to add components. The `install.sh` scripts in the folders still work on their own, if you prefer to go step by step.
- 5. All components have `uninstall.sh` script to remove all the qubes created. The uninstall scripts are to be run in the reverse order with base uninstall to be run last, it will remove any remmants of Liteqube.
+ 5. To remove components, run `./remove.sh`. It tells you which qubes will be deleted before it changes anything, and refuses to remove a component that another one still needs. `./remove.sh all` removes Liteqube. The `uninstall.sh` scripts in the folders still work on their own; run them in the reverse order, with base last.
  6. All components have `custom` folder that allows you to automate installation customisation. There is a `README.md` file is these folders helping you to create a custom install overlay.
 
 ### How to upgrade an existing install:

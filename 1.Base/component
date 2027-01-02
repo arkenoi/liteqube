@@ -7,3 +7,8 @@ component_check()
 {
     vm_exists "${VM_BASE}" || note "${VM_BASE} will be downloaded"
 }
+
+component_remove_check()
+{
+    note "That includes your keys and passwords in ${VM_KEYS}. Back it up first if you have no other copy"
+}

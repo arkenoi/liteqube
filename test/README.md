@@ -3,7 +3,7 @@
 | What | Where it runs | How long |
 |---|---|---|
 | `test/check-files.sh`: scripts can be parsed, the lists of files to install are complete | anywhere | seconds |
-| `test/install/run.sh`: `install.sh` with all nine parts, and uninstalling eight of them, in a stand-in for dom0 | Linux with Docker | 15 minutes |
+| `test/install/run.sh`: `install.sh` with all nine parts, and removing them again, in a stand-in for dom0 | Linux with Docker | 25 minutes |
 | A new installation on a real laptop, below | a laptop with Qubes OS 4.3 that holds nothing you need | 20 minutes for the first three parts, then the checks by hand |
 
 GitHub runs the first two for every pull request, and once a week, because an update of Debian or of the Qubes template
@@ -19,10 +19,10 @@ It installs Liteqube on a computer without Qubes OS:
 - The installers run in that container as they are. `dom0-commands` stands in for `qvm-start`, `qrexec-client` and the
   other commands of dom0. Each qube is a container too, and commands sent to a qube really run there.
 - `install-parts.sh` uses the `install.sh` at the top as you would. It lets 3.USB break off once, to see that
-  `install.sh` stops, refuses to go on, and installs it after its `uninstall.sh` has run, and that
+  `install.sh` stops, refuses to go on, and installs it after `remove.sh`, and that
   `install.sh` can undo it by itself.
 - `check.sh` looks at `debian-core` after each part.
-- `uninstall-parts.sh` removes parts 3 to 9 again, and then 2.Network, and checks that each takes only its own files, packages
+- `uninstall-parts.sh` removes all parts again with `remove.sh`, one by one, and checks that each takes only its own files, packages
   and rules along.
 
 **Real:** the installers, the template, all packages, the files that are pushed, the order of the steps.
@@ -41,12 +41,10 @@ When an installer stops, the last lines show the commands that led there. To loo
 Everything on the laptop may get lost. Use one with Qubes OS 4.3 as its installer leaves it: `sys-net`,
 `sys-firewall`, `sys-usb`, `sys-whonix`, and the qubes `personal` and `work`.
 
-**1. Start clean.** If Liteqube is installed, remove it, last part first, and bring the usual network back:
+**1. Start clean.** If Liteqube is installed, remove it and bring the usual network back:
 
     cd ~/liteqube
-    for PART in 9.Mail 8.Print 7.Audio 6.RDP 5.Storage 4.VPN 3.USB 2.Network 1.Base ; do
-        (cd ${PART} && ./uninstall.sh)
-    done
+    ./remove.sh all
     qvm-ls | grep -E 'core-|fw-'                         # nothing may be left
     sudo dnf remove qubes-template-debian-13-minimal     # so that the installer fetches today's
     qvm-start sys-firewall

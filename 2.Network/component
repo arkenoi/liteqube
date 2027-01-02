@@ -14,3 +14,10 @@ component_check()
     note "The network will be down for some minutes, and qubes with a network may have to be restarted"
     [ x"$(setting NETVM_WIFI install.sh)" != x"True" ] || note "It stops once and waits for you, about WiFi networks"
 }
+
+component_remove_check()
+{
+    OLD_NET="$(setting SYS_NET uninstall.sh)"
+    vm_exists "${OLD_NET}" || problem "There is no ${OLD_NET} to give the network devices back to. Set SYS_NET in 2.Network/uninstall.sh"
+    note "The network will be down for some minutes"
+}

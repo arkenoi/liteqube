@@ -14,76 +14,9 @@
 
 cd "$(dirname "${0}")" || exit 1
 . ./.lib/lib.sh
-
-# Holds the name of the part being installed, so that the next run can tell a part that was cut off
-UNFINISHED="${HOME}/.liteqube-unfinished"
-
-### What the component files use ###
-
-# The value of setting $1 in file $2, a line like NAME="value"
-setting()
-{
-    sed -n "s/^${1}=\"\{0,1\}\([^\"]*\)\"\{0,1\}\$/\1/p" "${2}" | tail -n 1
-}
-
-# Something that has to be put right before the installation
-problem()
-{
-    echo "  ${YELLOW}PROBLEM${POSTFIX} ${1}"
-    PROBLEMS=$(( PROBLEMS + 1 ))
-}
-
-# Something to know before you say yes
-note()
-{
-    echo "  ${1}"
-}
-
-# Is a PCI device assigned to qube $1?
-has_pci_device()
-{
-    qvm-pci list --assignments 2>/dev/null | grep -qw -- "${1}"
-}
+. ./.lib/parts.sh
 
 ### Parts ###
-
-# The folder of part $1: "usb" is 3.USB
-folder_of()
-{
-    for FOLDER in ${FOLDERS} ; do
-        [ "$(name_of "${FOLDER}")" != "${1}" ] || echo "${FOLDER}"
-    done
-}
-
-name_of()
-{
-    echo "${1#*.}" | tr 'A-Z' 'a-z'
-}
-
-# Read the component file of folder $1: sets TITLE, NEEDS and QUBES, defines component_check
-load()
-{
-    TITLE="" ; NEEDS="" ; QUBES=""
-    component_check() { : ; }
-    cd "${1}" || exit 1
-    . ./component
-    cd ..
-}
-
-# A part is installed when one of its qubes exists
-is_installed()
-{
-    load "${1}"
-    for QUBE in ${QUBES} ; do
-        vm_exists "${QUBE}" && return 0
-    done
-    return 1
-}
-
-is_chosen()
-{
-    [[ " ${CHOSEN} " = *" ${1} "* ]]
-}
 
 # Choose part $1 and the parts it needs
 choose()
@@ -94,16 +27,6 @@ choose()
         is_installed "$(folder_of "${NEED}")" || choose "${NEED}"
     done
     CHOSEN="${CHOSEN} ${1}"
-}
-
-ask_parts()
-{
-    message "WHICH PARTS OF LITEQUBE DO YOU WANT?"
-    for FOLDER in ${FOLDERS} ; do
-        STATE="" ; is_installed "${FOLDER}" && STATE=" (installed)"
-        printf '  %-9s%s%s\n' "$(name_of "${FOLDER}")" "${TITLE}" "${STATE}"
-    done
-    read -r -p "Names, separated by spaces: " PARTS
 }
 
 ### Checks ###
@@ -138,7 +61,7 @@ print((pool.size - pool.usage) >> 30)' 2>/dev/null)"
     fi
     LAST="$(cat "${UNFINISHED}" 2>/dev/null)"
     if [ -n "${LAST}" ] && is_installed "$(folder_of "${LAST}")" ; then
-        problem "The last installation of ${LAST} did not finish. Run uninstall.sh in $(folder_of "${LAST}") first"
+        problem "The last installation of ${LAST} did not finish. Run ./remove.sh ${LAST} first"
     fi
 }
 
@@ -148,7 +71,7 @@ check_parts()
         FOLDER="$(folder_of "${PART}")"
         message "CHECKING ${YELLOW}${FOLDER}"
         if is_installed "${FOLDER}" ; then
-            problem "It is installed already. For a new release use upgrade.sh, to start over run uninstall.sh in ${FOLDER}"
+            problem "It is installed already. For a new release use upgrade.sh, to start over run ./remove.sh ${PART} first"
         fi
         load "${FOLDER}"
         cd "${FOLDER}" || exit 1
@@ -175,7 +98,7 @@ offer_undo()
 {
     read -r -p "Undo ${1} now? The parts before it stay. [y/N] " ANSWER
     if [ x"${ANSWER}" != x"y" ] ; then
-        echo "When the cause is gone, run uninstall.sh in ${1}, then this again."
+        echo "When the cause is gone, run ./remove.sh $(name_of "${1}"), then this again."
         return
     fi
     message "UNDOING ${YELLOW}${1}"
@@ -203,8 +126,7 @@ install_part()
 
 ### Main ###
 
-FOLDERS="$(ls -d [0-9]*/component | sort -n | sed 's|/component$||')"
-CHECK_ONLY="" ; PARTS="" ; CHOSEN="" ; PROBLEMS=0
+CHECK_ONLY="" ; PARTS="" ; CHOSEN=""
 
 for ARG in "$@" ; do
     case "${ARG}" in
@@ -214,29 +136,15 @@ for ARG in "$@" ; do
     esac
 done
 
-if ! command -v qvm-create >/dev/null || [ ! -e /etc/qubes-release ] || [ "$(id -u)" -eq 0 ] ; then
-    echo "Run this in dom0, as your normal user."
-    exit 1
-fi
+in_dom0 || exit 1
 
-[ -n "${PARTS}" ] || ask_parts
-[ -n "${PARTS}" ] || exit 1
-for PART in ${PARTS} ; do
-    if [ -z "$(folder_of "${PART}")" ] ; then
-        echo "There is no part named ${PART}."
-        exit 1
-    fi
-done
+[ -n "${PARTS}" ] || ask_parts "WHICH PARTS OF LITEQUBE DO YOU WANT?"
+check_names
 for PART in ${PARTS} ; do
     choose "${PART}"
 done
 # By number: a part only ever needs parts with lower ones
-SORTED=""
-for FOLDER in ${FOLDERS} ; do
-    PART="$(name_of "${FOLDER}")"
-    is_chosen "${PART}" && SORTED="${SORTED} ${PART}"
-done
-CHOSEN="${SORTED}"
+CHOSEN="$(by_number | xargs)"
 
 check_system
 check_parts
@@ -245,7 +153,7 @@ if [ "${PROBLEMS}" -gt 0 ] ; then
     exit 1
 fi
 
-message "THESE PARTS WILL BE INSTALLED:${YELLOW}${CHOSEN}"
+message "THESE PARTS WILL BE INSTALLED: ${YELLOW}${CHOSEN}"
 [ -z "${CHECK_ONLY}" ] || exit 0
 read -r -p "Go on? [y/N] " ANSWER
 [ x"${ANSWER}" = x"y" ] || { echo "Nothing was changed." ; exit 1 ; }
@@ -256,4 +164,4 @@ for PART in ${CHOSEN} ; do
         wait_for_network || message "STILL NO NETWORK IN ${YELLOW}${VM_UPDATE}${PREFIX}, GOING ON"
     fi
 done
-message "DONE. INSTALLED:${YELLOW}${CHOSEN}"
+message "DONE. INSTALLED: ${YELLOW}${CHOSEN}"
