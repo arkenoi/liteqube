@@ -29,7 +29,6 @@ qvm-prefs --set "${SYS_FIREWALL}" autostart True
 
 if [ -d /tmp/liteqube-rollback.2 ] ; then
     [ ! -e /tmp/liteqube-rollback.2/50-config-updates.policy ] || sudo cp /tmp/liteqube-rollback.2/50-config-updates.policy /etc/qubes/policy.d/
-    sudo cp /tmp/liteqube-rollback.2/40-config-liteqube.policy /etc/qubes/policy.d/
     qubes-prefs --quiet --set updatevm `cat /tmp/liteqube-rollback.2/updatevm`
     [ ! -e /tmp/liteqube-rollback.2/dnf.conf ] || sudo cp /tmp/liteqube-rollback.2/dnf.conf /etc/dnf/dnf.conf
     qvm-volume revert "${VM_CORE}:root" `cat /tmp/liteqube-rollback.2/snapshot-${VM_CORE}-root.id`
