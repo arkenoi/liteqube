@@ -6,9 +6,9 @@ NETVM_WIFI="True"
 # Set to "True" to use mirage-firewall for firewall vms
 USE_MIRAGE="True"
 # Our build of mirage-firewall: the official one stops at once on Qubes 4.4
-MIRAGE_RELEASE="RELEASE-TO-BE-MADE"
+MIRAGE_RELEASE="v0.9.5-arkenoi.1"
 MIRAGE_URL="https://github.com/arkenoi/qubes-mirage-firewall/releases/download"
-MIRAGE_SHA256="f42425d81616bcb2abfa6c8d1a42ea856a186050ecd89b802bfe506b4ee0d5e0"
+MIRAGE_SHA256="fc99b69351bef998ed6f7beccf459959cf56519104d9072d1669a56fed0d45b7"
 MIRAGE_MEM=64
 
 # Set to "True" to also create fw-tor, a firewall between the Tor qube and the qubes behind it. Off by default:
