@@ -49,6 +49,7 @@ apt update
 apt install $(deb_of ${FOLDERS} ${WIFI})
 result "all files are there, with their owners, modes and contents" "$(files_of ${FOLDERS} ${WIFI} |
     while read -r MODE OWNER GROUP FILE SOURCE ; do
+        [ ! -L "${SOURCE}" ] || MODE=lrwxrwxrwx          # Linux knows no other mode for a link
         [ "$(stat -c '%A %U %G' "${FILE}")" = "${MODE} ${OWNER} ${GROUP}" ] ||
             echo "${FILE} is $(stat -c '%A %U %G' "${FILE}"), not ${MODE} ${OWNER} ${GROUP}"
         if [ -L "${SOURCE}" ] ; then
