@@ -43,6 +43,10 @@ packages() { in_core "dpkg-query -W -f='\${db:Status-Abbrev} \${Package}\n'" | s
 named_by() { cat $(printf '%s/install*.sh ' "$@") | grep -E 'install_packages|^[A-Z_]*(PACKAGES|DRIVERS|APPS|PREVIEW|PKG)=' ; }
 qubes_of() { ( cd "$1" && note() { : ; } && setting() { echo True ; } && . ./component && echo ${QUBES} ) ; }
 
+./remove.sh network audio > /tmp/remove.log
+grep -q "vpn needs network" /tmp/remove.log && grep -q "NOTHING WAS CHANGED" /tmp/remove.log
+result "remove.sh doesn't remove the network while other parts need it" "$([ $? -eq 0 ] || cat /tmp/remove.log)"
+
 INSTALLED="1.Base 2.Network 3.USB 4.VPN 5.Storage 6.RDP 7.Audio 8.Print 9.Mail"
 for PART in 3.USB 6.RDP 4.VPN 9.Mail 7.Audio 5.Storage 8.Print 2.Network ; do
     OTHERS="$(echo "${INSTALLED}" | tr ' ' '\n' | grep -vx "${PART}" | xargs)"
@@ -51,8 +55,9 @@ for PART in 3.USB 6.RDP 4.VPN 9.Mail 7.Audio 5.Storage 8.Print 2.Network ; do
     cp "${POLICY}" /tmp/policy.before
     QUBES="$(qubes_of "${PART}" | tr ' ' '|')"
 
-    echo "::group::${PART}/uninstall.sh"
-    ( cd "${PART}" && ./uninstall.sh ) </dev/null
+    PART_NAME="$(echo "${PART#*.}" | tr 'A-Z' 'a-z')"
+    echo "::group::./remove.sh ${PART_NAME}"
+    ./remove.sh "${PART_NAME}" </dev/null
     echo "::endgroup::"
 
     result "${PART} uninstalled: no file of another part is missing" \
@@ -85,4 +90,10 @@ result "all uninstalled: dom0 has its settings from before, and no copies of the
     "$(sudo grep -l core-update /etc/qubes/policy.d/* ; grep 9050 /etc/dnf/dnf.conf ; ls -d ~/.liteqube-before 2>&1 | grep -v 'No such')"
 qvm-shutdown debian-core
 test/install/check.sh "the other parts" || FAILED=1
+
+echo "::group::./remove.sh all"
+./remove.sh all </dev/null
+echo "::endgroup::"
+result "all of Liteqube removed: no qube, policy file or command of it is left" \
+    "$(ls /var/lib/qubes/appvms /var/lib/qubes/vm-templates | grep -E '^(core|fw)-|^debian-core$' ; ls ${POLICY} /etc/qubes-rpc/liteqube.* ~/bin/lq-* ~/.liteqube-* 2>/dev/null)"
 exit "${FAILED}"

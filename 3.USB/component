@@ -13,3 +13,9 @@ component_check()
     fi
     note "All USB devices disconnect for a moment, a USB keyboard too"
 }
+
+component_remove_check()
+{
+    OLD_USB="$(setting SYS_USB install.sh)"
+    vm_exists "${OLD_USB}" || problem "There is no ${OLD_USB} to give the USB controllers back to. Set SYS_USB in ~/.config/liteqube.conf"
+}
