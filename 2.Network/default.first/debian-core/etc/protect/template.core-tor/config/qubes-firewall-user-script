@@ -85,7 +85,7 @@ nft list chain ip qubes local-output >/dev/null 2>&1 || nft add chain ip qubes l
 
 # Use current core-tor IP for returns/exclusions and DNS port 5300
 add_rule_if_not_exists local-output "meta skgid ${TOR_GID} counter return"
-add_rule_if_not_exists local-output 'ip daddr 127.0.0.0/9 counter return'
+add_rule_if_not_exists local-output 'ip daddr 127.0.0.0/8 counter return'
 add_rule_if_not_exists local-output "ip daddr ${CORE_TOR_IP} counter return"
 add_rule_if_not_exists local-output 'tcp flags syn counter redirect to 9040'
 add_rule_if_not_exists local-output 'udp dport 53 counter redirect to 5300'
