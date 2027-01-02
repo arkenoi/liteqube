@@ -85,7 +85,6 @@ import subprocess
 import sys
 import tempfile
 import threading
-import time
 
 RELEASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 POLICY_FILE = os.environ.get('LQ_POLICYFILE', '/etc/qubes/policy.d/40-config-liteqube.policy')
@@ -134,6 +133,7 @@ def is_config(path):
 # /etc/qubes-rpc the upgrade may write, and only when they are installed already.
 TOR_KERNEL = 'mirage-tor'
 TOR_KERNEL_IMAGE = '/var/lib/qubes/vm-kernels/%s/vmlinuz' % TOR_KERNEL
+YOUR_SETTINGS = os.path.expanduser('~/.config/liteqube.conf')     # as in .lib/lib.sh
 TOR_KERNEL_SETTINGS = '2.Network/install.sh'           # its MIRAGE_TOR_SHA256 names the build to install
 # The firewall's unikernel (USE_MIRAGE), in the same way; its MIRAGE_SHA256 names the build
 FW_KERNEL_IMAGE = '/var/lib/qubes/vm-kernels/mirage-firewall/vmlinuz'
@@ -249,11 +249,6 @@ def read_bytes(path):
     except PermissionError:
         proc = subprocess.run(['sudo', 'cat', '--', path], stdout=subprocess.PIPE)
         return proc.stdout if proc.returncode == 0 else None
-
-
-def read_text(path):
-    data = read_bytes(path)
-    return None if data is None else data.decode(errors='replace')
 
 
 def file_sha(path):
@@ -856,13 +851,16 @@ _QUBE_NAME = re.compile(r'[A-Za-z][A-Za-z0-9_.-]{0,30}')
 
 
 def _release_setting(rel, name):
-    """NAME's value in the release's file REL (NAME="..." at the start of a
-    line, possibly over several lines), or None when REL does not set it. The
-    last definition counts, as when the shell runs REL. Raises ValueError when
-    REL cannot be read."""
+    """NAME's value in your settings file, else in the release's file REL
+    (NAME="..." at the start of a line, possibly over several lines), or None
+    when neither sets it. The last definition counts, as when the shell runs
+    REL. Raises ValueError when REL cannot be read."""
     try:
         with open(os.path.join(RELEASE, rel), encoding='utf-8', errors='replace') as handle:
             text = handle.read()
+        if os.path.exists(YOUR_SETTINGS):
+            with open(YOUR_SETTINGS, encoding='utf-8', errors='replace') as handle:
+                text += '\n' + handle.read()
     except OSError as err:
         raise ValueError('cannot read %s: %s' % (rel, err.strerror or err))
     plain = list(re.finditer(r'^%s="([^"]*)"' % re.escape(name), text, re.M))

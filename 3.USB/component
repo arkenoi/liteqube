@@ -7,7 +7,7 @@ component_check()
 {
     OLD_USB="$(setting SYS_USB install.sh)"
     if ! vm_exists "${OLD_USB}" ; then
-        problem "There is no ${OLD_USB} to take the USB controllers from. Set SYS_USB in 3.USB/install.sh"
+        problem "There is no ${OLD_USB} to take the USB controllers from. Set SYS_USB in ~/.config/liteqube.conf"
     elif ! has_pci_device "${OLD_USB}" ; then
         problem "${OLD_USB} has no USB controller to hand over to ${VM_USB}"
     fi
