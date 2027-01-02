@@ -9,8 +9,8 @@
 #   bash ~/lq-trial/d18.sh keep       keeps it and deletes the copy of the old debian-core
 # It never restarts a qube that gives others their network.
 set -uo pipefail
-COMMIT=6d43bdaa6936b755bbdb1277d659ce5f9e221e01
-SHA=7768a2cef05c6eaaacc9f49af2d164f73ce614ec30226fb3a984276d7ff6657b
+COMMIT=c168a2d5490839432a94e851fe0aa4e749cd2377
+SHA=179547ed0142b0936f97262b60b08cf8dd31a44d547aa9b8e1ee1eb42d2288ff
 SRC=${SRC:-work}
 TRIAL=$HOME/lq-trial
 RELEASE=$TRIAL/liteqube-$COMMIT

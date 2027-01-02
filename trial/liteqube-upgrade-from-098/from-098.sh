@@ -9,7 +9,7 @@
 # Way back, at the end and after any failure: debian-core and the private disks of the qubes made from it are
 # copied back from halted copies (lq-old-*), dom0's files from a tar, and the qubes that ran before are started.
 set -u
-MAIN_SHA=7768a2cef05c6eaaacc9f49af2d164f73ce614ec30226fb3a984276d7ff6657b   # 6d43bdaa6936b755bbdb1277d659ce5f9e221e01
+MAIN_SHA=179547ed0142b0936f97262b60b08cf8dd31a44d547aa9b8e1ee1eb42d2288ff   # c168a2d5490839432a94e851fe0aa4e749cd2377
 OLD_SHA=e116c759b45adaae2c6240f82d1e1272db3030715859328cff165eac5c9fa5a2    # 5d1870878e6ee1e36424ed840d56a62238046a40
 HERE="$(dirname "$(realpath "$0")")"
 DIR="${HOME}/lq-from-098"
