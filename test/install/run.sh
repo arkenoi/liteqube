@@ -39,3 +39,5 @@ docker exec --user user --workdir /home/user/liteqube lq-dom0 bash -c '
     }
     export -f read
     test/install/install-parts.sh "$@"' run.sh "$@"
+
+docker exec lq-dom0 cat /etc/yum.repos.d/qubes-dom0.repo

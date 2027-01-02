@@ -34,3 +34,4 @@ START="$(sfdisk --dump "${DIR}/root.img" | sed -n 's/.*img3 : start= *\([0-9]*\)
 # not read-only: the image comes with a journal that has to be replayed first
 sudo mount -o "loop,offset=$((START * 512))" "${DIR}/root.img" "${DIR}/disk"
 sudo tar -c -C "${DIR}/disk" . | docker import - lq-debian-13-minimal
+docker run --rm lq-debian-13-minimal sh -c 'cd /etc/apt ; head -n 40 sources.list sources.list.d/* ; dpkg -l | grep qubes'
