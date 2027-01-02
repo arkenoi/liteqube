@@ -593,8 +593,6 @@ def classify(target, path):
             return 'release'
         if path.startswith('/var/lib/qubes/vm-kernels/'):
             return 'skip:only the images of the Tor and firewall unikernels are upgraded in vm-kernels'
-        if path.startswith('/etc/yum.repos.d/'):
-            return 'skip:dom0 repository settings are left as they are'
         return 'skip:in dom0 only /etc/qubes-rpc/liteqube.* and the unikernel images are written'
     if path.startswith('/etc/protect/checksum.'):
         return 'skip:checksums of installation secrets'
@@ -653,9 +651,9 @@ def payload_entries(det, mods):
                 if target not in ('debian-core', 'dom0') or not sub:
                     continue
                 path = '/' + sub
-                # 2.Network owns the apt sources (and deletes qubes-r4.list).
+                # 2.Network owns the apt sources.
                 if (module == '1.Base' and '2.Network' in det['modules'] and target == 'debian-core' and
-                        path in ('/etc/apt/sources.list', '/etc/apt/sources.list.d/qubes-r4.list')):
+                        path == '/etc/apt/sources.list'):
                     continue
                 # Everything 4.VPN has for debian-core is core-vpn's. The WireGuard unikernel needs none of it.
                 if module == '4.VPN' and target == 'debian-core' and not det.get('vpn_debian', True):
