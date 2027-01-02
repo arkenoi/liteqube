@@ -1,5 +1,6 @@
 #!/bin/bash
 # Installs 1.Base twice in the container that stands for dom0, with install.sh and with salt/install.sh, and compares.
+# Salt also runs on top of install.sh's installation, and a second time on top of its own.
 # Started by run.sh --salt
 
 cd "$(dirname "$0")/../.." || exit 1
@@ -52,20 +53,28 @@ LIST
         grep -v "${LQ_POLICYFILE}" | sort -k 3 > "${DIR}/dom0"
 }
 
+# compare WHAT ONE OTHER
+compare()
+{
+    echo "--- $1"
+    if diff -r "${RESULT}/$2" "${RESULT}/$3" ; then
+        echo "ok      none"
+    else
+        FAILED=1
+    fi
+}
+
 quietly "install.sh base" bash -c 'echo y | ./install.sh base'
 save install.sh
+quietly "salt/install.sh on top of it" salt/install.sh
+save both
+compare "What Salt changes in an installation by install.sh (>)" install.sh both
 quietly "1.Base/uninstall.sh" bash -c 'cd 1.Base && ./uninstall.sh'
 
 quietly "salt/install.sh, the first time" salt/install.sh
 test/install/check.sh 1.Base || exit 1
 save salt
-
-echo "--- Differences between install.sh (<) and Salt (>)"
-if diff -r "${RESULT}/install.sh" "${RESULT}/salt" ; then
-    echo "ok      none"
-else
-    FAILED=1
-fi
+compare "Differences between install.sh (<) and Salt (>)" install.sh salt
 
 quietly "salt/install.sh again" salt/install.sh
 if grep -E '^ *Changes: +[^ ]|changed=[1-9]' /tmp/log ; then
