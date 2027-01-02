@@ -63,6 +63,16 @@ check "VPN is not connected: the line across" lit 1-start 2
 
 title() { xwininfo -root -tree | grep -qF "\"$1\"" ; }
 check "Tor's qube isn't running: inactive, the line across" eval 'title "Tor is inactive" && lit 1-start 1'
+
+# KDE with Wayland shows what the X server itself paints, so that has to be the icon, too
+kill -STOP "${ICONS}"
+BAR="$(xdotool search --class stalonetray | tail -1)"
+xdotool windowunmap --sync "${BAR}" windowmap --sync "${BAR}"
+picture painted
+kill -CONT "${ICONS}"
+check "the X server paints the icon without lq-tray's help" lit painted 1
+rm painted.png
+
 echo 1 > "${DIR}/tor" ; icon 1 ; icon 1
 check "it runs, but the call fails: no answer" title "Tor: no answer"
 echo 0 > "${DIR}/tor" ; icon 1 ; icon 1
