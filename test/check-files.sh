@@ -14,7 +14,7 @@ fail() { echo "FAILED  $*" ; FAILED=1 ; }
 for FILE in $(git ls-files) ; do
     [ -f "${FILE}" ] && [ ! -L "${FILE}" ] || continue
     case "${FILE}" in
-        */debian-core/* | */core-*/* | */mail-scripts/*) SH=dash ;;
+        */debian-core/* | */gui-core/* | */core-*/* | */mail-scripts/*) SH=dash ;;
         *) SH=bash ;;
     esac
     case "$(head -n 1 "${FILE}" | tr -d '\0')" in
