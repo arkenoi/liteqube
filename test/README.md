@@ -4,9 +4,10 @@
 |---|---|---|
 | `test/check-files.sh`: scripts can be parsed, the lists of files to install are complete | anywhere | seconds |
 | `test/install/run.sh`: `install.sh` with all nine parts, and uninstalling seven of them, in a stand-in for dom0 | Linux with Docker | 15 minutes |
+| `test/packages.sh`: packages for `debian-core`, made by `.lib/make-packages.py`, in the real template | Linux with Docker | 5 minutes |
 | A new installation on a real laptop, below | a laptop with Qubes OS 4.3 that holds nothing you need | 20 minutes for the first three parts, then the checks by hand |
 
-GitHub runs the first two for every pull request, and once a week, because an update of Debian or of the Qubes template
+GitHub runs the first three for every pull request, and once a week, because an update of Debian or of the Qubes template
 can break the installation too.
 
 ## What test/install/run.sh does
@@ -39,6 +40,12 @@ When an installer stops, the last lines show the commands that led there. To loo
 
     docker exec -it lq-dom0 su - user          # dom0: qvm-ls and the like are not complete, /qubes has the properties
     docker exec -it lq-debian-core bash        # a qube, if it is running
+
+## What test/packages.sh does
+
+It makes the packages, and installs them in a container of the `debian-13-minimal` template. It checks that every file
+arrives with its owner and mode, that an update replaces programs but keeps a setting that you changed, and that
+nothing is left after the packages are removed. Nothing in Liteqube uses these packages yet.
 
 ## Before a release: a new installation on a laptop
 

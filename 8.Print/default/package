@@ -1,0 +1,3 @@
+Package: liteqube-print
+Depends: liteqube-base, cups, qubes-usb-proxy, whiptail
+Description: printing

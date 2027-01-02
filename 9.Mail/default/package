@@ -1,0 +1,5 @@
+Package: liteqube-mail
+Depends: liteqube-base, getmail6, msmtp
+Description: receiving and sending mail
+# Your mail accounts
+Left-Out: /etc/protect/template.core-sendmail/home/user/.msmtprc

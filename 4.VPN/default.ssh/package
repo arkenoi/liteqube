@@ -1,0 +1,6 @@
+Package: liteqube-vpn-ssh
+Depends: liteqube-vpn, redsocks, dnscrypt-proxy
+Description: VPN through SSH
+# Settings of yours
+Left-Out: /etc/dnscrypt-proxy/dnscrypt-proxy.toml
+ /etc/redsocks.conf
