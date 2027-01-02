@@ -164,7 +164,7 @@ What fw-tor cannot shield is what it has to pass: every connection the qubes ope
 
 core-tor drops anything a qube sends from an address other than its own, as every Qubes netvm does, and as a backstop never answers through its uplink: a forged source address cannot make it send a reply to the clearnet. (Before this release its rc.local's nft flush removed Qubes' anti-spoofing rules, so a qube attached to core-tor directly, until now only a Whonix workstation, could have done that.)
 
-core-tor-u (qubes-mirage-tor v0.3.0, the image `MIRAGE_TOR_RELEASE` pins) gives each client at most half of each limit: connections, streams, circuits, circuit builds and queued data. Its DNS name table and its TCP stack's out-of-order total have no per-client share. It serves Whonix's SOCKS ports with core-tor's isolation flags, but not Whonix's HTTP CONNECT ports or the control port, so Whonix workstations stay on core-tor. It opens onion sites, which the torified apt sources and dom0 updates need; v0.2.0, the image pinned before, refused them. v0.1.0 had totals only, and SOCKS on 9050 only. `upgrade.sh` replaces both.
+core-tor-u (qubes-mirage-tor v0.3.1, the image `MIRAGE_TOR_RELEASE` pins) gives each client at most half of each limit: connections, streams, circuits, circuit builds and queued data. Its DNS name table and its TCP stack's out-of-order total have no per-client share. It serves Whonix's SOCKS ports with core-tor's isolation flags, but not Whonix's HTTP CONNECT ports or the control port, so Whonix workstations stay on core-tor. It opens onion sites, which the torified apt sources and dom0 updates need; v0.2.0, the image pinned before, refused them. v0.1.0 had totals only, and SOCKS on 9050 only. `upgrade.sh` replaces both.
 
 So: attach qubes that must not be linked to the Tor qube directly. Put behind fw-tor only qubes that may share circuits and want its rules or its shield. Whonix workstations always attach to core-tor directly (see below). An fw-tor from an earlier install is kept by the installer, with the qubes behind it, and `upgrade.sh --check` names them; to give one of them circuits of its own: `qvm-prefs <qube> netvm core-tor` (or `core-tor-u`). To remove fw-tor once nothing uses it: `qvm-remove fw-tor`.
 
@@ -202,12 +202,15 @@ The intent is to create a fire-and-forget qube that connects to VPN server once 
 1. OpenVpn. Only password authentication is currently supported.
 2. Redirection of tcp traffic through SSH connection; local dns is used. Only ssh key authentication is currently supported.
 3. Redirection of tcp traffic through SSH connection; dns-over-http (DoH) is used for dns lookups. Only ssh key authentication is currently supported.
+
+Traffic of connected qubes leaves core-vpn through the VPN only; while it is down they have no network. The one exception is the plain ssh type, which looks names up outside of the tunnel while it is connected: use ssh-dns to avoid that.
+
 You can initiate a connection on qube start (look at settings-qube.sh) and switch to another connection on the fly (look at lq-vpn command installed to dom0). Have a look at 'lq-addkey' command if you need to add keys to keys qube (core-keys) after installation. 
 
 #### WireGuard unikernel
 WireGuard is the fourth way, in a qube of its own, and off by default. With `VPN_WG` set in `4.VPN/settings-installer.sh`, the installer creates `core-vpn-u`, which runs qubes-mirage-vpn: qubes-mirage-firewall with a WireGuard tunnel as its only way out. It has 64 MB of memory, no Linux and no disk. It is experimental: its WireGuard is a new implementation that nobody else has reviewed.
 
-To install it, put the image at `4.VPN/files.wg/qubes-vpn.xen` (it must have the sha256 in `VPN_WG_SHA256`; the container build of [qubes-mirage-vpn](https://github.com/arkenoi/qubes-mirage-vpn) at ea39aa4 gives exactly that image) and your WireGuard configuration files at `4.VPN/files.wg/<name>.conf`, and install the VPN part with `./install.sh vpn`. If `core-vpn` is installed already, run `./install.sh` in `4.VPN` instead: it adds `core-vpn-u` beside it. The files go to `core-keys`, which gives them to `core-vpn-u` when it connects, and are recorded in `debian-core` by their checksums as other keys are. Then attach a qube with `qvm-prefs <qube> netvm core-vpn-u`.
+To install it, put `qubes-vpn.xen` of [qubes-mirage-vpn](https://github.com/arkenoi/qubes-mirage-vpn/releases)'s release v0.1.0 into `4.VPN/files.wg` (it must have the sha256 in `VPN_WG_SHA256`) and your WireGuard configuration files at `4.VPN/files.wg/<name>.conf`, and install the VPN part with `./install.sh vpn`. If `core-vpn` is installed already, run `./install.sh` in `4.VPN` instead: it adds `core-vpn-u` beside it. The files go to `core-keys`, which gives them to `core-vpn-u` when it connects, and are recorded in `debian-core` by their checksums as other keys are. Then attach a qube with `qvm-prefs <qube> netvm core-vpn-u`.
 
  - `lq-vpn wg <name>` connects, or changes to another profile. `VPN_WG_PROFILE` names one to connect to at every start.
  - `lq-vpn wg-status` shows the tunnel's state, its last handshake and what was dropped. `lq-vpn wg-disconnect` closes the tunnel.
@@ -241,6 +244,8 @@ In addition, core-iscsi qube can be created, allowing to use NAS for data storag
 
 ### RDP
 Disposable VM to run remote desktop sessions. RDP (full support, including sound) and VNC (experimental) are currently supported. Passwords are obtained from core-keys.
+
+With `vnc-ssh` and `rdp-ssh`, the first connection to an SSH server opens a window in dom0. It shows the fingerprint of the server's key and asks whether it is the right server. On the server, `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` prints the fingerprint for comparison (or `ecdsa` or `rsa`, if it has no such key). core-keys remembers a yes in `/home/user/known-servers`, one server in a line. The qube that connects can't change this list. A server whose key has changed is not connected until you remove its line, for example with `qvm-run --no-gui core-keys 'sed -i "/^ssh example.org:22 /d" known-servers'` in dom0; the window about the changed key shows this command for the server.
 
 ### Audio
 This creates audio qube called core-sound, that can then be set as audiovm for other qubes.  It generally follows Qubes approach to audio service provisioning, except using tiny custom shell script to run `pacat-simple-vchan` for each qube requiring sound service instead of default monstrous python script with runtime x.org dependency. `lq-volume` script is provided in dom0 to fine-tune the volume.
@@ -429,7 +434,7 @@ The following components will be added after 1.0 release:
  - Base: add plausible deniability support for luks password, core-keys and vault qubes
  - Base: add secure boot support and ability to store luks key on TPM chip
  - GUI: create core-gui qube that works with video card directly
- - VPN: mirage-vpn support, make sure VPN "hard fails"
+ - VPN: mirage-vpn support
  - Tor: rework architecure, move transparent redirection to firewall qube and disable packet forwarding in core-tor, making the whole system more secure and failsafe.
 
  
