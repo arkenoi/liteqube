@@ -25,13 +25,7 @@ vm_fail_if_missing "${VM_DVM}"
 vm_create "${VM_PRINT}" "dispvm"
 vm_configure "${VM_PRINT}" "pvh" 1024 'fw-net' 'dom0'
 
-message "RECORDING SNAPSHOT FOR ${YELLOW}${VM_CORE}"
 qvm-shutdown --force --wait ${VM_CORE}
-mkdir -p /tmp/liteqube-rollback.8
-qvm-volume info "${VM_CORE}:root" revisions|tail -1 >"/tmp/liteqube-rollback.8/snapshot-${VM_CORE}-root.id"
-qvm-volume info "${VM_CORE}:private" revisions|tail -1 >"/tmp/liteqube-rollback.8/snapshot-${VM_CORE}-private.id"
-message "MAKING ${YELLOW}dom0${PREFIX} CONFIG BACKUPS"
-cp ${LQ_POLICYFILE} /tmp/liteqube-rollback.8/
 
 message "CONFIGURING ${YELLOW}${VM_CORE}"
 install_packages "${VM_CORE}" cups qubes-usb-proxy whiptail "${PDF_PREVIEW}" ${PRINTER_DRIVERS}
