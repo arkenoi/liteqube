@@ -20,8 +20,8 @@ OURS="debian-core core-dvm core-xorg core-keys gui-core gui-dvm core-net core-to
 NOT_OURS="$(ls /qubes | grep -vxFf <(printf '%s\n' ${OURS}))"
 # the installers moved qubes of this dom0 behind Liteqube's. There the guard doesn't let them
 for Q in ${NOT_OURS} ; do
-    N="$(cat "/qubes/${Q}/netvm" 2>/dev/null)"
-    ! grep -qx -- "${N:-none}" <(printf '%s\n' ${OURS}) || { echo "${Q} was behind ${N}" ; qvm-shutdown "${Q}" ; echo > "/qubes/${Q}/netvm" ; }
+    N="$(cat "/qubes/${Q}/netvm" 2>/dev/null || true)"
+    ! grep -qx -- "${N:-none}" <(printf '%s\n' ${OURS}) || { echo "${Q} was behind ${N}" ; qvm-shutdown "${Q}" || true ; echo > "/qubes/${Q}/netvm" ; }
 done
 rm -f /qubes/*/tags
 
