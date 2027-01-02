@@ -19,6 +19,18 @@ step()
     fi || { message "THIS STEP FAILED. When the cause is gone, run this again." ; exit 1 ; }
 }
 
+# In an installation that exists already, a new rule must not go unnoticed. Say so at the end, also when a step fails
+RULES_BEFORE="$(sudo cat "${LQ_POLICYFILE}" 2>/dev/null)"
+show_new_rules()
+{
+    NEW_RULES="$(sudo cat "${LQ_POLICYFILE}" 2>/dev/null | grep -vxF "${RULES_BEFORE}")"
+    [ -n "${RULES_BEFORE}" ] && [ -n "${NEW_RULES}" ] || return
+    message "ATTENTION: THESE RULES ARE NEW IN ${YELLOW}${LQ_POLICYFILE}"
+    echo "${NEW_RULES}"
+    notify-send --urgency critical "Liteqube: new rules in dom0" "${NEW_RULES}" 2>/dev/null
+}
+trap show_new_rules EXIT
+
 vm_exists "${VM_CORE}" || ./install.sh --check base || exit 1
 
 message "COPYING LITEQUBE TO ${YELLOW}/srv"
