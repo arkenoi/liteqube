@@ -62,4 +62,7 @@ for PART in usb vpn storage rdp audio print mail ; do
     install "${PART}" || stop "install.sh ${PART}"
     test/install/check.sh "$(installed)" || FAILED=1
 done
+
+echo "--- Uninstalling one part leaves the others complete"
+test/install/uninstall-parts.sh || FAILED=1
 exit "${FAILED:-0}"

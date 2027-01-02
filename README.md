@@ -234,7 +234,7 @@ This creates a set of qubes that provide secure and transparent access to encryp
  2. Disposable qube (core-decrypt) that accesses encrypted device, gets decryption password from core-keys qube and decrypts. Currently only luks/luks2 encryption is supported.
  3. Disposable qube that mounts decrypted filesystem and lets you work with the files. This qube is *not* created during install as you likely want it to be based on a more functional template than debian-core,
 
-In addition, core-iscsi qube can be created, allowing to use NAS for data storage in a secure fashion, including support for secure online backups.
+In addition, core-iscsi qube can be created, allowing to use NAS for data storage in a secure fashion, including support for secure online backups. Uninstalling doesn't delete your iSCSI settings, which may contain a password: they stay in `/home/user/core-iscsi` of `core-keys`.
 
 ### RDP
 Disposable VM to run remote desktop sessions. RDP (full support, including sound) and VNC (experimental) are currently supported. Passwords are obtained from core-keys.
