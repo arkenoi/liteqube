@@ -3,7 +3,7 @@
 | What | Where it runs | How long |
 |---|---|---|
 | `test/check-files.sh`: scripts can be parsed, the lists of files to install are complete | anywhere | seconds |
-| `test/install/run.sh`: `install.sh` with all nine parts, and removing them again, in a stand-in for dom0 | Linux with Docker | 25 minutes |
+| `test/install/run.sh`: `install.sh` with all nine parts, `upgrade.sh`, and removing the parts again, in a stand-in for dom0 | Linux with Docker | 25 minutes |
 | `test/packages.sh`: packages for `debian-core`, made by `.lib/make-packages.py`, in the real template | Linux with Docker | 5 minutes |
 | A new installation on a real laptop, below | a laptop with Qubes OS 4.3 that holds nothing you need | 20 minutes for the first three parts, then the checks by hand |
 
@@ -23,6 +23,7 @@ It installs Liteqube on a computer without Qubes OS:
   `install.sh` stops, refuses to go on, and installs it after `remove.sh`, and that
   `install.sh` can undo it by itself.
 - `check.sh` looks at `debian-core` after each part.
+- `upgrade-parts.sh` makes the installation look like an old one and runs `upgrade.sh`, also back.
 - `uninstall-parts.sh` removes all parts again with `remove.sh`, one by one, and checks that each takes only its own files, packages
   and rules along.
 
@@ -41,7 +42,7 @@ When an installer stops, the last lines show the commands that led there. To loo
 
 It makes the packages, and installs them in a container of the `debian-13-minimal` template. It checks that every file
 arrives with its owner and mode, that an update replaces programs but keeps a setting that you changed, and that
-nothing is left after the packages are removed. Nothing in Liteqube uses these packages yet.
+nothing is left after the packages are removed.
 
 ## Before a release: a new installation on a laptop
 

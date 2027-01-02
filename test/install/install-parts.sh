@@ -68,6 +68,9 @@ for PART in usb vpn storage rdp audio print mail ; do
     test/install/check.sh "$(installed)" || FAILED=1
 done
 
+echo "--- Upgrading an old installation"
+test/install/upgrade-parts.sh || FAILED=1
+
 echo "--- Uninstalling one part leaves the others complete"
 test/install/uninstall-parts.sh || FAILED=1
 exit "${FAILED:-0}"

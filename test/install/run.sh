@@ -25,6 +25,11 @@ docker image ls --format '{{.Repository}}' 'lq-*' | grep -vx lq-debian-13-minima
 docker run --detach --name lq-dom0 --network host --volume /var/run/docker.sock:/var/run/docker.sock \
     --volume "$(command -v docker):/usr/bin/docker:ro" fedora:41 sleep infinity >/dev/null
 docker cp --quiet . lq-dom0:/liteqube
+# upgrade.sh has Qubes' own program check the policy
+QREXEC="$(mktemp -d)"
+git clone --quiet --depth 1 --branch release4.3 https://github.com/QubesOS/qubes-core-qrexec "${QREXEC}"
+docker cp --quiet "${QREXEC}/qrexec" lq-dom0:/qrexec
+rm -rf "${QREXEC}"
 docker exec lq-dom0 /liteqube/test/install/prepare-dom0.sh
 
 # "read INPUT" is where an installer waits for the Enter key, the others are questions of install.sh

@@ -40,6 +40,8 @@
 #     a build of your own is replaced too, unless it is in the release with
 #     its sha256); it never installs the unikernel, and never touches the
 #     mirage firewall kernel;
+#   - installs the same files as Debian packages (liteqube-base and so on), so
+#     that debian-core knows which files are Liteqube's;
 #   - installs packages the module needs that are missing in debian-core,
 #     only if apt can do so without removing anything;
 #   - adds Liteqube's policy rules for services no policy line anywhere can

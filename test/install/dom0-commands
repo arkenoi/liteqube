@@ -41,7 +41,11 @@ create()
     sudo mkdir -p "${QUBES}/$1"
     put "$1" class "$2"
     case "$2" in
-        TemplateVM) sudo mkdir -p "/var/lib/qubes/vm-templates/$1" ;;
+        TemplateVM)
+            sudo mkdir -p "/var/lib/qubes/vm-templates/$1"
+            put "$1" feature-os-distribution debian
+            put "$1" feature-os-version 13
+            ;;
         *) sudo mkdir -p "/var/lib/qubes/appvms/$1" ;;
     esac
 }
@@ -116,6 +120,7 @@ qrexec-client)      # -d QUBE USER:COMMAND
     # with /dev/null, which stands for a user who answers every question with the Enter key
     INPUT="$(mktemp)"
     if [ /dev/stdin -ef /dev/null ] ; then printf '\n\n\n\n\n' > "${INPUT}" ; else cat > "${INPUT}" ; fi
+    [ "${COMMAND}" != "/bin/bash -s" ] || sed -i 's|^mount -o rw,remount /$||' "${INPUT}"
     HOME_DIR=/root
     [ "${LOGIN}" = root ] || HOME_DIR="/home/${LOGIN}"
     docker exec --user root "lq-${Q}" sh -c "${APT_WITHOUT_TOR}" || die "${Q} has no qrexec agent"
@@ -153,11 +158,12 @@ qvm-create)
     [ -z "${TEMPLATE}" ] || put "$1" template "${TEMPLATE}"
     ;;
 
-qvm-clone)          # --class TemplateVM FROM TO
-    need "$3"
-    save_template "$3"
-    create "$4" TemplateVM
-    docker tag "lq-$3" "lq-$4"
+qvm-clone)          # --class TemplateVM FROM TO, or --quiet FROM TO. Only templates are cloned
+    FROM="${*: -2:1}" TO="${*: -1}"
+    need "${FROM}"
+    save_template "${FROM}"
+    create "${TO}" TemplateVM
+    docker tag "lq-${FROM}" "lq-${TO}"
     ;;
 
 qvm-remove)         # --force QUBE
@@ -179,8 +185,8 @@ qvm-start | qvm-shutdown)
     done
     ;;
 
-qvm-check)          # --quiet --running QUBE
-    running "$3"
+qvm-check)          # --quiet [--running] QUBE
+    if [ "$2" = --running ] ; then running "$3" ; else [ -d "${QUBES}/$2" ] ; fi
     ;;
 
 qvm-prefs)          # [--set|--get|--default] QUBE [PROPERTY [VALUE]]
@@ -200,8 +206,8 @@ qvm-prefs)          # [--set|--get|--default] QUBE [PROPERTY [VALUE]]
         exit 0
     fi
     case "$2" in
-        audiovm | autostart | kernel | kernelopts | label | maxmem | memory | netvm | provides_network | template | \
-        template_for_dispvms | vcpus | virt_mode) ;;
+        audiovm | autostart | include_in_backups | kernel | kernelopts | label | maxmem | memory | netvm | \
+        provides_network | template | template_for_dispvms | uuid | vcpus | virt_mode) ;;
         *) die "no such property: $2" ;;
     esac
     if [ "${ACTION}" = default ] ; then
@@ -219,8 +225,9 @@ qvm-prefs)          # [--set|--get|--default] QUBE [PROPERTY [VALUE]]
     fi
     ;;
 
-qvm-features)       # QUBE FEATURE VALUE
+qvm-features)       # QUBE FEATURE [VALUE]
     need "$1"
+    if [ $# -eq 2 ] ; then get "$1" "feature-$2" ; exit ; fi
     put "$1" "feature-$2" "$3"
     ;;
 
@@ -261,8 +268,9 @@ qvm-pci)
     ;;
 
 qvm-volume)
-    case "$1" in
-        info) printf 'pool               vm-pool\n' ;;
+    case "$*" in
+        "info "*" save_on_stop") echo True ;;
+        "info "*) printf 'pool               vm-pool\n' ;;
     esac
     ;;
 
