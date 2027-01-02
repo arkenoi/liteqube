@@ -1,6 +1,7 @@
 //! A picture in memory: rectangles, icons and text. The X server only gets the finished pixels.
 
 use crate::icons::Ink;
+use crate::pictures::Picture;
 use ab_glyph::{Font, FontVec, PxScale, ScaleFont};
 
 /// 0xAARRGGBB, the colours already multiplied with the opacity AA, as X wants it
@@ -75,6 +76,14 @@ impl Canvas {
                 let sum: f32 = (0..FINE * FINE).map(strength).sum();
                 self.blend(left + x, top + y, color, sum / (FINE * FINE) as f32);
             }
+        }
+    }
+
+    /// Put a picture from a file in the middle. It has to fit.
+    pub fn picture(&mut self, picture: &Picture) {
+        let (left, top) = ((self.width - picture.width) / 2, (self.height - picture.height) / 2);
+        for (n, pixel) in picture.pixels.iter().enumerate().filter(|(_, pixel)| **pixel != 0) {
+            self.pixels[(top + n / picture.width) * self.width + left + n % picture.width] = *pixel;
         }
     }
 

@@ -31,7 +31,7 @@ esac
 EOF
 echo 126 > "${DIR}/tor"   # not running
 chmod +x "${DIR}/lq-tray-call"
-printf 'wifi=core-net\ntor=core-tor-u core-tor\nvpn=core-vpn-u\nsound=core-sound\nvpn-profiles=home work\nnotify=yes\nforeground=#ffffff\nbackground=#303030\nfont-size=26\n' > "${DIR}/conf"
+printf 'wifi=core-net\ntor=core-tor-u core-tor\nvpn=core-vpn-u\nsound=core-sound\nvpn-profiles=home work\nnotify=yes\nforeground=#ffffff\nbackground=#303030\nfont-size=26\npictures=%s\n' "${DIR}" > "${DIR}/conf"
 
 check() { if "${@:2}" ; then echo "ok      ${1}" ; else echo "FAILED  ${1}" ; FAILED=1 ; fi ; }
 signal() { QREXEC_REMOTE_DOMAIN="${FROM:-core-tor}" "${DIR}/lq-tray" signal "$@" ; }
@@ -61,7 +61,8 @@ done
 check "a tray that starts later gets the icons, grey" dark 1-start 0
 check "VPN is not connected: the line across" lit 1-start 2
 
-title() { xwininfo -root -tree | grep -qF "\"$1\"" ; }
+# a moment for the program to hear the signal
+title() { sleep 0.3 ; xwininfo -root -tree | grep -qF "\"$1\"" ; }
 check "Tor's qube isn't running: inactive, the line across" eval 'title "Tor is inactive" && lit 1-start 1'
 
 # KDE with Wayland shows what the X server itself paints, so that has to be the icon, too
@@ -72,6 +73,14 @@ picture painted
 kill -CONT "${ICONS}"
 check "the X server paints the icon without lq-tray's help" lit painted 1
 rm painted.png
+
+# Pictures from files: a green one, the same with a line missing, and one that is too big for the tray
+xpm() { echo "/* XPM */ static char *a[] = {" ; echo "\"$1 $1 1 1\", \"x c #00ff00\"," ; for LINE in $(seq "$2") ; do printf '"%*s",\n' "$1" "" | tr ' ' x ; done ; echo "};" ; }
+green() { xpm "$1" "$2" > "${DIR}/wifi-unknown.xpm" ; signal SignalWifi nothing-new ; picture files ; [ "$(pixels files 0 '#00ff00')" -eq "$3" ] ; }
+check "a picture from a file is the icon" green 22 22 484
+check "a broken file: our own icon" eval 'green 22 21 0 && dark files 0'
+check "a picture that doesn't fit: our own icon" eval 'green 60 60 0 && dark files 0'
+rm files.png "${DIR}/wifi-unknown.xpm"
 
 echo 1 > "${DIR}/tor" ; icon 1 ; icon 1
 check "it runs, but the call fails: no answer" title "Tor: no answer"
@@ -94,6 +103,12 @@ signal SignalTor 60 ; signal SignalVPN connected ; signal SignalSound U40
 picture 2-connected
 for ICON in 0 1 2 3 ; do check "icon ${ICON} is lit" lit 2-connected "${ICON}" ; done
 check "says that the VPN is connected" called "dom0 liteqube.Message+VPN_connected"
+
+signal SignalWifi LN-1
+picture 10-wired
+check "the cable is in use: the icon and the text say so" eval 'lit 10-wired 0 && title "Wired network, WiFi: My_net, 60 %"'
+signal SignalWifi LN-0
+check "and WiFi again when it is pulled out" title "WiFi: My_net, 60 %"
 
 xdotool mousemove 24 24 ; sleep 0.8
 check "resting on an icon shows its state" open Wifi

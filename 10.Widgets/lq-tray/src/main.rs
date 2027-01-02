@@ -12,6 +12,7 @@
 //!
 //!   status.rs    what the qubes have told us
 //!   icons.rs     what the icons look like
+//!   pictures.rs  or pictures from files in their place
 //!   panel.rs     the menu at an icon, and what can be done in it
 //!   networks.rs  the list of WiFi networks
 //!   draw.rs      a picture in memory
@@ -22,6 +23,7 @@ mod draw;
 mod icons;
 mod networks;
 mod panel;
+mod pictures;
 mod settings;
 mod status;
 mod x11;
@@ -488,10 +490,14 @@ impl App {
             let (width, height) = (icon.size.0 as usize, icon.size.1 as usize);
             let background = if icon.see_through { 0 } else { self.color("background", 0xf6f5f4) };
             let mut canvas = Canvas::new(width, height, background);
+            let picture = pictures::find(self.settings.get("pictures"), *widget, &self.status);
             // a tray may give more room than the icon needs
             let size = width.min(height).min(64);
             let color = if self.kde { self.color("foreground-kde", 0xfcfcfc) } else { self.color("foreground", 0x404040) };
-            canvas.icon((width - size) / 2, (height - size) / 2, size, color, |x, y| icons::ink(*widget, &self.status, x, y));
+            match picture.filter(|picture| picture.width <= width && picture.height <= height) {
+                Some(picture) => canvas.picture(&picture),
+                None => canvas.icon((width - size) / 2, (height - size) / 2, size, color, |x, y| icons::ink(*widget, &self.status, x, y)),
+            }
             if self.kde {
                 canvas.brighten_edges();
             }
