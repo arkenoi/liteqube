@@ -63,12 +63,17 @@ echo "--- An update, after you changed the start script of core-sendmail"
 YOURS=/etc/protect/template.core-sendmail/config/rc.local
 OTHER=/etc/protect/template.core-getmail/config/rc.local
 echo "# yours" >> "${YOURS}"
+OLD="$(sha256sum < "${OTHER}" | cut -d' ' -f1)"
 apt install /packages/release2/liteqube-mail_2_all.deb
 result "your change is still there" "$(grep -q '^# yours' "${YOURS}" || cat "${YOURS}")"
 result "the new version is next to it" "$(grep -q '^# release 2' "${YOURS}.dpkg-dist" || ls -l "${YOURS}"*)"
 result "a setting that you did not change is new" "$(grep -q '^# release 2' "${OTHER}" || cat "${OTHER}")"
 result "a program is new" "$(grep -L '^# release 2' /etc/qubes-rpc/liteqube.MailCount)"
 result "a program that the release doesn't have any more is gone" "$(ls /etc/qubes-rpc/liteqube.MailRead 2>/dev/null)"
+result "a setting that it doesn't have any more is gone" \
+    "$(ls /etc/protect/whitelist.core-getmail/home/user/getmail/.any_dir 2>/dev/null)"
+result "vm-boot-protect.sh can tell the old version of a start script" \
+    "$(grep -qxF "${OLD}" /etc/protect/replaced || cat /etc/protect/replaced)"
 
 echo "--- core-net with a cable instead of WiFi"
 apt --purge install $(deb_of ${CABLE})

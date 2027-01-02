@@ -62,5 +62,10 @@ for LIST in */*/permissions ; do
     done
 done
 
+# The package of a folder deletes what its list "removed" names
+for FILE in $(cat */default*/removed) ; do
+    ! grep -q "$(printf '\t')\./debian-core${FILE}\$" */default*/permissions || fail "${FILE} is installed and in a list named removed"
+done
+
 [ "${FAILED}" -ne 0 ] || echo "All files are fine"
 exit "${FAILED}"

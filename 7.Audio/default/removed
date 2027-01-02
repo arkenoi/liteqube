@@ -1,0 +1,5 @@
+/etc/protect/template.core-sound/usrlocal/bin/liteqube-pulseaudio-daemon
+/etc/protect/template.core-sound/usrlocal/bin/liteqube-pulseaudio-monitor
+/lib/systemd/system/liteqube-pulseaudio-daemon.service
+/lib/systemd/system/liteqube-pulseaudio-hardware.service
+/lib/systemd/system/liteqube-pulseaudio-monitor.service

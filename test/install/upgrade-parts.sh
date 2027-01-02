@@ -8,6 +8,7 @@ FAILED=0
 LOG=/tmp/upgrade.log
 PROGRAM=/etc/qubes-rpc/liteqube.MailCount
 MISSING=/etc/protect/template.core-getmail/config/rc.local
+DROPPED="$(cat [0-9]*/default*/removed | xargs)"       # by this release
 YOURS="/etc/protect/template.ALL/home/user/.bashrc /etc/usbguard/rules.conf"
 
 # result WHAT LINES: fine if there are no LINES
@@ -56,6 +57,7 @@ in_core "
     done
     echo '# old' >> ${PROGRAM}
     rm ${MISSING}
+    for FILE in ${DROPPED} ; do echo '# dropped' > \$FILE ; done
     for FILE in ${YOURS} ; do echo '# yours' >> \$FILE ; done"
 result "before: dpkg doesn't know Liteqube" "$(packages | grep -vx liteqube-no-cpp)"
 files > /tmp/files.before
@@ -66,6 +68,7 @@ result "an old program and a missing file are as in the release" "$(
     for FILE in ${PROGRAM} ${MISSING} ; do
         in_core "cat ${FILE}" | comm -3 --nocheck-order - "9.Mail/default/debian-core${FILE}"
     done)"
+result "files that this release doesn't have any more are gone" "$(in_core "ls ${DROPPED} 2>/dev/null")"
 result "the settings that you changed are still yours" "$(in_core "grep -L '^# yours' ${YOURS}")"
 result "no second copy of them gets into the qubes" "$(in_core "find /etc/protect -name '*.dpkg-*'")"
 
