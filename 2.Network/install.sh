@@ -168,7 +168,6 @@ message "MAKING ${YELLOW}dom0 ${PREFIX}CONFIG BACKUPS"
 qubes-prefs --quiet --get updatevm >/tmp/liteqube-rollback.2/updatevm
 cp ${LQ_POLICYFILE} /tmp/liteqube-rollback.2/
 [ ! -e /etc/qubes/policy.d/50-config-updates.policy ] || cp /etc/qubes/policy.d/50-config-updates.policy /tmp/liteqube-rollback.2/
-cp /etc/yum.repos.d/qubes-dom0.repo /tmp/liteqube-rollback.2
 cp /etc/dnf/dnf.conf /tmp/liteqube-rollback.2
 
 message "CONFIGURING ${YELLOW}dom0"
@@ -608,7 +607,9 @@ dom0_command lq-update
 
 
 message "TORIFYING ${YELLOW}dom0${PREFIX} UPDATES"
-push_from_dir "./default.torify" "dom0"
+# Qubes' file has the onion address of each repository too, as a comment: that one counts from now on
+sudo sed -i -e 's|^metalink = https://yum.qubes-os.org/|#&|' \
+            -e 's|^#\(baseurl = http://yum\.[a-z0-9]*\.onion/\)|\1|' /etc/yum.repos.d/qubes-dom0.repo
 
 
 message "TORIFYING ${YELLOW}${VM_CORE}${PREFIX} UPDATES"

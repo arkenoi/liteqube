@@ -590,8 +590,6 @@ def classify(target, path):
             return 'release'
         if path.startswith('/var/lib/qubes/vm-kernels/'):
             return 'skip:only the Tor unikernel image is upgraded in vm-kernels'
-        if path.startswith('/etc/yum.repos.d/'):
-            return 'skip:dom0 repository settings are left as they are'
         return 'skip:in dom0 only /etc/qubes-rpc/liteqube.* and the Tor unikernel image are written'
     if path.startswith('/etc/protect/checksum.'):
         return 'skip:checksums of installation secrets'
