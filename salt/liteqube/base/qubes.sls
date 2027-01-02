@@ -7,7 +7,8 @@
         prefs=[{'template-for-dispvms': True}]) }}
 {{ first_start(lq.VM_DVM, disposables=True, shrink='vm_resize_private "${VM_DVM}" "${PRIVATE_DISK_MB}"') }}
 
-{{ qube(lq.VM_XORG, 512, 'qvm.present', [{'class': 'DispVM'}, {'template': lq.VM_DVM}, {'label': lq.COLOR_WORKERS}]) }}
+{{ qube(lq.VM_XORG, 512, 'qvm.present', [{'class': 'DispVM'}, {'template': lq.VM_DVM}, {'label': lq.COLOR_WORKERS}],
+        prepare=False) }}
 
 {{ qube(lq.VM_KEYS, 160, 'qvm.present', [{'class': 'AppVM'}, {'template': lq.VM_CORE}, {'label': lq.COLOR_WORKERS}]) }}
 {{ first_start(lq.VM_KEYS, shrink='vm_resize_private "${VM_KEYS}" "${PRIVATE_DISK_MB}"') }}

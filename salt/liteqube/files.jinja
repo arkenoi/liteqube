@@ -51,7 +51,9 @@ no directory {{ path }}:
     - replace: {{ path not in once }}
     - follow_symlinks: False
 {% endif %}
+{% if entry.kind != 'l' %}{# links belong to root, as with install.sh #}
     - user: {{ entry.user }}
     - group: {{ entry.group }}
+{% endif %}
 {% endfor %}
 {% endmacro %}

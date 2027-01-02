@@ -33,14 +33,15 @@ Qubes, settings, features, rules, files, packages and services are states of Sal
 - `1.Base/no-cpp.sh`, which builds an empty package in place of the C preprocessor.
 - `1.Base/forget-qubes.sh`, which shreds the files of other qubes in the new gui-core.
 - Shrinking the disks of new qubes: neither Salt nor Qubes OS can do that.
-- `apt-mark` and `apt-get autoremove`, for packages that nothing needs any more.
+- Removing packages that nothing needs any more. Salt can do it, but not as a state.
 
 The last four only run for qubes that Salt has just made. Those have the feature `liteqube-new` until they are ready.
 
 ### Good to know
 
 - The memory of a qube is set when it is made. Later on it is yours. Its other settings return to Liteqube's.
-- Salt adds rules to `/etc/qubes/policy.d/40-config-liteqube.policy`, but never changes or removes one.
+- Salt adds rules to `/etc/qubes/policy.d/40-config-liteqube.policy`, but never changes or removes one. If it
+  adds one to an existing installation, it lists it at the end, in a notification too.
 - A `custom.sh` in `1.Base/custom` is not run.
 - For a new release of Liteqube, run `./upgrade.sh` as before.
 - To remove Liteqube: `sudo qubesctl top.disable liteqube.settings pillar=True`, `1.Base/uninstall.sh`, and

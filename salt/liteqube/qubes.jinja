@@ -3,8 +3,8 @@
 {% set lq = pillar['liteqube'] %}
 
 {# A new qube with state "how" (qvm.clone or qvm.present) and its arguments. It is marked as new until first_start() has
-   prepared it. One that exists already stays as it is, its memory too, apart from the settings below. #}
-{% macro qube(name, memory, how, arguments, prefs=[]) %}
+   prepared it, unless it needs no preparing. One that exists already stays as it is, its memory too, apart from the settings below. #}
+{% macro qube(name, memory, how, arguments, prefs=[], prepare=True) %}
 {% if salt['qvm.check'](name, 'missing').passed() %}
 create {{ name }}:
   {{ how }}:
@@ -17,9 +17,11 @@ create {{ name }}:
     - prefs:
       - maxmem: 0
       - memory: {{ memory }}
+{% if prepare %}
     - features:
       - enable:
         - liteqube-new
+{% endif %}
     - require:
       - qvm: create {{ name }}
 {% endif %}

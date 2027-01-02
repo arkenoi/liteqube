@@ -16,5 +16,5 @@ while True: log.recv(65536)"
 docker exec -i lq-dom0 qrexec-client -d "$1" root:/bin/bash
 RESULT=$?
 docker exec "lq-$1" rm -f /usr/local/sbin/systemctl /usr/local/sbin/systemd-run
-docker exec "lq-$1" rmdir /run/systemd/system /run/systemd 2>/dev/null
+docker exec "lq-$1" rmdir /usr/local/sbin /run/systemd/system /run/systemd 2>/dev/null
 exit "${RESULT}"
