@@ -84,7 +84,7 @@ fi
 message "CONFIGURING ${YELLOW}dom0"
 push_files "dom0"
 if [ -n "${VPN_SSH}" ] ; then
-    setup_permissions "${VM_VPN}" xorg ssh
+    setup_permissions "${VM_VPN}" xorg ssh serverkey
 fi
 if [ -n "${VPN_OVPN}" ] ; then
     setup_permissions "${VM_VPN}" xorg file password
@@ -98,10 +98,8 @@ if [ -n "${VPN_SSH}" ] ; then
     push_from_dir "./default.ssh" "${VM_CORE}"
 
     message "PUSHING SSH FILES TO ${YELLOW}${VM_KEYS}"
-    message "PUT ${YELLOW}id_rsa, id_rsa.pub, known_hosts${PREFIX} INTO ${YELLOW}./files.ssh${PREFIX} AND PRESS ENTER"
+    message "PUT ${YELLOW}id_rsa, id_rsa.pub${PREFIX} INTO ${YELLOW}./files.ssh${PREFIX} AND PRESS ENTER"
     read INPUT
-
-    [ ! -e "./files.ssh/known_hosts" ] || cat "./files.ssh/known_hosts" | push_command "${VM_CORE}" "cat > /etc/protect/template.${VM_VPN}/home/user/.ssh/known_hosts"
 
     for FILE in ./files.ssh/id_rsa* ; do
         checksum_to_vm "${FILE}" "${VM_KEYS}" "/home/user/.ssh/$(basename "$FILE")"
