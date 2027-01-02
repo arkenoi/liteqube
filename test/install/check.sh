@@ -46,28 +46,44 @@ case "$1" in
             python3 -c "import socket, ssl"'
         qvm-shutdown gui-core
         ;;
+    8.Print)
+        qvm-start gui-core
+        check "gui-core: what core-print needs is installed" qrexec-client -d gui-core root:'
+            ls /usr/sbin/cupsd /usr/lib/qubes/setup-ip && command -v zathura && command -v whiptail'
+        qvm-shutdown gui-core
+        ;;
 esac
 
 # At its start, a qube mounts directories from /rw over those of the template: Qubes' own list, and Liteqube's in
 # qubes-bind-dirs.d. The template's root is read-only, so each directory has to be there already. If one is missing,
-# those after it are not mounted either. This fills /rw as Liteqube does and runs Qubes' script.
+# those after it are not mounted either. This fills /rw as Liteqube does and runs Qubes' script: TEMPLATE QUBE
 mount_directories()
 {
     sudo docker run --rm --read-only --tmpfs /run --tmpfs /tmp --tmpfs /rw --cap-add SYS_ADMIN \
-        --security-opt apparmor=unconfined --security-opt seccomp=unconfined lq-debian-core \
+        --security-opt apparmor=unconfined --security-opt seccomp=unconfined "lq-$1" \
         /bin/bash -c '
             cp -a /etc/protect/template.ALL/. /rw/
             [ ! -d "/etc/protect/template.$0" ] || cp -a "/etc/protect/template.$0/." /rw/
-            /usr/lib/qubes/init/bind-dirs.sh' "$1"
+            /usr/lib/qubes/init/bind-dirs.sh' "$2"
 }
+qubes_with_list() { qrexec-client -d "$1" root:'cd /etc/protect && ls -d template.*/config/qubes-bind-dirs.d 2>/dev/null' | cut -d/ -f1 ; }
 
-QUBES_WITH_LIST="$(in_core 'cd /etc/protect && ls -d template.*/config/qubes-bind-dirs.d 2>/dev/null' | cut -d/ -f1)"
+QUBES_WITH_LIST="$(qubes_with_list debian-core)"
 qvm-shutdown debian-core
 qvm-start core-keys     # saves debian-core's present state as the image that mount_directories uses
 for TEMPLATE in ${QUBES_WITH_LIST:-template.core-keys} ; do
     QUBE="${TEMPLATE#template.}"
-    check "${QUBE}: directories from /rw can be mounted" mount_directories "${QUBE}"
+    check "${QUBE}: directories from /rw can be mounted" mount_directories debian-core "${QUBE}"
 done
 qvm-shutdown core-keys
+
+qvm-start gui-core
+QUBES_WITH_LIST="$(qubes_with_list gui-core)"
+qvm-shutdown gui-core
+qvm-start gui-dvm       # the same for gui-core
+for TEMPLATE in ${QUBES_WITH_LIST} ; do
+    QUBE="${TEMPLATE#template.}"
+    check "${QUBE}: directories from /rw can be mounted" mount_directories gui-core "${QUBE}"
+done
 
 exit "${FAILED}"

@@ -15,11 +15,11 @@ if vm_exists "${VM_PRINT}" ; then
     exit 1
 fi
 
-message "CLEANUP ${YELLOW}${VM_CORE}"
-push_command "${VM_CORE}" "rm -rf /etc/protect/template.${VM_PRINT} 2>/dev/null 1>&2"
-# whiptail and qubes-usb-proxy stay: other qubes based on debian-core may use them
-purge_packages "${VM_CORE}" cups ${PDF_PREVIEW} ${PRINTER_DRIVERS}
-qvm-shutdown --quiet --wait --force "${VM_CORE}" 2>/dev/null
+message "CLEANUP ${YELLOW}${VM_GUI}"
+push_command "${VM_GUI}" "rm -rf /etc/protect/template.${VM_PRINT} 2>/dev/null 1>&2"
+# whiptail, qubes-usb-proxy and qubes-core-agent-networking stay: other qubes based on gui-core may use them
+purge_packages "${VM_GUI}" cups ${PDF_PREVIEW} ${PRINTER_DRIVERS}
+qvm-shutdown --quiet --wait --force "${VM_GUI}" 2>/dev/null
 
 message "CLEANUP ${YELLOW}dom0"
 rm -f ~/bin/lq-printers 2>/dev/null
@@ -27,10 +27,10 @@ rm -f ~/bin/lq-printers 2>/dev/null
 
 if [ -d /tmp/liteqube-rollback.8 ] ; then
     message "ROLLBACK DIRECTORY FOUND, RESTORING STATE"
-    qvm-shutdown --force --wait ${VM_CORE}
+    qvm-shutdown --force --wait ${VM_GUI}
     sudo cp /tmp/liteqube-rollback.8/40-config-liteqube.policy /etc/qubes/policy.d/
-    qvm-volume revert "${VM_CORE}:root" `cat /tmp/liteqube-rollback.8/snapshot-${VM_CORE}-root.id`
-    qvm-volume revert "${VM_CORE}:private" `cat /tmp/liteqube-rollback.8/snapshot-${VM_CORE}-private.id`
+    qvm-volume revert "${VM_GUI}:root" `cat /tmp/liteqube-rollback.8/snapshot-${VM_GUI}-root.id`
+    qvm-volume revert "${VM_GUI}:private" `cat /tmp/liteqube-rollback.8/snapshot-${VM_GUI}-private.id`
 else
     message "ROLLBACK DIRECTORY NOT FOUND"
 fi
