@@ -38,6 +38,17 @@ case "$1" in
             bash -c 'grep -q "^baseurl = http://.*\.onion/" "$0" && ! grep -q ^metalink "$0"' \
                 /etc/yum.repos.d/qubes-dom0.repo
         ;;
+    10.Widgets)
+        qvm-start gui-core
+        check "gui-core: the program of the tray icons starts, its settings and its font are there" \
+            qrexec-client -d gui-core root:'/usr/bin/lq-tray 2>&1 | grep -q Usage &&
+                CONFIG=/etc/protect/template.core-control/config/lq-tray.conf && grep -q "^wifi=core-net" "$CONFIG" &&
+                [ -s "$(sed -n "s/^font=//p" "$CONFIG")" ]'
+        qvm-shutdown gui-core
+        check "core-control is used: its policy is there, it starts with dom0, and nothing starts in dom0" \
+            bash -c '[ "$(~/bin/lq-widgets)" = core-control ] && [ "$(qvm-prefs core-control autostart)" = True ] &&
+                [ ! -e /etc/xdg/autostart/lq-tray.desktop ]'
+        ;;
     3.USB)
         check "p11-kit for newer smartcard clients: helper and library are there" in_core \
             'cd /opt/liteqube/p11-kit-*/usr && ls libexec/p11-kit/p11-kit-remote lib/x86_64-linux-gnu/libp11-kit.so.0'

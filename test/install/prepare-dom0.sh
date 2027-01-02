@@ -14,12 +14,13 @@ chown -R user:user /home/user/liteqube
 
 for COMMAND in qvm-check qvm-clone qvm-create qvm-features qvm-ls qvm-pci qvm-pool qvm-prefs qvm-remove qvm-run \
                qvm-service qvm-shutdown qvm-start qvm-tags qvm-volume qrexec-client qubes-dom0-update qubes-prefs \
-               lvresize sleep systemctl tput ; do
+               lvresize sleep systemctl tput fc-match pkill ; do
     ln -sf "/home/user/liteqube/${HERE#/liteqube/}/dom0-commands" "/usr/bin/${COMMAND}"
 done
 PATH=/usr/bin
 
 echo "Qubes release 4.3 (R4.3)" > /etc/qubes-release
+echo "a font" > /qubes.font    # fc-match names it
 mkdir -p /qubes /etc/qubes/policy.d /etc/qubes-rpc/policy /var/lib/qubes/{appvms,vm-templates,vm-kernels} \
          /lib/systemd/user /etc/systemd/system /etc/xdg/autostart
 touch /qubes.calls /etc/qubes/policy.d/50-config-{updates,input,u2f}.policy

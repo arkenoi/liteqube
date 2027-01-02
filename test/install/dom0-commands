@@ -176,8 +176,8 @@ qvm-start | qvm-shutdown)
     done
     ;;
 
-qvm-check)          # --quiet --running QUBE
-    running "$3"
+qvm-check)          # --quiet [--running] QUBE
+    if [ "$2" = --running ] ; then running "$3" ; else [ -n "$2" ] && [ -d "${QUBES}/$2" ] ; fi
     ;;
 
 qvm-prefs)          # [--set|--get|--default] QUBE [PROPERTY [VALUE]]
@@ -271,7 +271,11 @@ qubes-prefs)        # --quiet --set PROPERTY QUBE, --get, or updatevm
     [ "$1" != updatevm ] || echo sys-firewall
     ;;
 
-lvresize | qubes-dom0-update | sleep | systemctl | tput) ;;
+fc-match)           # the container has no fonts
+    printf /qubes.font
+    ;;
+
+lvresize | pkill | qubes-dom0-update | sleep | systemctl | tput) ;;
 
 *)  die "not known here" ;;
 esac

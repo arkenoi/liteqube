@@ -23,7 +23,7 @@ install()
 }
 
 # What install.sh said it was installing, in that order
-installed() { sed -n 's/.*INSTALLING \([0-9]\.[A-Za-z]*\)$/\1/p' "${LOG}" | xargs ; }
+installed() { sed -n 's/.*INSTALLING \([0-9]*\.[A-Za-z]*\)$/\1/p' "${LOG}" | xargs ; }
 
 if [ $# -gt 0 ] ; then
     install "$@" || stop "install.sh"
@@ -58,7 +58,7 @@ echo "::group::3.USB/uninstall.sh"
 ( cd 3.USB && ./uninstall.sh ) || stop "3.USB/uninstall.sh"
 echo "::endgroup::"
 
-for PART in usb vpn storage rdp audio print mail ; do
+for PART in usb vpn storage rdp audio print mail widgets ; do
     install "${PART}" || stop "install.sh ${PART}"
     test/install/check.sh "$(installed)" || FAILED=1
 done
