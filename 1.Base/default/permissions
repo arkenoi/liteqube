@@ -92,12 +92,16 @@ drwxr-xr-x	root	root	./debian-core/etc/qubes/protected-files.d
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.SplitPasswordSave
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.SplitSSH
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.SplitXorg
+-rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.StorageConfig
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.Xterm
 -rwxr-xr-x	root	root	./debian-core/etc/rc.local
 lrwxrwxrwx	root	root	./debian-core/etc/resolv.conf
 -r--r-----	root	root	./debian-core/etc/sudoers.d/liteqube
+-rw-r--r--	root	root	./debian-core/etc/udev/rules.d/99-liteqube-amount.rules
 drwxr-xr-x	root	root	./debian-core/etc/X11
 -rw-r--r--	root	root	./debian-core/etc/X11/Xsession.options
+-rw-r--r--	root	root	./debian-core/lib/systemd/system/liteqube-amount@.service
+-rw-r--r--	root	root	./debian-core/lib/systemd/system/liteqube-pipewire.service
 -rw-r--r--	root	root	./debian-core/lib/systemd/system/liteqube-shutdown-inactive.service
 -rw-r--r--	root	root	./debian-core/lib/systemd/system/liteqube-split-ssh.socket
 -rw-r--r--	root	root	./debian-core/lib/systemd/system/liteqube-split-ssh@.service
@@ -117,5 +121,6 @@ lrwxrwxrwx	root	root	./debian-core/var/log/xen
 -rwxr-xr-x	root	root	./dom0/etc/qubes-rpc/liteqube.ConfirmServer
 -rwxr-xr-x	root	root	./dom0/etc/qubes-rpc/liteqube.Error
 -rwxr-xr-x	root	root	./dom0/etc/qubes-rpc/liteqube.Message
+-rwxr-xr-x	root	root	./dom0/etc/qubes-rpc/liteqube.SignalStorage
 -rwxr-xr-x	root	root	./dom0/etc/qubes-rpc/liteqube.SplitPassword
 -rw-r--r--	root	root	./dom0/etc/qubes/policy.d/40-config-liteqube.policy

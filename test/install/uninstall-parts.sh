@@ -1,8 +1,7 @@
 #!/bin/bash
 # Uninstalls parts 3 to 9 and then 2.Network, one after the other, in the container that stands for dom0. After each
 # one: its own files and policy rules are gone, and everything that the other parts need is still there. 6.RDP and
-# 7.Audio share PipeWire, 3.USB and 5.Storage share three files: of each pair, the one that is uninstalled first has
-# to leave them.
+# 7.Audio share PipeWire: the one that is uninstalled first has to leave it.
 
 cd "$(dirname "$0")/../.." || exit 1
 . .lib/lib.sh
@@ -62,12 +61,9 @@ for PART in 3.USB 6.RDP 4.VPN 9.Mail 7.Audio 5.Storage 8.Print 2.Network ; do
 
     result "${PART} uninstalled: no file of another part is missing" \
         "$(files_of ${OTHERS} | present | comm -23 /tmp/files.before -)"
-    # 5.Storage needs three files of 3.USB, so they stay as long as it is installed
-    KEPT="$([ "${PART}" != 3.USB ] || echo 'liteqube.StorageConfig|liteqube-amount')"
-    # This one belongs to a package of Qubes that stays
-    [ "${PART}" != 2.Network ] || KEPT="qubes-fix-nm-conf.sh"
+    # qubes-fix-nm-conf.sh belongs to a package of Qubes that stays
     result "${PART} uninstalled: its own files are gone" \
-        "$(files_of "${PART}" | comm -23 - <(files_of ${OTHERS}) | present | grep -vE "/(99-)?(${KEPT:-nothing})")"
+        "$(files_of "${PART}" | comm -23 - <(files_of ${OTHERS}) | present | grep -v /qubes-fix-nm-conf.sh)"
     result "${PART} uninstalled: the rules of other parts are as before, its own are gone" \
         "$(comm -3 <(grep -vwE "${QUBES}" /tmp/policy.before | sort) <(sort "${POLICY}"))"
     result "${PART} uninstalled: no package that another part installs is missing" \
@@ -77,8 +73,6 @@ for PART in 3.USB 6.RDP 4.VPN 9.Mail 7.Audio 5.Storage 8.Print 2.Network ; do
     INSTALLED="${OTHERS}"
 done
 
-result "all uninstalled: what 3.USB left for 5.Storage is gone" \
-    "$(files_of 3.USB | comm -23 - <(files_of 1.Base) | present)"
 result "all uninstalled: only the commands of 1.Base are left in ~/bin" "$(ls ~/bin | grep -vxFf <(ls 1.Base/files))"
 LISTS="/etc/apt/sources.list /etc/apt/sources.list.d/qubes-r4.list"
 result "all uninstalled: apt has the sources.list of 1.Base again" \
