@@ -1,0 +1,6 @@
+[Unit]
+Description=Shut down Liteqube's idle network qubes
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/lq-idle
