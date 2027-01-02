@@ -98,7 +98,7 @@ mkdir -p /run/apt.d
 echo "Dir::Etc::sourcelist \"/run/apt.list\"; Dir::Etc::sourceparts \"/run/apt.d\";" > /run/apt.conf
 ORDINARY="s|tor+http://[a-z0-9]*.onion/debian|https://deb.debian.org/debian| ; s|tor+http://deb.[a-z0-9]*.onion/r|https://deb.qubes-os.org/r|"
 for F in /etc/apt/sources.list /etc/apt/sources.list.d/*.list ; do cat "$F" ; echo ; done 2>/dev/null | sed "$ORDINARY" > /run/apt.list
-for F in /etc/apt/sources.list.d/*.sources ; do [ ! -e "$F" ] || sed "$ORDINARY" "$F" > "/run/apt.d/${F##*/}" ; done
+for F in /etc/apt/sources.list.d/*.sources ; do [ ! -e "$F" ] || sed "$ORDINARY ; /^\$/,\$d" "$F" > "/run/apt.d/${F##*/}" ; done
 '
 
 case "${NAME}" in
