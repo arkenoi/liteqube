@@ -205,6 +205,8 @@ The intent is to create a fire-and-forget qube that connects to VPN server once 
 
 Traffic of connected qubes leaves core-vpn through the VPN only; while it is down they have no network. The one exception is the plain ssh type, which looks names up outside of the tunnel while it is connected: use ssh-dns to avoid that.
 
+The first connection to an SSH server opens a window in dom0. It shows the fingerprint of the server's key and asks whether it is the right server, as for remote desktops (see [RDP](#rdp)). Until you say yes there is no connection. After a no, or if the key has changed, start the VPN again with `lq-vpn`.
+
 You can initiate a connection on qube start (look at settings-qube.sh) and switch to another connection on the fly (look at lq-vpn command installed to dom0). Have a look at 'lq-addkey' command if you need to add keys to keys qube (core-keys) after installation. 
 
 #### WireGuard unikernel

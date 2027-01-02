@@ -13,3 +13,5 @@ ExecStart=/usr/local/bin/liteqube-vpn start %I
 ExecStopPost=/usr/local/bin/liteqube-vpn stop %I
 Restart=always
 RestartSec=30
+# the user has not confirmed the key of the SSH server
+RestartPreventExitStatus=3

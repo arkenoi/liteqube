@@ -59,13 +59,20 @@ ssh_read_parameters() {
     SSH_PORT="${SSH_SERVER##*$DELIMITER}"
     [ -z "${SSH_PORT}" -o "${SSH_PORT}" = "${SSH_SERVER}" ] && SSH_PORT="22"
     SSH_SERVER="${SSH_SERVER%$DELIMITER*}"
-    SSH_COMMANDLINE="-D 127.0.0.1:1080 -o StrictHostKeyChecking=no -q -C -N -p ${SSH_PORT} ${SSH_USER}@${SSH_SERVER}"
+    SSH_KNOWN_HOSTS="/run/liteqube/vpn-known-hosts"
+    SSH_COMMANDLINE="-D 127.0.0.1:1080 -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${SSH_KNOWN_HOSTS} -q -C -N -p ${SSH_PORT} ${SSH_USER}@${SSH_SERVER}"
 }
 
 ssh_start() (
     ssh_read_parameters "${1}"
 
     /usr/bin/qrexec-client-vm dom0 liteqube.SignalVPN+connecting
+
+    # Accept only the key that the user has confirmed in dom0. This script then ends with 3 if the user said no or the
+    # key has changed, and systemd does not start it again. After any other failure it tries again.
+    mkdir -p /run/liteqube
+    /usr/lib/qubes/liteqube-ssh-key "${SSH_SERVER}" "${SSH_PORT}" "${SSH_KNOWN_HOSTS}" || exit "${?}"
+
     /bin/systemctl start liteqube-split-ssh.socket
 
     /usr/bin/sudo -u user SSH_AUTH_SOCK=/home/user/.ssh/ssh-agent-core-keys /usr/bin/ssh ${SSH_COMMANDLINE} &
