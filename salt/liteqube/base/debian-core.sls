@@ -9,6 +9,16 @@ the root disk is writable:
     - unless: findmnt -n -o OPTIONS / | grep -q '^rw'
     - failhard: True
 
+# Only while debian-core is new: later on, Qubes Update does this. It has to come before the files, because one of them
+# makes /var/log/xen a link to /tmp, and the packages of Xen change its rights
+{% if lq.new %}
+all packages are up to date:
+  pkg.uptodate:
+    - refresh: True
+    - dist_upgrade: True
+    - failhard: True
+{% endif %}
+
 {{ files('1.Base', 'debian-core') }}
 
 {% for name in [lq.VM_CORE, lq.VM_DVM, lq.VM_XORG, lq.VM_KEYS] %}
@@ -32,15 +42,6 @@ qubes:
 {{ path }}:
   file.absent: []
 {% endfor %}
-
-{# debian-core is new: from here on, packages come and go #}
-{% if lq.new %}
-all packages are up to date:
-  pkg.uptodate:
-    - refresh: True
-    - dist_upgrade: True
-    - failhard: True
-{% endif %}
 
 {% set needed = ['socat', 'stterm', 'fonts-terminus-otb', 'kmod', 'localepurge', 'parted', 'qubes-vm-dependencies',
                  'netcat-openbsd', 'openssh-client', 'ca-certificates', 'x11-utils', 'dbus-user-session',
