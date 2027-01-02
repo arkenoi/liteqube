@@ -235,6 +235,14 @@ report() { # off | disconnected | connecting | connected
     fi
 }
 
+# Is the cable in use? dom0's network icon shows it, whatever WiFi does.
+WIRED=""
+report_cable() {
+    typeset new
+    case $(default_card) in ''|"$IF") new=0 ;; *) new=1 ;; esac
+    [ "$new" = "$WIRED" ] || { WIRED=$new ; signal "LN-$WIRED" ; }
+}
+
 # core-tor keeps its guards per network and drops them when the name changes, so it
 # hears a name only when there is one, and each once: the WiFi network's, or the
 # card's when the default route is wired.
@@ -280,7 +288,8 @@ IF=$(wifi_card)
 round=0 down=99 since=0 wait=0
 while : ; do
     round=$((round + 1))
-    if [ -e "$RUN/report" ] ; then rm -f "$RUN/report" ; STATE="" ; AP="" ; fi
+    if [ -e "$RUN/report" ] ; then rm -f "$RUN/report" ; STATE="" ; AP="" ; WIRED="" ; fi
+    report_cable
     if [[ -z $IF ]] ; then
         IF=$(wifi_card)
     elif [ -e "$RUN/off" ] ; then
