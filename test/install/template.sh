@@ -3,7 +3,11 @@
 # Needs root, for mounting the template's disk image.
 
 set -e
-REPO="https://yum.qubes-os.org/r4.3/templates-itl/rpm"
+for REPO in r4.4/templates-itl r4.4/templates-itl-testing r4.4/templates-community ; do
+    REPO="https://yum.qubes-os.org/${REPO}/rpm"
+    echo "${REPO}:" ; curl -sSL "${REPO}/" | grep -o '>qubes-template-[^<]*rpm' | sort -u | head -n 40
+    curl -sSL "${REPO}/" | grep -q 'qubes-template-debian-13-minimal' && break
+done
 
 if docker image inspect lq-debian-13-minimal >/dev/null 2>&1 ; then
     echo "The template is there already. For a new one: docker rmi lq-debian-13-minimal"
