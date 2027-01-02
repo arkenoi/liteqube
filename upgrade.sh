@@ -414,7 +414,7 @@ try_usb_rollback()
 preflight()
 {
     [ -r /etc/qubes-release ] && command -v qvm-ls >/dev/null 2>&1 || die "this must run in dom0"
-    grep -q 'R4\.[34]' /etc/qubes-release || die "Qubes OS 4.3 or 4.4 is required, found: $(cat /etc/qubes-release)"
+    grep -q 'release 4\.[34]' /etc/qubes-release || die "Qubes OS 4.3 or 4.4 is required, found: $(cat /etc/qubes-release)"
     python3 -I -c 'import qubesadmin' 2>/dev/null || die "python3 with qubesadmin is required in dom0"
     command -v qubes-policy-lint >/dev/null 2>&1 || die "qubes-policy-lint is missing; the upgrade will not edit policy files without it"
     command -v flock >/dev/null 2>&1 || die "flock is missing"
