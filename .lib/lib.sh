@@ -421,6 +421,8 @@ setup_permissions()
                 add_permission "SplitPassword" "${_SOURCE_VM}" "${VM_KEYS}" "ask default_target=${VM_KEYS}" ;;
             ssh)
                 add_permission "SplitSSH" "${_SOURCE_VM}" "${VM_KEYS}" "ask default_target=${VM_KEYS}" ;;
+            serverkey)
+                add_permission "KnownServer" "${_SOURCE_VM}" "${VM_KEYS}" "allow" ;;
             gpg)
                 add_permission "SplitGPG" "${_SOURCE_VM}" "${VM_KEYS}" "ask default_target=${VM_KEYS}" ;;
             *)

@@ -1314,6 +1314,8 @@ def _setup_permissions(vm, *kinds):
             rules.append(('liteqube.SplitPassword', vm, keys, 'ask default_target=' + keys))
         elif kind == 'ssh':
             rules.append(('liteqube.SplitSSH', vm, keys, 'ask default_target=' + keys))
+        elif kind == 'serverkey':
+            rules.append(('liteqube.KnownServer', vm, keys, 'allow'))
         elif kind == 'gpg':
             rules.append(('liteqube.SplitGPG', vm, keys, 'ask default_target=' + keys))
     return rules
@@ -1344,7 +1346,8 @@ def manifest(det):
     m['payload'] = ['default']
     m['bins'] = ['lq-xterm', 'lq-addkey']
     m['rules'] = (_setup_permissions(VM['CORE']) + _setup_permissions(VM['XORG']) +
-                  _setup_permissions(VM['KEYS']) + _setup_permissions(VM['DVM'], 'xorg'))
+                  _setup_permissions(VM['KEYS']) + _setup_permissions(VM['DVM'], 'xorg') +
+                  [('liteqube.ConfirmServer', VM['KEYS'], 'dom0', 'allow')])
     m['features'] = [VM['CORE'], VM['DVM'], VM['XORG'], VM['KEYS']]
     m['prefs'] = {VM['CORE']: ('pvh', 1024), VM['DVM']: ('pvh', 512), VM['XORG']: ('pvh', 512),
                   VM['KEYS']: ('pvh', 160)}
@@ -1459,7 +1462,7 @@ def manifest(det):
         m['bins'] = ['lq-remote']
         m['packages'] = ['freerdp3-x11', 'xtightvncviewer', 'pipewire', 'pipewire-pulse', 'wireplumber',
                          'pipewire-qubes']
-        m['rules'] = _setup_permissions(VM['RDP'], 'xorg', 'password', 'ssh')
+        m['rules'] = _setup_permissions(VM['RDP'], 'xorg', 'password', 'ssh', 'serverkey')
         m['features'] = [VM['RDP']]
         m['prefs'] = {VM['RDP']: ('pvh', 384)}
 
