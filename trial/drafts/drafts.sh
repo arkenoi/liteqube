@@ -48,8 +48,10 @@ until_ok()
 exists() { qvm-check -q "$1" >/dev/null 2>&1 </dev/null ; }
 up() { qvm-check -q --running "$1" >/dev/null 2>&1 </dev/null ; }
 in_qube() { timeout "${T:-60}" qvm-run -p --no-gui -u root "$1" "$2" </dev/null ; }
-# Liteqube's qubes, all or the running ones: everything that wasn't there before whole44.sh
-ours() { qvm-ls --raw-data --fields NAME,STATE </dev/null | grep -v '^dom0|' | grep -E "${1:-}\$" | cut -d'|' -f1 | grep -vxFf "${WHOLE}/foreign" ; }
+# Liteqube's own qubes, and those that these tests make. No other qube is ever started or shut down here
+LITEQUBE='^(debian-core|gui-core|gui-dvm|fw-(base|dvm|net|tor)|lq-(try|old|rollback)-.*|core-(dvm|xorg|keys|net|tor|tor-u|update|usb|vpn|vpn-u|iscsi|decrypt|rdp|print|getmail|sendmail|sound|control))$'
+# those that are there, all or the running ones
+ours() { qvm-ls --raw-data --fields NAME,STATE </dev/null | grep -v '^dom0|' | grep -E "${1:-}\$" | cut -d'|' -f1 | grep -E "${LITEQUBE}" | grep -vxFf "${WHOLE}/foreign" ; }
 free_disk() { df --output=avail -BG /var/lib/qubes | tail -n 1 | tr -dc 0-9 ; }
 
 can_start()
