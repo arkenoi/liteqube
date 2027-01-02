@@ -3,7 +3,7 @@ are the same directories in /qubes, and containers, that ../../dom0-commands wor
 import os
 import subprocess
 
-from . import exc
+from . import device_protocol, exc
 
 QUBES = '/qubes'
 NO_TEXT = ('netvm', 'audiovm', 'guivm', 'template')
@@ -37,12 +37,28 @@ class Features:
         os.unlink(self.path + name)
 
 
+class Cards:
+    """The PCI devices of a qube, from the list that qvm-pci works with"""
+
+    def __init__(self, app, name):
+        self.app, self.name = app, name
+
+    def get_assigned_devices(self, required_only=False):
+        with open('/qubes.pci') as file:
+            cards = [line.split()[0] for line in file if line.split()[-1] == self.name]
+        return [device_protocol.DeviceAssignment(self.app.domains[qube], port)
+                for qube, port in (card.split(':') for card in cards)]
+
+    def assign(self, card):
+        call('qvm-pci', 'attach', self.name, '%s:%s' % (card.backend_domain, card.port_id))
+
+
 class Qube:
     """Properties are read and written with qvm-prefs, so that it can refuse the same things"""
     qid = 1
 
     def __init__(self, app, name):
-        self.__dict__.update(app=app, name=name, features=Features(name), tags=set())
+        self.__dict__.update(app=app, name=name, features=Features(name), devices={'pci': Cards(app, name)})
 
     def __str__(self):
         return self.name
@@ -51,6 +67,18 @@ class Qube:
     def klass(self):
         with open('%s/%s/class' % (QUBES, self.name)) as file:
             return file.read().strip()
+
+    @property
+    def tags(self):
+        try:
+            with open('%s/%s/tags' % (QUBES, self.name)) as file:
+                return set(file.read().split())
+        except FileNotFoundError:
+            return set()
+
+    @property
+    def ip(self):
+        return subprocess.check_output(['qvm-prefs', self.name, 'ip'], text=True).strip()
 
     def property_is_default(self, name):
         return not os.path.exists('%s/%s/%s' % (QUBES, self.name, name))
@@ -68,6 +96,9 @@ class Qube:
 
     def __setattr__(self, name, value):
         call('qvm-prefs', self.name, name, '' if value is None else str(value))
+
+    def __delattr__(self, name):
+        call('qvm-prefs', '--default', self.name, name)
 
     def is_running(self):
         return os.path.exists('%s/%s/running' % (QUBES, self.name))
@@ -124,6 +155,9 @@ class Domains(dict):
     def __init__(self, app):
         super().__init__({name: Qube(app, name) for name in sorted(os.listdir(QUBES))})
         self['dom0'] = Dom0(app, 'dom0')
+
+    def __iter__(self):
+        return iter(self.values())
 
 
 class Qubes:

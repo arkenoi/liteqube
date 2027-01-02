@@ -48,9 +48,9 @@ jobs:
       - run: test/packages.sh
 
   salt:
-    name: 1.Base with Salt
+    name: 1.Base and 2.Network with Salt
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
       - name: Get bsdtar, and a proxy where a template expects Qubes' updates proxy

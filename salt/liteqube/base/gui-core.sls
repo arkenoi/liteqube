@@ -16,7 +16,7 @@ files of other qubes are gone:
     - failhard: True
 {% endif %}
 
-{{ files('1.Base', 'gui-core', folder='default.gui') }}
+{{ files('1.Base', 'gui-core', folders=['default.gui']) }}
 
 # After each change apt runs /root/post-install.sh, which switches off what debian-core doesn't need. In gui-core it
 # leaves the GUI agent on, because template.gui-dvm is there

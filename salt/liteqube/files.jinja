@@ -21,10 +21,10 @@
 
 {# files("1.Base", "debian-core"): what 1.Base/default has for debian-core. A file that you put into 1.Base/custom comes
    after them, and instead of one with the same name.
-   folder: another folder of the part. once: files that are only created, and never changed afterwards #}
-{% macro files(part, qube, folder='default', once=[]) %}
+   folders: other folders of the part, the last one wins. once: files that are only created, and never changed afterwards #}
+{% macro files(part, qube, folders=['default'], once=[]) %}
 {% set entries = {} %}
-{% for name in [folder, 'custom'] %}
+{% for name in folders + ['custom'] %}
 {% set source = 'liteqube/release/' ~ part ~ '/' ~ name %}
 {% import_text source ~ '/permissions' as list %}
 {% import_text source ~ '/links' as links %}

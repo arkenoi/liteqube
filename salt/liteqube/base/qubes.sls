@@ -4,7 +4,7 @@
 {{ first_start(lq.VM_CORE, shrink='vm_resize_private "${VM_CORE}" "${PRIVATE_DISK_MB}" ; vm_resize_root "${VM_CORE}" "${ROOT_DISK_MB}"') }}
 
 {{ qube(lq.VM_DVM, lq.VM_DVM_MEMORY, 'qvm.present',
-        [{'class': 'AppVM'}, {'template': lq.VM_CORE}, {'label': lq.COLOR_WORKERS}], prefs=[{'template-for-dispvms': True}]) }}
+        [{'class': 'AppVM'}, {'template': lq.VM_CORE}, {'label': lq.COLOR_WORKERS}], prefs={'template-for-dispvms': True}) }}
 {{ first_start(lq.VM_DVM, disposables=True, shrink='vm_resize_private "${VM_DVM}" "${PRIVATE_DISK_MB}"') }}
 
 {{ qube(lq.VM_XORG, lq.VM_XORG_MEMORY, 'qvm.present',

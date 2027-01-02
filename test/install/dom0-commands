@@ -216,6 +216,7 @@ qvm-prefs)          # [--set|--get|--default] QUBE [PROPERTY [VALUE]]
         printf '%-20s  %s  %s\n' ip D 10.137.0.99
         exit 0
     fi
+    if [ "$2" = ip ] ; then echo 10.137.0.99 ; exit ; fi
     case "$2" in
         audiovm | autostart | kernel | kernelopts | label | maxmem | memory | netvm | provides_network | template | \
         template_for_dispvms | vcpus | virt_mode) ;;
@@ -291,14 +292,22 @@ qvm-pool)           # no LVM here: the installers skip shrinking the disks
     printf 'driver             file-reflink\n'
     ;;
 
-qubes-prefs)        # --quiet --set PROPERTY QUBE, --get, or updatevm
-    [ "$2" != "--set" ] || need "$4"
-    [ "$1" != updatevm ] || echo sys-firewall
+qubes-prefs)        # [--quiet] --set PROPERTY QUBE, [--quiet] --get PROPERTY, or PROPERTY
+    [ "$1" != --quiet ] || shift
+    if [ "$1" = --set ] ; then
+        need "$3"
+        echo "$3" | sudo tee "/qubes.prefs.$2" >/dev/null
+    else
+        [ "$1" != --get ] || shift
+        cat "/qubes.prefs.$1" 2>/dev/null || echo sys-firewall
+    fi
     ;;
 
 qubes-dom0-update)  # [OPTION...] PACKAGE...    Salt looks afterwards whether the packages are there
     if [[ " $* " = *" --action=install "* ]] ; then
-        for WORD in "$@" ; do [[ "${WORD}" = -* ]] || echo "${WORD}" ; done | xargs sudo dnf -q -y install
+        # 2.Network sends dnf through Tor, which doesn't run here
+        for WORD in "$@" ; do [[ "${WORD}" = -* ]] || echo "${WORD}" ; done |
+            xargs sudo dnf -q -y --setopt=proxy= install
     fi
     ;;
 
