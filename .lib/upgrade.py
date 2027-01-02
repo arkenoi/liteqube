@@ -55,7 +55,8 @@ of the qubes-mirage-tor release MIRAGE_TOR_RELEASE names, kept in
 2.Network/files/qubes-tor-<release>.xen and downloaded when it is not there
 (so an installed build of your own is replaced too, unless you put it in the
 release with its sha256). The upgrade never adds the
-image, and never touches the mirage firewall kernel.
+image. The firewall unikernel's image (FW_KERNEL_IMAGE) is replaced in the
+same way, by the build MIRAGE_SHA256 pins. No firewall is restarted.
 Missing packages are installed, a policy rule is added only for a service no
 policy line anywhere can decide yet (includes followed, and rules for every
 service counted when they can be about its qube; those left out are listed at
@@ -129,11 +130,13 @@ def is_config(path):
     return path in CONFIG_FILES or path.startswith(CONFIG_PREFIXES) or path.endswith(CONFIG_SUFFIXES)
 
 # The Tor unikernel (qubes-mirage-tor; 2.Network's USE_MIRAGE_TOR installs it
-# as this dom0 kernel, for core-tor-u). Its image is the one dom0 file outside
-# /etc/qubes-rpc the upgrade may write, and only when it is installed already.
+# as this dom0 kernel, for core-tor-u). Its image and the firewall's are the only dom0 files outside
+# /etc/qubes-rpc the upgrade may write, and only when they are installed already.
 TOR_KERNEL = 'mirage-tor'
 TOR_KERNEL_IMAGE = '/var/lib/qubes/vm-kernels/%s/vmlinuz' % TOR_KERNEL
 TOR_KERNEL_SETTINGS = '2.Network/install.sh'           # its MIRAGE_TOR_SHA256 names the build to install
+# The firewall's unikernel (USE_MIRAGE), in the same way; its MIRAGE_SHA256 names the build
+FW_KERNEL_IMAGE = '/var/lib/qubes/vm-kernels/mirage-firewall/vmlinuz'
 
 # Test hooks: prefixes for paths inside debian-core and in dom0. Always empty
 # in real use; the test harness sets them through a wrapper.
@@ -586,13 +589,13 @@ def classify(target, path):
             return 'skip:policy files are updated rule by rule'
         if path.startswith('/etc/qubes-rpc/policy/'):
             return 'skip:legacy policy file'
-        if path == TOR_KERNEL_IMAGE:
+        if path in (TOR_KERNEL_IMAGE, FW_KERNEL_IMAGE):
             return 'release'
         if path.startswith('/var/lib/qubes/vm-kernels/'):
-            return 'skip:only the Tor unikernel image is upgraded in vm-kernels'
+            return 'skip:only the images of the Tor and firewall unikernels are upgraded in vm-kernels'
         if path.startswith('/etc/yum.repos.d/'):
             return 'skip:dom0 repository settings are left as they are'
-        return 'skip:in dom0 only /etc/qubes-rpc/liteqube.* and the Tor unikernel image are written'
+        return 'skip:in dom0 only /etc/qubes-rpc/liteqube.* and the unikernel images are written'
     if path.startswith('/etc/protect/checksum.'):
         return 'skip:checksums of installation secrets'
     if path.endswith('/home/user/.msmtprc'):
@@ -1127,6 +1130,44 @@ def fetch_tor_kernel(det, qubes, fetch):
     if problem and problem[0] == 'pending':
         pending = {'installed': info.split()[-1], 'pinned': want, 'release': release}
     return None, problem, pending
+
+
+def firewall_kernel(qubes, fetch):
+    """(entry, problem) for the firewall unikernel's image: the build that
+    MIRAGE_SHA256 in 2.Network/install.sh pins, from the download cache or
+    downloaded. Nothing when no image is installed or it is that build.
+    problem is None or (kind, text), as pinned_files gives it."""
+    kind, info = dom0_state(FW_KERNEL_IMAGE)
+    meta = _meta(info) if kind == 'file' else None
+    if meta is None:
+        return None, None
+    try:
+        want, url, release = (_release_setting(TOR_KERNEL_SETTINGS, name) or ''
+                              for name in ('MIRAGE_SHA256', 'MIRAGE_URL', 'MIRAGE_RELEASE'))
+    except ValueError as err:
+        return None, ('notes', '%s; the firewall image is left as it is' % err)
+    want, installed = want.lower(), info.split()[-1]
+    full = '%s/%s/qubes-firewall.xen' % (url, release)
+    if not re.fullmatch(r'[0-9a-f]{64}', want) or not _PIN_URL.fullmatch(full):
+        return None, ('notes', 'MIRAGE_SHA256, MIRAGE_URL and MIRAGE_RELEASE in %s do not name an image; the '
+                               'firewall image is left as it is' % TOR_KERNEL_SETTINGS)
+    if installed == want:
+        return None, None
+    pin = {'url': full, 'sha256': want, 'cache': '2.Network/files/qubes-firewall-%s.xen' % release}
+    what = 'the firewall image (installed sha256 %s, pinned %s)' % (installed, want)
+    datas, problem = pinned_files([pin], what, fetch, VM['UPDATE'] in qubes)
+    if problem:
+        return None, problem
+    return {'type': 'file', 'sha256': want, 'size': len(datas[0]),
+            'data': base64.b64encode(datas[0]).decode(), 'module': '2.Network', 'payload': 'files',
+            'target': 'dom0', 'path': FW_KERNEL_IMAGE, 'mode': meta[0], 'owner': meta[1], 'group': meta[2],
+            'src': os.path.join(RELEASE, pin['cache']), 'cls': classify('dom0', FW_KERNEL_IMAGE),
+            'installed_sha256': installed, 'url': full}, None
+
+
+def firewall_restart_note():
+    return ('A running %s keeps the image it started with, and the upgrade does not restart it. Every qube behind it '
+            'is without network while it restarts, so the simplest way is to reboot.' % VM['FW_NET'])
 
 
 def _pinned_in_place(state, pin):
@@ -1683,6 +1724,7 @@ def cmd_plan(state_path, fetch=False):
         signal.signal(sig, _exit)
     try:
         fetched, kernel_problem, kernel_pending = fetch_tor_kernel(det, qubes, fetch)
+        firewall, firewall_problem = firewall_kernel(qubes, fetch)
         extras = plan_extras(det, qubes, fetch)
     finally:
         stop_update()
@@ -1694,6 +1736,10 @@ def cmd_plan(state_path, fetch=False):
         note = None     # it says why instead
     if note:
         notes.append(note)
+    if firewall:
+        entries.append(firewall)
+    if firewall_problem:
+        extras[firewall_problem[0]].append(firewall_problem[1])
     entries += extras['entries']
     usable = [e for e in entries if not e['cls'].startswith('skip')]
     cstates = core_states(sorted(e['path'] for e in usable if e['target'] == 'debian-core'))
@@ -1779,12 +1825,15 @@ def cmd_plan(state_path, fetch=False):
         tor_kernel = {'qubes': det['tor_kernel_qubes'], 'src': kernel['label'], 'downloaded': kernel['downloaded'],
                       'old_sha256': kernel['installed_sha256'], 'old_size': kernel['installed_size'],
                       'new_sha256': kernel['sha256'], 'new_size': kernel['size']}
+    firewall_plan = None
+    if firewall and any(a is firewall for a in actions):
+        firewall_plan = {key: firewall[key] for key in ('installed_sha256', 'sha256', 'url')}
     state['plan'] = {
         'files': actions, 'skipped': skipped, 'kept': kept,
         'notes': notes + extra_notes + pkg_notes + det['notes'],
         'bins': bins, 'policy': policy, 'features': features, 'prefs': prefs,
         'packages': packages, 'post': post, 'diff': diff_path, 'tor_kernel': tor_kernel,
-        'tor_kernel_pending': kernel_pending,
+        'tor_kernel_pending': kernel_pending, 'firewall_kernel': firewall_plan,
         'extras': {'p11kit': extras['p11kit'], 'og_user': extras['og_user'], 'pending': extras['pending']},
     }
     save_state(state_path, state)
@@ -1896,6 +1945,14 @@ def print_plan(plan):
     if tkp:
         print('Tor unikernel image %s, sha256 %s: to be replaced by release %s, sha256 %s, once the upgrade has '
               'downloaded it' % (TOR_KERNEL_IMAGE, tkp['installed'], tkp['release'], tkp['pinned']))
+    fw = plan.get('firewall_kernel')
+    if fw:
+        print('FIREWALL image %s, the kernel of %s:' % (FW_KERNEL_IMAGE, VM['FW_NET']))
+        print('  installed  sha256 %s' % fw['installed_sha256'])
+        print('  pinned     sha256 %s  (%s)' % (fw['sha256'], fw['url']))
+        print('  It is the build MIRAGE_SHA256 in 2.Network/install.sh pins; any installed build that differs, your '
+              'own too, is replaced. --rollback brings the installed one back, without network, too.')
+        print('  ' + firewall_restart_note())
     print('then run in debian-core: ' + ', '.join(plan['post'] + ['/root/post-install.sh']))
     kept_bins = [b for b in plan['bins'] if b['action'] == 'keep']
     if plan['kept'] or kept_bins or pol['kept'] or pol['missing']:
@@ -2069,6 +2126,8 @@ def cmd_apply(state_path):
     print('Applied.')
     if plan.get('tor_kernel'):
         print('Note: the Tor unikernel image is replaced. ' + tor_kernel_restart_note(*tor_kernel_now()))
+    if plan.get('firewall_kernel'):
+        print('Note: the FIREWALL image is replaced. ' + firewall_restart_note())
     return 0
 
 
@@ -2306,10 +2365,12 @@ def cmd_rollback(pre_dir, post_dir, apply, force):
     failed = apply_rollback(actions, os.path.join(pre_dir, 'files'))
     for text in failed:
         print('FAILED: ' + text)
-    image = dom0_path(TOR_KERNEL_IMAGE)
-    if any(act[0] == 'file' and act[1] == image and not any(f.startswith(act[-1] + ' (') for f in failed)
-           for act in actions):
+    restored = [act[1] for act in actions
+                if act[0] == 'file' and not any(f.startswith(act[-1] + ' (') for f in failed)]
+    if dom0_path(TOR_KERNEL_IMAGE) in restored:
         print('Note: the Tor unikernel image is restored. ' + tor_kernel_restart_note(*tor_kernel_now()))
+    if dom0_path(FW_KERNEL_IMAGE) in restored:
+        print('Note: the FIREWALL image is restored. ' + firewall_restart_note())
     return 4 if failed else 0
 
 
