@@ -45,6 +45,7 @@ push_files "dom0"
 setup_permissions "${VM_CORE}"
 setup_permissions "${VM_XORG}"
 setup_permissions "${VM_KEYS}"
+add_permission "ConfirmServer" "${VM_KEYS}" "dom0" "allow"
 setup_permissions "${VM_DVM}" "xorg"
 
 [ -x /bin/zenity ] || sudo qubes-dom0-update -y --console --show-output zenity

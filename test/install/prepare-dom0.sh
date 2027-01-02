@@ -71,4 +71,11 @@ mkdir -p 5.Storage/files/open-iscsi/nodes/target
 echo "node.name = target" > 5.Storage/files/open-iscsi/nodes/target/default
 chown -R user:user 5.Storage/files
 echo "not an example any more" | tee -a 4.VPN/files.ssh/id_rsa >> 4.VPN/files.ovpn/server.zip
-sed -i 's/A\{64\}/BBBB/ ; s/\(your\|another\)\.address@/somebody@/g' 4.VPN/files.ssh/id_rsa 9.Mail/settings-installer.sh
+sed -i 's/A\{64\}/BBBB/' 4.VPN/files.ssh/id_rsa
+mkdir -p /home/user/.config
+cat > /home/user/.config/liteqube.conf <<'END'
+QUBES_ALLOWED_TO_PRINT="personal"
+RECEIVER_1="test pop.example.org 995 POP3SSL somebody@example.org"
+SENDER_1="test smtp.example.org 465 somebody@example.org somebody@example.org"
+END
+chown -R user:user /home/user/.config

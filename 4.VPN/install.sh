@@ -1,8 +1,8 @@
 #!/bin/bash
 
 
-. ../.lib/lib.sh
 . ./settings-installer.sh
+. ../.lib/lib.sh
 set -e
 #set -x
 

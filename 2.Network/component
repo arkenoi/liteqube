@@ -7,7 +7,7 @@ component_check()
 {
     OLD_NET="$(setting SYS_NET install.sh)"
     if ! vm_exists "${OLD_NET}" ; then
-        problem "There is no ${OLD_NET} to take the network devices from. Set SYS_NET in 2.Network/install.sh"
+        problem "There is no ${OLD_NET} to take the network devices from. Set SYS_NET in ~/.config/liteqube.conf"
     elif ! has_pci_device "${OLD_NET}" ; then
         problem "${OLD_NET} has no network device to hand over to ${VM_NET}"
     fi
