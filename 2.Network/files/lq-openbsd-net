@@ -1,0 +1,288 @@
+#!/bin/bash
+# lq-openbsd-net: run in dom0. Lets the OpenBSD network qube (core-net-bsd, made by
+# 2.Network/install-openbsd-net.sh) stand in for the Linux core-net, and back.
+#
+#   lq-openbsd-net status            who holds the network, and is it up
+#   lq-openbsd-net try [MINUTES]     switch to core-net-bsd as a trial. It goes back to
+#                                    core-net by itself after MINUTES (15), at once when
+#                                    core-net-bsd gets no connection, before a suspend,
+#                                    and after a restart of dom0
+#   lq-openbsd-net keep              end the trial and stay with core-net-bsd
+#   lq-openbsd-net rollback          back to core-net
+#
+# core-net itself is not changed: it keeps its devices, and only its autostart is
+# turned off by keep. OpenBSD cannot suspend as a Qubes guest (its Xen driver has
+# "Not implemented yet" there), so while core-net-bsd is in use it is shut down before
+# dom0 suspends and started again after.
+#
+# EXPERIMENTAL.
+
+VM="core-net-bsd"
+OLD="core-net"
+TOR="core-tor"
+WAIT="${LQ_WAIT:-240}"      # seconds core-net-bsd may take to get a connection
+STATE="${LQ_STATE:-/var/lib/qubes/lq-openbsd-net}"
+UNITS="${LQ_UNITS:-/etc/systemd/system}"
+POLICY="${LQ_POLICY_DIR:-/etc/qubes/policy.d}/30-lq-openbsd-net.policy"
+SELF="$(realpath -- "${BASH_SOURCE[0]}")"
+COPY="${STATE}/lq-openbsd-net"
+U_BACK="lq-openbsd-net-back"        # the trial's end, a timer
+U_BOOT="lq-openbsd-net-boot"        # back after a restart of dom0
+U_SLEEP="lq-openbsd-net-sleep"      # suspend and resume
+
+say() { echo "lq-openbsd-net: $*" || true ; }
+die() { echo "lq-openbsd-net: $*" >&2 ; exit 1 ; }
+exists() { qvm-check --quiet "${1}" >/dev/null 2>&1 ; }
+running() { qvm-check --quiet --running "${1}" >/dev/null 2>&1 ; }
+clients_of() { qvm-ls --raw-data --fields NAME,NETVM | awk -F'|' -v n="${1}" '$2 == n { print $1 }' ; }
+# a mirage firewall's uplink stays dead when its netvm changes under it: restart it
+is_mirage() { case "$(qvm-prefs --get "${1}" kernel 2>/dev/null)" in *mirage*) return 0 ;; *) return 1 ;; esac ; }
+stop_vm()
+{
+    running "${1}" || return 0
+    timeout 90 qvm-shutdown --quiet --wait --force "${1}" </dev/null || timeout 60 qvm-kill --quiet "${1}" </dev/null
+    ! running "${1}"
+}
+start_vm() { running "${1}" || timeout 300 qvm-start --quiet "${1}" </dev/null ; }
+# Its network cards. --assignments lists those of every qube, whatever name it gets, as
+# "*core-net (required), *sys-net (required)": only lines with this one's name count
+devices_of()
+{
+    { qvm-pci list "${1}" ; qvm-pci list --assignments "${1}" ; } 2>/dev/null \
+        | awk -v q="${1}" '$1 ~ /^dom0:/ {
+            n = split($0, w, /[ ,]+/)
+            for (i = 2 ; i <= n ; i++) if (w[i] == q || w[i] == "*" q) { print $1 ; next } }' | sort -u
+}
+notify() { /etc/qubes-rpc/liteqube.Message "${1}" >/dev/null 2>&1 || true ; }
+
+net_status()
+{
+    timeout 25 qvm-run --no-autostart --no-gui --pass-io --service "${VM}" liteqube.NetStatus </dev/null 2>/dev/null \
+        | head -c 300 | tr -cd '[:print:]'
+}
+
+wait_connected()
+{
+    local end=$((SECONDS + WAIT)) s=""
+    while [ "${SECONDS}" -lt "${end}" ] ; do
+        s="$(net_status)"
+        case "${s}" in *"link=up"*"internet=yes"*) say "${VM}: ${s}" ; return 0 ;; esac
+        running "${VM}" || { say "${VM} is not running" ; return 1 ; }
+        sleep 5
+    done
+    say "${VM}: no connection after ${WAIT} s (${s:-no answer})"
+    return 1
+}
+
+# Take clients off their netvm. Running mirage firewalls are shut down, and noted.
+detach()
+{
+    local c
+    for c in $(cat "${STATE}/clients") ; do
+        exists "${c}" || continue
+        if running "${c}" && is_mirage "${c}" ; then
+            grep -qx "${c}" "${STATE}/restart" 2>/dev/null || echo "${c}" | sudo tee -a "${STATE}/restart" >/dev/null
+            stop_vm "${c}" || return 1
+        fi
+        qvm-prefs --quiet --set "${c}" netvm '' || return 1
+    done
+}
+attach() # NETVM
+{
+    local c rc=0
+    for c in $(cat "${STATE}/clients" 2>/dev/null) ; do
+        exists "${c}" || continue
+        qvm-prefs --quiet --set "${c}" netvm "${1}" || rc=1
+    done
+    for c in $(cat "${STATE}/restart" 2>/dev/null) ; do
+        start_vm "${c}" || rc=1
+    done
+    [ "${rc}" -ne 0 ] || forget clients restart
+    return "${rc}"
+}
+forget() # NAME...: these notes in STATE
+{
+    local n
+    for n in "$@" ; do sudo rm -f "${STATE:?}/${n:?}" ; done
+}
+
+unit_on() # NAME, text on stdin
+{
+    sudo tee "${UNITS}/${1}.service" >/dev/null && sudo systemctl daemon-reload && sudo systemctl enable --quiet "${1}.service"
+}
+unit_off()
+{
+    local u="${1:?}"
+    [ -e "${UNITS:?}/${u:?}.service" ] || return 0
+    sudo systemctl disable --quiet "${u:?}.service" 2>/dev/null
+    sudo rm -f "${UNITS:?}/${u:?}.service"
+    sudo systemctl daemon-reload
+}
+# stopping the timer does not stop the rollback it has started
+timer_off() { sudo systemctl stop "${U_BACK}.timer" 2>/dev/null ; sudo systemctl reset-failed "${U_BACK}.service" 2>/dev/null ; true ; }
+
+# core-tor asks core-net by name at its start: while core-net-bsd is in use, it answers
+policy_on()
+{
+    printf '%s\n' "# written by lq-openbsd-net, removed by its rollback" \
+        "liteqube.WifiRequestAP	*	${TOR}	${OLD}	allow target=${VM}" | sudo tee "${POLICY}.new" >/dev/null \
+        && sudo mv -f "${POLICY}.new" "${POLICY}"
+}
+
+back()
+{
+    say "back to ${OLD}"
+    # what still hangs on core-net-bsd, besides what is noted
+    { cat "${STATE}/clients" 2>/dev/null ; clients_of "${VM}" ; } | sort -u | sudo tee "${STATE}/clients.new" >/dev/null
+    sudo mv -f "${STATE}/clients.new" "${STATE}/clients"
+    sudo rm -f "${POLICY:?}"
+    forget asleep
+    detach
+    stop_vm "${VM}" || say "${VM} would not stop"
+    qvm-prefs --quiet --set "${VM}" autostart False
+    qvm-prefs --quiet --set "${OLD}" autostart True
+    local i ok=""
+    for i in 1 2 3 ; do
+        if start_vm "${OLD}" ; then ok=1 ; break ; fi
+        say "${OLD} did not start (${i} of 3)" ; sleep 10
+    done
+    attach "${OLD}" || ok=""
+    unit_off "${U_SLEEP}"
+    if [ -n "${ok}" ] ; then
+        unit_off "${U_BOOT}"
+        timer_off
+        forget trial
+        notify "Network: back to ${OLD}"
+        say "done: ${OLD} has the network again"
+        return 0
+    fi
+    notify "Network: going back to ${OLD} failed"
+    say "NOT complete: run lq-openbsd-net rollback again"
+    return 1
+}
+
+cmd_try()
+{
+    local min="${1:-15}" d devs clients
+    [[ "${min}" =~ ^[1-9][0-9]{0,3}$ ]] || die "try MINUTES"
+    exists "${VM}" || die "there is no ${VM}: run 2.Network/install-openbsd-net.sh first"
+    exists "${OLD}" || die "there is no ${OLD}"
+    [ ! -e "${STATE}/clients" ] || die "an earlier switch did not finish: lq-openbsd-net rollback first"
+    ! running "${VM}" || die "${VM} is running already: keep, or rollback"
+    clients="$(clients_of "${OLD}")"
+    [ -n "${clients}" ] || die "no qube uses ${OLD} as its netvm"
+    devs="$(devices_of "${OLD}")"
+    [ -n "${devs}" ] || die "${OLD} has no network card"
+    for d in ${devs} ; do
+        devices_of "${VM}" | grep -qxF "${d}" && continue
+        say "assigning ${d} to ${VM} as well"
+        if qvm-pci assign --help >/dev/null 2>&1 ; then
+            qvm-pci assign --required --option no-strict-reset=true "${VM}" "${d}" || die "could not assign ${d}: nothing changed"
+        else
+            qvm-pci attach --persistent --option no-strict-reset=true "${VM}" "${d}" || die "could not assign ${d}: nothing changed"
+        fi
+    done
+
+    sudo mkdir -p "${STATE}" || die "no ${STATE}"
+    [ "${SELF}" = "${COPY}" ] || sudo install -m 0755 "${SELF}" "${COPY}" || die "could not copy this script"
+    # both ways back stand before the first qube loses its network
+    printf '%s\n' "[Unit]" "Description=Back to ${OLD} after a restart during a trial of ${VM}" \
+        "After=qubesd.service" "Before=qubes-vm@${OLD}.service $(for c in ${clients} ; do printf 'qubes-vm@%s.service ' "${c}" ; done)" \
+        "[Service]" "Type=oneshot" "ExecStart=/bin/bash ${COPY} rollback" "[Install]" "WantedBy=multi-user.target" \
+        | unit_on "${U_BOOT}" || die "could not set up the way back: nothing changed"
+    timer_off
+    if ! sudo systemd-run --quiet --unit="${U_BACK}" --on-active="${min}m" /bin/bash "${COPY}" rollback ; then
+        unit_off "${U_BOOT}" ; die "could not set the timer: nothing changed"
+    fi
+    date '+%F %T' | sudo tee "${STATE}/trial" >/dev/null
+
+    trap '' HUP PIPE
+    trap 'say interrupted ; trap "" INT TERM ; back ; exit 1' INT TERM
+    echo "${clients}" | sudo tee "${STATE}/clients" >/dev/null
+    forget restart
+    say "moving $(echo ${clients}) from ${OLD} to ${VM}"
+    if detach && stop_vm "${OLD}" && start_vm "${VM}" && policy_on && wait_connected && attach "${VM}" ; then
+        sleep_hook || say "no suspend hook: do not suspend during the trial"
+        trap - INT TERM
+        notify "Network: ${VM} for ${min} minutes"
+        say "${VM} has the network. Back to ${OLD} ${min} minutes from the start, unless: lq-openbsd-net keep"
+        return 0
+    fi
+    trap '' INT TERM
+    say "that failed"
+    back
+    return 1
+}
+
+sleep_hook()
+{
+    printf '%s\n' "[Unit]" "Description=${VM} down before suspend, up again after" \
+        "Before=sleep.target qubes-suspend.service" "StopWhenUnneeded=yes" \
+        "[Service]" "Type=oneshot" "RemainAfterExit=yes" "TimeoutStartSec=400" "TimeoutStopSec=900" \
+        "ExecStart=/bin/bash ${COPY} sleep-pre" "ExecStop=/bin/bash ${COPY} sleep-post" \
+        "[Install]" "WantedBy=sleep.target" | unit_on "${U_SLEEP}"
+}
+
+cmd_keep()
+{
+    [ -e "${STATE}/trial" ] || die "no trial is under way"
+    [ ! -e "${STATE}/clients" ] || die "the switch did not finish: lq-openbsd-net rollback"
+    running "${VM}" || die "${VM} is not running: lq-openbsd-net rollback"
+    timer_off
+    qvm-prefs --quiet --set "${OLD}" autostart False && qvm-prefs --quiet --set "${VM}" autostart True \
+        || die "autostart could not be moved: lq-openbsd-net rollback"
+    unit_off "${U_BOOT}"
+    forget trial
+    say "${VM} stays, also after a restart of dom0"
+}
+
+# Before dom0 suspends. The unit is gone after a rollback, which is fine: nothing to resume.
+cmd_sleep_pre()
+{
+    if [ -e "${STATE}/trial" ] ; then back ; return ; fi
+    running "${VM}" || return 0
+    clients_of "${VM}" | sudo tee "${STATE}/clients" >/dev/null
+    sudo touch "${STATE}/asleep"
+    detach
+    stop_vm "${VM}"
+}
+cmd_sleep_post()
+{
+    local i
+    [ -e "${STATE}/asleep" ] || return 0
+    forget asleep
+    for i in 1 2 3 ; do start_vm "${VM}" && break ; sleep 10 ; done
+    if running "${VM}" && attach "${VM}" ; then return 0 ; fi
+    back
+}
+
+cmd_status()
+{
+    local q
+    for q in "${OLD}" "${VM}" ; do
+        exists "${q}" || { echo "${q}: not there" ; continue ; }
+        echo "${q}: $(running "${q}" && echo running || echo halted), memory $(qvm-prefs --get "${q}" memory), autostart $(qvm-prefs --get "${q}" autostart), netvm of: $(echo $(clients_of "${q}"))"
+    done
+    if running "${VM}" ; then echo "${VM} says: $(net_status)" ; fi
+    if [ -e "${STATE}/trial" ] ; then
+        echo "trial since $(cat "${STATE}/trial"); way back: $(systemctl list-timers --no-legend "${U_BACK}.timer" 2>/dev/null | head -1)"
+    fi
+    [ ! -e "${STATE}/clients" ] || echo "a switch did not finish: lq-openbsd-net rollback"
+}
+
+lock()
+{
+    sudo mkdir -p "${STATE}"
+    sudo touch "${STATE}/lock" && sudo chmod 0666 "${STATE}/lock" && exec 9>>"${STATE}/lock" || die "no lock"
+    flock -w "${1}" 9 || die "another lq-openbsd-net is at work"
+}
+
+case "${1:-}" in
+    status) cmd_status ;;
+    try) lock 1 ; cmd_try "${2:-}" ;;
+    keep) lock 1 ; cmd_keep ;;
+    rollback) lock 600 ; trap '' INT TERM HUP PIPE ; back ;;
+    sleep-pre) lock 300 ; cmd_sleep_pre ;;
+    sleep-post) lock 300 ; cmd_sleep_post ;;
+    *) sed -n '2,20s/^# \{0,1\}//p' "${SELF}" ; exit 1 ;;
+esac

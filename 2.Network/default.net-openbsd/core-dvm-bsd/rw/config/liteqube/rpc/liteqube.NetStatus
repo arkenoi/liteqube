@@ -1,0 +1,10 @@
+#!/bin/sh
+# One line for dom0: which card has the default route, its address, and whether a
+# name resolves and answers. No network name.
+PATH=/bin:/usr/bin:/sbin:/usr/sbin
+IF="$(route -n get -inet default 2>/dev/null | awk '$1 == "interface:" { print $2 ; exit }')"
+[ -n "${IF}" ] || { echo "link=down" ; exit 0 ; }
+A="$(ifconfig "${IF}" | awk '$1 == "inet" { print $2 ; exit }')"
+[ -n "${A}" ] || { echo "link=down card=${IF}" ; exit 0 ; }
+if nc -z -w 5 www.qubes-os.org 443 >/dev/null 2>&1 ; then NET=yes ; else NET=no ; fi
+echo "link=up card=${IF} address=${A} internet=${NET} clients=$(ls /var/run/qubes-vif 2>/dev/null | wc -l | tr -d ' ')"

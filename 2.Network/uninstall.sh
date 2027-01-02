@@ -12,6 +12,12 @@ VM_TOR_U="${VM_TOR_U:-core-tor-u}"
 #sudo cp ./qubes-dom0.repo /etc/yum.repos.d
 #sudo vi /etc/yum.repos.d/qubes-templates.repo
 
+# core-net-bsd (install-openbsd-net.sh): back to core-net first, then away with it
+if vm_exists core-net-bsd ; then
+    [ ! -x ~/bin/lq-openbsd-net ] || ~/bin/lq-openbsd-net rollback
+    ./install-openbsd-net.sh remove
+fi
+
 qvm-shutdown --quiet --wait --force "${VM_UPDATE}"
 qvm-shutdown --quiet --wait --force "${VM_FW_TOR}" 2>/dev/null
 qvm-shutdown --quiet --wait --force "${VM_TOR_U}" 2>/dev/null

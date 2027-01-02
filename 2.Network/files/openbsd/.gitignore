@@ -1,0 +1,4 @@
+# The OpenBSD template, downloaded by install-openbsd-net.sh
+*.rpm
+*.rpm.lq-tmp
+*.tgz

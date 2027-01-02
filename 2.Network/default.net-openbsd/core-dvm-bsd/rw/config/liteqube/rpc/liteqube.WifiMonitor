@@ -1,0 +1,4 @@
+#!/bin/sh
+# Report the WiFi state to dom0 again, whether it changed or not
+touch /var/run/liteqube/report
+exit 0
