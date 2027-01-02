@@ -19,7 +19,8 @@ all packages are up to date:
     - failhard: True
 {% endif %}
 
-{{ files('1.Base', 'debian-core') }}
+# The list for apt is only set once, because 2.Network replaces it by one with onion addresses
+{{ files('1.Base', 'debian-core', once=[] if lq.new else ['/etc/apt/sources.list']) }}
 
 {% for name in [lq.VM_CORE, lq.VM_DVM, lq.VM_XORG, lq.VM_KEYS] %}
 name {{ name }}:
@@ -28,11 +29,13 @@ name {{ name }}:
     - text: "127.0.1.1       {{ name }}"
 {% endfor %}
 
+{% if lq.new %}
 # Qubes' own list of its repositories stays, with those for testing switched on
 /etc/apt/sources.list.d/qubes-r4.list:
   file.uncomment:
     - regex: deb .*https:.*testing main
     - backup: False
+{% endif %}
 
 qubes:
   group.present:
@@ -45,9 +48,7 @@ qubes:
 
 packages that debian-core needs:
   pkg.installed:
-    - pkgs: [socat, stterm, fonts-terminus-otb, kmod, localepurge, parted, qubes-vm-dependencies, netcat-openbsd,
-             openssh-client, ca-certificates, x11-utils, dbus-user-session, qubes-core-agent-passwordless-root,
-             {{ lq.DEFAULT_EDITOR_PKG }}]
+    - pkgs: {{ (lq.CORE_PACKAGES ~ ' ' ~ lq.DEFAULT_EDITOR_PKG).split() }}
     - failhard: True
 
 # Only once: later on, another part of Liteqube or you may need one of them

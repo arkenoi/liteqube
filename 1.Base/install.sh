@@ -4,10 +4,20 @@
 # Package to install in template vm for text editing (full vim pulls ~40Mb of runtime files)
 DEFAULT_EDITOR_PKG="vim-tiny"
 
+# Memory of the new qubes in MB
+VM_CORE_MEMORY=1024
+VM_DVM_MEMORY=512
+VM_XORG_MEMORY=512
+VM_KEYS_MEMORY=160
+
 
 #########################################################################
 #       Do not edit code below unless you know what you are doing       #
 #########################################################################
+
+# salt/ uses these two and the files packages-removed and rules as well
+DOM0_PACKAGES="zenity parted gdisk e2fsprogs"
+CORE_PACKAGES="socat stterm fonts-terminus-otb kmod localepurge parted qubes-vm-dependencies netcat-openbsd openssh-client ca-certificates x11-utils dbus-user-session qubes-core-agent-passwordless-root"
 
 # dom0 changes:
 # installs $VN_BASE template if missing
@@ -38,17 +48,15 @@ else
 fi
 
 
-vm_configure ${VM_CORE} 'pvh' 1024 '' ''
+vm_configure ${VM_CORE} 'pvh' ${VM_CORE_MEMORY} '' ''
 
 message "CONFIGURING ${YELLOW}dom0"
 push_files "dom0"
-setup_permissions "${VM_CORE}"
-setup_permissions "${VM_XORG}"
-setup_permissions "${VM_KEYS}"
-add_permission "ConfirmServer" "${VM_KEYS}" "dom0" "allow"
-setup_permissions "${VM_DVM}" "xorg"
+add_rules rules
 
-[ -x /bin/zenity ] || sudo qubes-dom0-update -y --console --show-output zenity
+for PACKAGE in ${DOM0_PACKAGES} ; do
+    rpm --quiet -q "${PACKAGE}" || sudo qubes-dom0-update -y --console --show-output "${PACKAGE}"
+done
 dom0_command lq-xterm
 dom0_command lq-addkey
 
@@ -82,9 +90,7 @@ qvm-start --quiet --skip-if-running "${VM_CORE}"
 push_command "${VM_CORE}" "mount / -o rw,remount"
 
 message "FILTERING PACKAGES INSTALLED IN ${YELLOW}${VM_CORE}"
-install_packages ${VM_CORE} socat stterm fonts-terminus-otb kmod localepurge parted qubes-vm-dependencies \
-			     netcat-openbsd openssh-client ca-certificates x11-utils dbus-user-session \
-			     qubes-core-agent-passwordless-root
+install_packages ${VM_CORE} ${CORE_PACKAGES}
 
 push_command "${VM_CORE}" "apt-get -q -y remove $(xargs < packages-removed)"
 
@@ -104,12 +110,6 @@ push_command "${VM_CORE}" "systemctl enable liteqube-vm-template >/dev/null 2>&1
 
 message "STOPPING ${YELLOW}${VM_CORE}"
 qvm-shutdown --quiet --wait --force "${VM_CORE}"
-
-
-message "INSTALLING PARTED AND GDISK TOOLS IN ${YELLOW}dom0"
-[ -x /usr/sbin/parted ] || sudo qubes-dom0-update -y --console --show-output parted
-[ -x /usr/sbin/gdisk ] || sudo qubes-dom0-update -y --console --show-output gdisk
-[ -x /usr/sbin/e2fsck ] || sudo qubes-dom0-update -y --console --show-output e2fsprogs
 
 
 if [ x"${VM_CORE_CREATED}" = x"true" ] ; then
@@ -136,7 +136,7 @@ else
     VM_DVM_CREATED="false"
 fi
 
-vm_configure ${VM_DVM} 'pvh' 512 '' ''
+vm_configure ${VM_DVM} 'pvh' ${VM_DVM_MEMORY} '' ''
 qvm-prefs --quiet "${VM_DVM}" template_for_dispvms True
 qvm-start --quiet --skip-if-running "${VM_DVM}" || true
 
@@ -156,7 +156,7 @@ else
     message "VM ${YELLOW}${VM_XORG}${PREFIX} ALREADY EXISTS"
 fi
 
-vm_configure ${VM_XORG} 'pvh' 512 '' ''
+vm_configure ${VM_XORG} 'pvh' ${VM_XORG_MEMORY} '' ''
 
 if ! vm_exists "${VM_KEYS}" ; then
     message "CREATING ${YELLOW}${VM_KEYS}"
@@ -168,7 +168,7 @@ else
 fi
 
 
-vm_configure ${VM_KEYS} 'pvh' 160 '' ''
+vm_configure ${VM_KEYS} 'pvh' ${VM_KEYS_MEMORY} '' ''
 qvm-start --quiet --skip-if-running "${VM_KEYS}"
 sleep 3
 push_command "${VM_KEYS}" "rm -rf /rw/QUARANTINE"

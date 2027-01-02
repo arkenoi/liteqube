@@ -3,8 +3,8 @@
 
 {{ first_start(lq.VM_GUI) }}
 
-{{ qube(lq.VM_GUI_DVM, 300, 'qvm.present', [{'class': 'AppVM'}, {'template': lq.VM_GUI}, {'label': lq.COLOR_WORKERS}],
-        prefs=[{'template-for-dispvms': True}]) }}
+{{ qube(lq.VM_GUI_DVM, lq.VM_GUI_DVM_MEMORY, 'qvm.present',
+        [{'class': 'AppVM'}, {'template': lq.VM_GUI}, {'label': lq.COLOR_WORKERS}], prefs=[{'template-for-dispvms': True}]) }}
 {{ first_start(lq.VM_GUI_DVM, disposables=True) }}
 
 {% if lq.TERMINALS_READY != '0' %}

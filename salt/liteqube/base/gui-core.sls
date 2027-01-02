@@ -18,16 +18,11 @@ files of other qubes are gone:
 
 {{ files('1.Base', 'gui-core', folder='default.gui') }}
 
-{% if lq.new %}
-list of packages is up to date:
-  module.run:
-    - pkg.refresh_db: []
-{% endif %}
-
 # After each change apt runs /root/post-install.sh, which switches off what debian-core doesn't need. In gui-core it
 # leaves the GUI agent on, because template.gui-dvm is there
 xterm:
-  pkg.installed: []
+  pkg.installed:
+    - refresh: {{ lq.new }}
 
 qubes-gui-agent:
   service.enabled: []

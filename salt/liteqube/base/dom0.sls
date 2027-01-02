@@ -4,16 +4,12 @@
 
 packages for dom0:
   pkg.installed:
-    - pkgs: [zenity, parted, gdisk, e2fsprogs]
+    - pkgs: {{ lq.DOM0_PACKAGES.split() }}
 
 # The policy file collects the rules of all parts, so it must not be overwritten
 {{ files('1.Base', 'dom0', once=[lq.LQ_POLICYFILE]) }}
 
-{{ rules(lq.VM_CORE) }}
-{{ rules(lq.VM_XORG) }}
-{{ rules(lq.VM_KEYS, [('ConfirmServer', 'dom0')]) }}
-{{ rules(lq.VM_DVM, [('SplitXorg', lq.VM_XORG)]) }}
-{{ rules(lq.VM_GUI) }}
+{{ rules('1.Base') }}
 
 /home/{{ lq.user }}/bin:
   file.directory:
@@ -32,4 +28,4 @@ packages for dom0:
 {{ lq.VM_BASE }}:
   qvm.template_installed: []
 
-{{ qube(lq.VM_CORE, 1024, 'qvm.clone', [{'source': lq.VM_BASE}]) }}
+{{ qube(lq.VM_CORE, lq.VM_CORE_MEMORY, 'qvm.clone', [{'source': lq.VM_BASE}]) }}

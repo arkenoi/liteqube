@@ -16,7 +16,7 @@ Your settings come from `~/.config/liteqube.conf`, as with `./install.sh`, and y
 ### What is where
 
 - `install.sh` copies this folder and the files of `1.Base` to `/srv`, where Salt looks for them, and runs the five
-  steps. The states take files, permissions and settings from there, so both ways of installing share one source.
+  steps.
 - `liteqube/base/` has the steps. 1: dom0, and the template debian-core. 2: inside debian-core. 3: the qubes, and the
   template gui-core. 4: inside gui-core. 5: the disposables for windows.
 - `liteqube/files.jinja` turns a part's `default` and `custom` folders into states, `liteqube/qubes.jinja` does that for
@@ -24,6 +24,22 @@ Your settings come from `~/.config/liteqube.conf`, as with `./install.sh`, and y
 - `pillar/settings.sls` reads the settings. Only dom0 and the two templates get them.
 
 To see what would change, without changing it: `sudo qubesctl state.apply liteqube.base.dom0 test=True`.
+
+### One place for everything
+
+Both ways of installing read the same things, so a change for one is a change for both:
+
+| What | Where |
+|---|---|
+| settings, memory of the qubes, packages to install | top of `1.Base/install.sh` and `install-gui.sh`, and `.lib/lib.sh` |
+| your settings | `~/.config/liteqube.conf` |
+| packages to remove | `1.Base/packages-removed` |
+| files, their owners and modes | `1.Base/default*`, and `permissions` in there |
+| your files | `1.Base/custom` |
+| policy rules in dom0 | `1.Base/rules` |
+
+Only the order of the steps, and which qube is based on which, is written down twice. The rehearsal on GitHub compares
+what both make, for every change.
 
 ### What is not Salt's own
 

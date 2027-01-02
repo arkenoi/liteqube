@@ -6,6 +6,8 @@ password of a VPN doesn't reach a qube whose states don't use it."""
 import grp
 import pathlib
 import re
+import shlex
+import string
 
 import qubesadmin
 
@@ -16,6 +18,12 @@ FILES = ['.lib/lib.sh', '1.Base/install.sh', '1.Base/install-gui.sh']
 def read(path):
     """Lines like NAME="value", as the function setting() in lib.sh reads them. Not those with a $ in them"""
     return dict(re.findall(r'''^([A-Z][A-Z0-9_]*)=["']?([^"'$\n]*)["']?$''', path.read_text(), re.M))
+
+
+def rules(part, settings):
+    """The policy rules of a part, as add_rules() in lib.sh reads them: [[SERVICE, FROM, TO, PERMISSION], ...]"""
+    text = string.Template((RELEASE / part / 'rules').read_text()).substitute(settings)
+    return [shlex.split(line) for line in text.splitlines() if line and not line.startswith('#')]
 
 
 def run():
@@ -31,6 +39,8 @@ def run():
     minion = __opts__['id']
     if minion not in ('dom0', settings['VM_CORE'], settings['VM_GUI']):
         return {}
+    if minion == 'dom0':
+        settings['rules'] = {'1.Base': rules('1.Base', settings)}
     settings['user'] = user
     qube = qubesadmin.Qubes().domains[minion]
     settings['new'] = bool(qube.features.get('liteqube-new'))

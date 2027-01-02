@@ -98,13 +98,13 @@ smaller disks for {{ name }}:
       - liteqube-new
 {% endmacro %}
 
-{# The rules in Liteqube's policy file that let qube "name" call Liteqube's services. See setup_permissions() in lib.sh #}
-{% macro rules(name, services=[]) %}
-rules for {{ name }}:
+{# The policy rules of a part, from its file "rules" #}
+{% macro rules(part) %}
+rules of {{ part }}:
   file.append:
     - name: {{ lq.LQ_POLICYFILE }}
     - text:
-{% for service, target in [('Message', 'dom0'), ('Error', 'dom0')] + services %}
-      - "liteqube.{{ service }}\t*\t{{ name }}\t{{ target }}\tallow"
+{% for service, from, to, permission in lq.rules[part] %}
+      - "liteqube.{{ service }}\t*\t{{ from }}\t{{ to }}\t{{ permission }}"
 {% endfor %}
 {% endmacro %}

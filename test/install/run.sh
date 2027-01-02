@@ -17,8 +17,8 @@
 set -e
 cd "$(dirname "$0")/../.."
 
-SALT= IMAGE=fedora:41
-if [ "$1" = --salt ] ; then SALT=yes IMAGE=lq-salt-dom0 ; fi
+SALT= IMAGE=fedora:41 SCRIPT=install-parts.sh
+if [ "$1" = --salt ] ; then SALT=yes IMAGE=lq-salt-dom0 SCRIPT=salt-parts.sh ; shift ; fi
 
 test/install/template.sh
 [ -z "${SALT}" ] || test/install/salt-images.sh
@@ -33,10 +33,7 @@ docker run --detach --name lq-dom0 --hostname dom0 --add-host dom0:127.0.0.1 --n
     --volume "$(command -v docker):/usr/bin/docker:ro" "${IMAGE}" sleep infinity >/dev/null
 docker cp --quiet . lq-dom0:/liteqube
 docker exec lq-dom0 /liteqube/test/install/prepare-dom0.sh
-if [ -n "${SALT}" ] ; then
-    docker exec lq-dom0 /home/user/liteqube/test/install/prepare-salt.sh
-    exec docker exec --user user --workdir /home/user/liteqube lq-dom0 test/install/salt-parts.sh
-fi
+[ -z "${SALT}" ] || docker exec lq-dom0 /home/user/liteqube/test/install/prepare-salt.sh
 
 # "read INPUT" is where an installer waits for the Enter key, the other question is install.sh's "Go on?"
 docker exec --user user --workdir /home/user/liteqube lq-dom0 bash -c '
@@ -49,4 +46,4 @@ docker exec --user user --workdir /home/user/liteqube lq-dom0 bash -c '
         esac
     }
     export -f read
-    test/install/install-parts.sh "$@"' run.sh "$@"
+    "test/install/$0" "$@"' "${SCRIPT}" "$@"

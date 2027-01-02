@@ -1,6 +1,6 @@
 #!/bin/bash
 # Installs 1.Base twice in the container that stands for dom0, with install.sh and with salt/install.sh, and compares.
-# Salt also runs on top of install.sh's installation, and a second time on top of its own.
+# Salt also runs on top of install.sh's installation, a second time on top of its own, and when all parts are there.
 # Started by run.sh --salt
 
 cd "$(dirname "$0")/../.." || exit 1
@@ -64,13 +64,6 @@ compare()
     fi
 }
 
-quietly "install.sh base" bash -c 'echo y | ./install.sh base'
-save install.sh
-quietly "salt/install.sh on top of it" salt/install.sh
-save both
-compare "What Salt changes in an installation by install.sh (>)" install.sh both
-quietly "1.Base/uninstall.sh" bash -c 'cd 1.Base && ./uninstall.sh'
-
 quietly "salt/install.sh, the first time" salt/install.sh
 test/install/check.sh 1.Base || exit 1
 save salt
@@ -83,4 +76,10 @@ if grep -E '^ *Changes: +[^ ]|changed=[1-9]' /tmp/log ; then
 else
     echo "ok      the second run changed nothing"
 fi
+
+quietly "install.sh, the other parts" ./install.sh network usb storage rdp audio print vpn mail
+save all
+quietly "salt/install.sh on top of them" salt/install.sh
+save all-and-salt
+compare "What Salt changes in an installation with all parts (>)" all all-and-salt
 exit "${FAILED:-0}"

@@ -419,6 +419,14 @@ add_permission()
     add_line dom0 "${LQ_POLICYFILE}" "liteqube.${_ADP_PERMISSION_NAME}	*	${_ADP_VM_FROM}	${_ADP_VM_TO}	${_ADP_PERMISSION}"
 }
 
+# The rules in file $1: one in a line, with what add_permission takes
+add_rules()
+{
+    while read -r _ADR_RULE <&3 ; do
+        [ -z "${_ADR_RULE%%#*}" ] || eval "add_permission ${_ADR_RULE}"
+    done 3< "${1}"
+}
+
 setup_permissions()
 {
     _SOURCE_VM="${1}"
