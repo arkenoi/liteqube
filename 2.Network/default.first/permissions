@@ -38,6 +38,10 @@ drwxrwsr-x	root	root	./debian-core/etc/protect/template.core-update/usrlocal/etc
 -rw-r--r--	root	root	./debian-core/lib/systemd/system/liteqube-tor-monitor.service
 -rw-r--r--	root	root	./debian-core/lib/systemd/system/liteqube-wifi-monitor-signal.service
 -rw-r--r--	root	root	./debian-core/lib/systemd/system/liteqube-wifi-monitor-state.service
+drwxr-xr-x	root	root	./debian-core/lib/systemd/system/wpa_supplicant.service.d
+-rw-r--r--	root	root	./debian-core/lib/systemd/system/wpa_supplicant.service.d/30-liteqube.conf
+-rw-r--r--	root	root	./debian-core/usr/lib/sysusers.d/liteqube-wpa.conf
+-rw-r--r--	root	root	./debian-core/usr/share/dbus-1/system.d/liteqube-wpa.conf
 drwxr-xr-x	root	root	./debian-core/var/spool/cron
 -rwxr-xr-x	root	root	./dom0/etc/qubes-rpc/liteqube.SignalTor
 -rwxr-xr-x	root	root	./dom0/etc/qubes-rpc/liteqube.SignalWifi

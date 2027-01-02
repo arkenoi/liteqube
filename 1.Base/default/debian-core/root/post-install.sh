@@ -70,5 +70,8 @@ if [ -e /lib/systemd/system/NetworkManager.service.d/30_qubes.conf ] ; then
     rm -f /lib/systemd/system/NetworkManager.service.d/30_qubes.conf >/dev/null 2>&1
 fi
 
+# Create the users in /usr/lib/sysusers.d that are missing: Liteqube runs some services as a user of their own
+systemd-sysusers
+
 fstrim --quiet /
 exit 0

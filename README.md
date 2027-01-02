@@ -173,6 +173,8 @@ One of the security problems with disposable core-net is that your wifi password
 
 core-net uses wifi mac randomisation on a per-accesspoint basis. The randomisation is driven by 512b `secret_key` file located in `/var/lib/NetworkManager`. Note that anyone who has this key can de-anonymise your device on public wifi networks. Similarly, core-tor uses per-accesspoint list of guardian nodes, making your device de-anonimisation on public networks even harder.
 
+The WiFi login (wpa_supplicant) runs as a user of its own. If your WiFi asks for a certificate (802.1X with TLS) and its connection file names a private key file, that file must be readable for the group `wpa_supplicant`.
+
 core-tor also acts as clockvm, synchronising time with several onion services via [htpdate](https://github.com/iridium77/htpdate). [Sdwdate](https://www.whonix.org/wiki/Sdwdate) is not used as its approach to portability is a joke, deb package depends on full gcc toolchain and compiles the package in place. I'm not ready to keep full gcc toolchain installed just for time synchronisation, therefore htpdate is used despite sdwdate being vastly superior.
 
 During the installation, your dom0 update source will be changed to onion Qubes OS site. I hope you don't mind.

@@ -179,6 +179,8 @@ message "CONFIGURING ${YELLOW}${VM_CORE}"
 qvm-start --quiet --skip-if-running "${VM_CORE}"
 sleep 3
 push_from_dir "./default.first" "${VM_CORE}"
+# the user of wpa_supplicant, which post-install.sh creates only when apt installs something
+push_command "${VM_CORE}" "systemd-sysusers"
 
 
 if [ x"${USE_MIRAGE}" = x"True" ] ; then  # Mirage firewall
