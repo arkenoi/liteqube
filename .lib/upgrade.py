@@ -84,7 +84,6 @@ import subprocess
 import sys
 import tempfile
 import threading
-import time
 
 RELEASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 POLICY_FILE = os.environ.get('LQ_POLICYFILE', '/etc/qubes/policy.d/40-config-liteqube.policy')
@@ -133,6 +132,7 @@ def is_config(path):
 # /etc/qubes-rpc the upgrade may write, and only when it is installed already.
 TOR_KERNEL = 'mirage-tor'
 TOR_KERNEL_IMAGE = '/var/lib/qubes/vm-kernels/%s/vmlinuz' % TOR_KERNEL
+YOUR_SETTINGS = os.path.expanduser('~/.config/liteqube.conf')     # as in .lib/lib.sh
 TOR_KERNEL_SETTINGS = '2.Network/install.sh'           # its MIRAGE_TOR_SHA256 names the build to install
 
 # Test hooks: prefixes for paths inside debian-core and in dom0. Always empty
@@ -246,11 +246,6 @@ def read_bytes(path):
     except PermissionError:
         proc = subprocess.run(['sudo', 'cat', '--', path], stdout=subprocess.PIPE)
         return proc.stdout if proc.returncode == 0 else None
-
-
-def read_text(path):
-    data = read_bytes(path)
-    return None if data is None else data.decode(errors='replace')
 
 
 def file_sha(path):
@@ -590,8 +585,6 @@ def classify(target, path):
             return 'release'
         if path.startswith('/var/lib/qubes/vm-kernels/'):
             return 'skip:only the Tor unikernel image is upgraded in vm-kernels'
-        if path.startswith('/etc/yum.repos.d/'):
-            return 'skip:dom0 repository settings are left as they are'
         return 'skip:in dom0 only /etc/qubes-rpc/liteqube.* and the Tor unikernel image are written'
     if path.startswith('/etc/protect/checksum.'):
         return 'skip:checksums of installation secrets'
@@ -650,9 +643,9 @@ def payload_entries(det, mods):
                 if target not in ('debian-core', 'dom0') or not sub:
                     continue
                 path = '/' + sub
-                # 2.Network owns the apt sources (and deletes qubes-r4.list).
+                # 2.Network owns the apt sources.
                 if (module == '1.Base' and '2.Network' in det['modules'] and target == 'debian-core' and
-                        path in ('/etc/apt/sources.list', '/etc/apt/sources.list.d/qubes-r4.list')):
+                        path == '/etc/apt/sources.list'):
                     continue
                 # Everything 4.VPN has for debian-core is core-vpn's. The WireGuard unikernel needs none of it.
                 if module == '4.VPN' and target == 'debian-core' and not det.get('vpn_debian', True):
@@ -855,13 +848,16 @@ _QUBE_NAME = re.compile(r'[A-Za-z][A-Za-z0-9_.-]{0,30}')
 
 
 def _release_setting(rel, name):
-    """NAME's value in the release's file REL (NAME="..." at the start of a
-    line, possibly over several lines), or None when REL does not set it. The
-    last definition counts, as when the shell runs REL. Raises ValueError when
-    REL cannot be read."""
+    """NAME's value in your settings file, else in the release's file REL
+    (NAME="..." at the start of a line, possibly over several lines), or None
+    when neither sets it. The last definition counts, as when the shell runs
+    REL. Raises ValueError when REL cannot be read."""
     try:
         with open(os.path.join(RELEASE, rel), encoding='utf-8', errors='replace') as handle:
             text = handle.read()
+        if os.path.exists(YOUR_SETTINGS):
+            with open(YOUR_SETTINGS, encoding='utf-8', errors='replace') as handle:
+                text += '\n' + handle.read()
     except OSError as err:
         raise ValueError('cannot read %s: %s' % (rel, err.strerror or err))
     plain = list(re.finditer(r'^%s="([^"]*)"' % re.escape(name), text, re.M))
@@ -1316,6 +1312,8 @@ def _setup_permissions(vm, *kinds):
             rules.append(('liteqube.SplitPassword', vm, keys, 'ask default_target=' + keys))
         elif kind == 'ssh':
             rules.append(('liteqube.SplitSSH', vm, keys, 'ask default_target=' + keys))
+        elif kind == 'serverkey':
+            rules.append(('liteqube.KnownServer', vm, keys, 'allow'))
         elif kind == 'gpg':
             rules.append(('liteqube.SplitGPG', vm, keys, 'ask default_target=' + keys))
     return rules
@@ -1344,9 +1342,10 @@ def manifest(det):
 
     m = module('1.Base')
     m['payload'] = ['default']
-    m['bins'] = ['lq-xterm']
+    m['bins'] = ['lq-xterm', 'lq-addkey']
     m['rules'] = (_setup_permissions(VM['CORE']) + _setup_permissions(VM['XORG']) +
-                  _setup_permissions(VM['KEYS']) + _setup_permissions(VM['DVM'], 'xorg'))
+                  _setup_permissions(VM['KEYS']) + _setup_permissions(VM['DVM'], 'xorg') +
+                  [('liteqube.ConfirmServer', VM['KEYS'], 'dom0', 'allow')])
     m['features'] = [VM['CORE'], VM['DVM'], VM['XORG'], VM['KEYS']]
     m['prefs'] = {VM['CORE']: ('pvh', 1024), VM['DVM']: ('pvh', 512), VM['XORG']: ('pvh', 512),
                   VM['KEYS']: ('pvh', 160)}
@@ -1418,7 +1417,7 @@ def manifest(det):
     if '4.VPN' in det['modules']:
         m = module('4.VPN')
         m['payload'] = ['default']
-        m['bins'] = ['lq-vpn', 'lq-addkey']
+        m['bins'] = ['lq-vpn']
         if det['vpn_ssh']:
             m['payload'].append('default.ssh')
             m['packages'] += ['redsocks', 'dnscrypt-proxy']
@@ -1461,7 +1460,7 @@ def manifest(det):
         m['bins'] = ['lq-remote']
         m['packages'] = ['freerdp3-x11', 'xtightvncviewer', 'pipewire', 'pipewire-pulse', 'wireplumber',
                          'pipewire-qubes']
-        m['rules'] = _setup_permissions(VM['RDP'], 'xorg', 'password', 'ssh')
+        m['rules'] = _setup_permissions(VM['RDP'], 'xorg', 'password', 'ssh', 'serverkey')
         m['features'] = [VM['RDP']]
         m['prefs'] = {VM['RDP']: ('pvh', 384)}
 
@@ -1493,7 +1492,7 @@ def manifest(det):
     if '9.Mail' in det['modules']:
         m = module('9.Mail')
         m['payload'] = ['default']
-        m['bins'] = ['lq-mail', 'lq-addkey', 'lq-pin-getmailrc']
+        m['bins'] = ['lq-mail', 'lq-pin-getmailrc']
         m['packages'] = ['getmail6', 'msmtp']
         m['rules'] = (_setup_permissions(VM['GETMAIL'], 'xorg', 'password') +
                       [('liteqube.SignalMail', VM['GETMAIL'], 'dom0', 'allow'),

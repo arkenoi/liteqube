@@ -12,17 +12,23 @@ chmod 0440 /etc/sudoers.d/user
 mv /liteqube /home/user/liteqube
 chown -R user:user /home/user/liteqube
 
-for COMMAND in qvm-check qvm-clone qvm-create qvm-features qvm-ls qvm-pci qvm-pool qvm-prefs qvm-remove qvm-service \
-               qvm-shutdown qvm-start qvm-tags qvm-volume qrexec-client qubes-dom0-update qubes-prefs \
+for COMMAND in qvm-check qvm-clone qvm-create qvm-features qvm-ls qvm-pci qvm-pool qvm-prefs qvm-remove qvm-run \
+               qvm-service qvm-shutdown qvm-start qvm-tags qvm-volume qrexec-client qubes-dom0-update qubes-prefs \
                lvresize sleep systemctl tput ; do
     ln -sf "/home/user/liteqube/${HERE#/liteqube/}/dom0-commands" "/usr/bin/${COMMAND}"
 done
 PATH=/usr/bin
 
+echo "Qubes release 4.3 (R4.3)" > /etc/qubes-release
 mkdir -p /qubes /etc/qubes/policy.d /etc/qubes-rpc/policy /var/lib/qubes/{appvms,vm-templates,vm-kernels} \
          /lib/systemd/user /etc/systemd/system /etc/xdg/autostart
-touch /qubes.calls /etc/yum.repos.d/qubes-dom0.repo /etc/qubes/policy.d/50-config-{updates,input,u2f}.policy
+touch /qubes.calls /etc/qubes/policy.d/50-config-{updates,input,u2f}.policy
 chmod 0666 /qubes.calls
+cat > /etc/yum.repos.d/qubes-dom0.repo <<'END'
+[qubes-dom0-current]
+#baseurl = http://yum.qubesosfasa4zl44o4tws22di6kepyzfeqv3tg4e3ztknltfxqrymdad.onion/r$releasever/current/host/fc41
+metalink = https://yum.qubes-os.org/r$releasever/current/host/fc41/repodata/repomd.xml.metalink
+END
 
 # The qubes of a new Qubes OS. All templates are the minimal one here, with some of what the full Debian has
 for TEMPLATE in debian-13-minimal debian-13-xfce whonix-gateway-18 whonix-workstation-18 ; do
@@ -62,3 +68,12 @@ cd /home/user/liteqube
 mkdir -p 5.Storage/files/open-iscsi/nodes/target
 echo "node.name = target" > 5.Storage/files/open-iscsi/nodes/target/default
 chown -R user:user 5.Storage/files
+echo "not an example any more" | tee -a 4.VPN/files.ssh/id_rsa >> 4.VPN/files.ovpn/server.zip
+sed -i 's/A\{64\}/BBBB/' 4.VPN/files.ssh/id_rsa
+mkdir -p /home/user/.config
+cat > /home/user/.config/liteqube.conf <<'END'
+QUBES_ALLOWED_TO_PRINT="personal"
+RECEIVER_1="test pop.example.org 995 POP3SSL somebody@example.org"
+SENDER_1="test smtp.example.org 465 somebody@example.org somebody@example.org"
+END
+chown -R user:user /home/user/.config

@@ -4,7 +4,7 @@
 
 # Where to get the program. The file has to be the one that lq-tray/lq-tray.sha256 names. If you
 # would rather build it yourself, run lq-tray/build.sh and put the result at files/lq-tray.
-LQ_TRAY_URL="https://github.com/arkenoi/liteqube/releases/download/lq-tray-0.3.0/lq-tray"
+LQ_TRAY_URL="https://github.com/arkenoi/liteqube/releases/download/lq-tray-0.3.3/lq-tray"
 
 
 #########################################################################
@@ -31,6 +31,15 @@ first_qube()
 {
     for VM in "$@" ; do
         vm_exists "${VM}" && echo "${VM}" && return
+    done
+    true
+}
+
+# All of the given qubes that exist
+every_qube()
+{
+    for VM in "$@" ; do
+        vm_exists "${VM}" && printf '%s ' "${VM}"
     done
     true
 }
@@ -64,7 +73,7 @@ if [ ! -e "${CONFIG}" ] ; then
     sudo mkdir -p /etc/liteqube
     # The unikernels come first: where one is installed, it is the one in use
     sed -e "s/^wifi=.*/wifi=$(first_qube core-net)/" \
-        -e "s/^tor=.*/tor=$(first_qube core-tor-u core-tor)/" \
+        -e "s/^tor=.*/tor=$(every_qube core-tor-u core-tor)/" \
         -e "s/^vpn=.*/vpn=$(first_qube core-vpn-u core-vpn)/" \
         -e "s/^sound=.*/sound=$(first_qube core-sound)/" \
         lq-tray/lq-tray.conf | sudo tee "${CONFIG}" >/dev/null

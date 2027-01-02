@@ -24,10 +24,19 @@ check "debian-core: no package is broken or half installed" \
 
 # What an installer downloads and puts in place file by file
 case "$1" in
+    1.Base)
+        qvm-start gui-core
+        check "gui-core: what a terminal needs is installed" \
+            qrexec-client -d gui-core root:'command -v xterm && command -v socat'
+        qvm-shutdown gui-core
+        ;;
     2.Network)
         check "onion-grater: program, service and profile are there" in_core \
             'ls /usr/lib/onion-grater /etc/onion-grater.d/30_whonix-default.yml \
                 /lib/systemd/system/onion-grater.service'
+        check "dom0 takes its updates from Qubes' onion address only" \
+            bash -c 'grep -q "^baseurl = http://.*\.onion/" "$0" && ! grep -q ^metalink "$0"' \
+                /etc/yum.repos.d/qubes-dom0.repo
         ;;
     3.USB)
         check "p11-kit for newer smartcard clients: helper and library are there" in_core \

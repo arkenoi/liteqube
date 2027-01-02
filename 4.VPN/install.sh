@@ -1,8 +1,8 @@
 #!/bin/bash
 
 
-. ../.lib/lib.sh
 . ./settings-installer.sh
+. ../.lib/lib.sh
 set -e
 #set -x
 
@@ -97,8 +97,6 @@ if [ -n "${VPN_OVPN}" ] ; then
 fi
 [ -z "${VPN_SSH}" -a -z "${VPN_OVPN}" ] || add_permission "SignalVPN" "${VM_VPN}" "dom0" "allow"
 dom0_install_command lq-vpn
-# TODO This is only needed until Base is updated
-dom0_install_command lq-addkey
 
 if [ -n "${VPN_SSH}" ] ; then
     message "CONFIGURING ${YELLOW}${VM_CORE}${PREFIX} FOR SSH VPN"
