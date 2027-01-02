@@ -8,12 +8,6 @@ UNFINISHED="${HOME}/.liteqube-unfinished"
 
 ### What the component files use ###
 
-# The value of setting $1 in file $2, a line like NAME="value"
-setting()
-{
-    sed -n "s/^${1}=\"\{0,1\}\([^\"]*\)\"\{0,1\}\$/\1/p" "${2}" | tail -n 1
-}
-
 # Something that has to be put right before the installation
 problem()
 {

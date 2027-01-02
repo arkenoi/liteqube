@@ -1,0 +1,21 @@
+#!/bin/sh
+
+# Writes a known_hosts file with the key of an SSH server, if the user has confirmed that key (see liteqube.KnownServer):
+#   liteqube-ssh-key <server> <port> <file>
+# Ends with 3 if the user said no or the key has changed, and with 1 if the server does not answer or nobody could be
+# asked.
+
+fingerprints() { /usr/bin/ssh-keygen -l -f - | cut -d' ' -f2 ; }
+
+rm -f "${3}"
+KEYS="$(for TYPE in ed25519 ecdsa rsa ; do /usr/bin/ssh-keyscan -t "${TYPE}" -p "${2}" "${1}" 2>/dev/null ; done | grep -v '^#')"
+[ -n "${KEYS}" ] || exit 1
+
+CONFIRMED="$(printf '%s\n' "${1}:${2}" "$(echo "${KEYS}" | fingerprints | tr '\n' ' ')" | /usr/bin/qrexec-client-vm core-keys liteqube.KnownServer+ssh)"
+[ -n "${CONFIRMED}" ] || exit 1
+[ x"${CONFIRMED}" != x"no" ] || exit 3
+
+# only the confirmed key, not the others that the server shows
+echo "${KEYS}" | while read -r KEY ; do
+    [ x"$(echo "${KEY}" | fingerprints)" != x"${CONFIRMED}" ] || echo "${KEY}"
+done > "${3}"

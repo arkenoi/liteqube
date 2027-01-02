@@ -1,8 +1,8 @@
 #!/bin/sh
 
 
-. ../.lib/lib.sh
 . ./settings-installer.sh
+. ../.lib/lib.sh
 set -e
 #set -x
 
@@ -74,7 +74,7 @@ for I in 1 2 3 4 5 6 7 8 9 10 ; do
     fi
     push_command "${VM_GETMAIL}" "mkdir /home/user/getmail/${2}" || true
     push_command "${VM_GETMAIL}" "chmod 0700 /home/user/getmail/${2}"
-    echo "[retriever]${RETURN}type = Simple${5}Retriever${RETURN}server = ${3}${RETURN}port = ${4}${RETURN}username = ${6}${RETURN}password_command = ('cat',)${RETURN}${RETURN}[destination]${RETURN}type = Mboxrd${RETURN}path = /home/user/getmail/mailbox.mbox${RETURN}${RETURN}[options]${RETURN}verbose = 0${RETURN}read_all = True${RETURN}delete = False${RETURN}delivered_to = False${RETURN}" | \
+    echo "[retriever]${RETURN}type = Simple${5}Retriever${RETURN}server = ${3}${RETURN}port = ${4}${RETURN}username = ${6}${RETURN}password_command = ('cat',)${RETURN}${RETURN}[destination]${RETURN}type = Mboxrd${RETURN}path = /home/user/getmail/mailbox.mbox${RETURN}${RETURN}[options]${RETURN}verbose = 0${RETURN}read_all = False${RETURN}delete = False${RETURN}delivered_to = False${RETURN}" | \
     push_command "${VM_GETMAIL}" "tee -a '/home/user/getmail/${2}/getmailrc'" >/dev/null
     push_command "${VM_GETMAIL}" "chmod 0600 /home/user/getmail/${2}/getmailrc"
     push_command "${VM_GETMAIL}" "chown -R user:user /home/user/getmail/${2}"

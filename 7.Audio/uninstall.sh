@@ -1,7 +1,7 @@
 #!/bin/sh
 
-. ../.lib/lib.sh
 . ./settings-installer.sh
+. ../.lib/lib.sh
 # set -x
 
 message "SET ${YELLOW}${ORIGINAL_VM_AUDIO}${PREFIX} AS AUDIO VM"
