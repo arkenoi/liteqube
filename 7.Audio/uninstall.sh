@@ -18,7 +18,7 @@ push_command "${VM_CORE}" "rm -rf /etc/protect/template.${VM_AUDIO} 2>/dev/null 
 push_command "${VM_CORE}" "rm /etc/modprobe.d/liteqube-sound.conf 2>/dev/null 1>&2"
 push_command "${VM_CORE}" "rm /etc/qubes-rpc/liteqube.SoundVolume 2>/dev/null 1>&2"
 push_command "${VM_CORE}" "rm -f /lib/systemd/system/liteqube-pulseaudio-*.service /lib/systemd/system/liteqube-sound-*.service 2>/dev/null 1>&2"
-if vm_exists "${VM_RDP}" ; then
+if vm_before_gui "${VM_RDP}" ; then
     message "${VM_RDP} STILL USES PIPEWIRE, KEEPING ITS PACKAGES AND liteqube-pipewire.service"
     purge_packages "${VM_CORE}" pulsemixer qubes-audio-daemon
 else

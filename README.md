@@ -239,7 +239,7 @@ This creates a set of qubes that provide secure and transparent access to encryp
 In addition, core-iscsi qube can be created, allowing to use NAS for data storage in a secure fashion, including support for secure online backups.
 
 ### RDP
-Disposable VM to run remote desktop sessions. RDP (full support, including sound) and VNC (experimental) are currently supported. Passwords are obtained from core-keys.
+Disposable VM to run remote desktop sessions, based on gui-core. RDP (full support, including sound) and VNC (experimental) are currently supported. Passwords are obtained from core-keys.
 
 With `vnc-ssh` and `rdp-ssh`, the first connection to an SSH server opens a window in dom0. It shows the fingerprint of the server's key and asks whether it is the right server. On the server, `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` prints the fingerprint for comparison (or `ecdsa` or `rsa`, if it has no such key). core-keys remembers a yes in `/home/user/known-servers`, one server in a line. The qube that connects can't change this list. A server whose key has changed is not connected until you remove its line, for example with `qvm-run --no-gui core-keys 'sed -i "/^ssh example.org:22 /d" known-servers'` in dom0; the window about the changed key shows this command for the server.
 
@@ -375,7 +375,7 @@ core-vpn-u answers three services, to dom0 only: liteqube.VpnConnect+<name>, lit
 
 **RDP**
 
-liteqube.RDP is called on RDP qube to run a gui remote destkop client (rdp or vnc, split xorg is not used), optionally using split-ssh as tunnel and core-keys to store the password.
+liteqube.RDP is called on RDP qube to run a gui remote destkop client (rdp or vnc), optionally using split-ssh as tunnel and core-keys to store the password.
 
 **Audio**
 

@@ -461,6 +461,9 @@ def cmd_detect(state_path):
                          ('9.Mail', ('GETMAIL', 'SENDMAIL'))):
         if any(exists(k) for k in keys):
             det['modules'].append(module)
+    if exists('RDP'):
+        det['notes'].append('the files of %s are not upgraded: run install.sh in 6.RDP for that. If %s is still based '
+                            'on %s, this also moves it to gui-core' % (VM['RDP'], VM['RDP'], VM['DVM']))
 
     det['firewall'] = None
     for key in ('FW_NET', 'FW_TOR'):
@@ -1459,12 +1462,11 @@ def manifest(det):
             m['prefs'][VM['ISCSI']] = ('pvh', 256)
 
     if '6.RDP' in det['modules']:
+        # Its files are in gui-core, which this upgrade doesn't touch. On an installation from before gui-core they
+        # are in debian-core: they stay there and work, until install.sh in 6.RDP moves them.
         m = module('6.RDP')
-        m['payload'] = ['default']
         m['bins'] = ['lq-remote']
-        m['packages'] = ['freerdp3-x11', 'xtightvncviewer', 'pipewire', 'pipewire-pulse', 'wireplumber',
-                         'pipewire-qubes']
-        m['rules'] = _setup_permissions(VM['RDP'], 'xorg', 'password', 'ssh', 'serverkey')
+        m['rules'] = _setup_permissions(VM['RDP'], 'password', 'ssh', 'serverkey')
         m['features'] = [VM['RDP']]
         m['prefs'] = {VM['RDP']: ('pvh', 384)}
 
