@@ -186,11 +186,6 @@ push_command_user()
     qrexec-client -d "${1}" user:"${2}"
 }
 
-push_xterm()
-(
-    qrexec-client -d "${1}" root:"/etc/qubes-rpc/liteqube.Xterm \"${2}\"" >/dev/null 2>&1
-)
-
 push_files_to_domain()
 {
     DOMAIN="${1}"
@@ -326,16 +321,6 @@ file_to_vm()
     cat "${_LOCALFILE}" | push_command "${_VM}" "cat > ${_REMOTEFILE}"
 }
 
-dir_to_vm()
-{
-
-    _LOCALDIR="${1}"
-    _VM="${2}"
-    _REMOTEDIR="${3}"
-
-    tar c -C "${_LOCALDIR}" . | push_command "${_VM}" "tar x -C \"${_REMOTEDIR}\""
-}
-
 checksum_to_vm()
 {
     _LOCALFILE="${1}"
@@ -382,17 +367,12 @@ install_packages()
     _PACKAGES_TO_INSTALL=""
 
     shift
-    # TODO: skip already installed in dom0
-    if [ x"${_VM}" = x"dom0" ] ; then
-    qubes_dom0_update -y --console --no-gui $@
-    else
-        qvm-start --quiet --skip-if-running "${_VM}"
-        for _PACKAGE in $@ ; do
-            # A package that was removed but not purged still has its .list file, so ask dpkg for the state
-            qrexec-client -d "${_VM}" root:"[ x\"\$(dpkg-query -W -f='\${db:Status-Status}' ${_PACKAGE} 2>/dev/null)\" = x\"installed\" ]" || _PACKAGES_TO_INSTALL="${_PACKAGES_TO_INSTALL} ${_PACKAGE}"
-        done
-        [ -z "${_PACKAGES_TO_INSTALL}" ] || qrexec-client -d "${_VM}" root:"apt -q -y install ${_PACKAGES_TO_INSTALL}"
-    fi
+    qvm-start --quiet --skip-if-running "${_VM}"
+    for _PACKAGE in $@ ; do
+        # A package that was removed but not purged still has its .list file, so ask dpkg for the state
+        qrexec-client -d "${_VM}" root:"[ x\"\$(dpkg-query -W -f='\${db:Status-Status}' ${_PACKAGE} 2>/dev/null)\" = x\"installed\" ]" || _PACKAGES_TO_INSTALL="${_PACKAGES_TO_INSTALL} ${_PACKAGE}"
+    done
+    [ -z "${_PACKAGES_TO_INSTALL}" ] || qrexec-client -d "${_VM}" root:"apt -q -y install ${_PACKAGES_TO_INSTALL}"
 }
 
 add_permission()
@@ -459,16 +439,6 @@ vm_type()
             esac
             ;;
     esac
-}
-
-cleanup_file()
-{
-    _CLNF_FILE="${1}"
-    _CLNF_STRING="${2}"
-    if [ -f "${_CLNF_FILE}" ] ; then
-        sudo sed -i "/${_CLNF_STRING}/d" "${_CLNF_FILE}"
-        [ -z "$(sudo cat ${_CLNF_FILE})" ] && sudo rm "${_CLNF_FILE}" || true
-    fi
 }
 
 # Drop rules from policy file $1. $2 is an awk program over the rule lines that counts the rules it
