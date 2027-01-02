@@ -1,0 +1,5 @@
+#!/bin/bash
+# In the container lq-mgmt: qrexec-client-vm QUBE qubes.VMRootShell
+[ "$2" = qubes.VMRootShell ] || exit 126
+docker exec lq-dom0 qvm-start "$1"     # as dom0 does when something calls a qube that is off
+exec docker exec -i lq-dom0 qrexec-client -d "$1" root:/bin/bash
