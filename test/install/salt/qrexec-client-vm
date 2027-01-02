@@ -2,4 +2,17 @@
 # In the container lq-mgmt: qrexec-client-vm QUBE qubes.VMRootShell
 [ "$2" = qubes.VMRootShell ] || exit 126
 docker exec lq-dom0 qvm-start "$1"     # as dom0 does when something calls a qube that is off
-exec docker exec -i lq-dom0 qrexec-client -d "$1" root:/bin/bash
+docker cp -q /usr/share/lq-salt/. "lq-$1:/usr/local/sbin/"
+docker exec "lq-$1" mkdir -p /run/systemd/system    # Salt takes this for a running systemd
+# So does logger, which dpkg runs, and then it wants a system log
+docker exec -d "lq-$1" python3 -c "
+import os, socket
+if os.path.exists('/dev/log'): os.remove('/dev/log')
+log = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+log.bind('/dev/log')
+while True: log.recv(65536)"
+docker exec -i lq-dom0 qrexec-client -d "$1" root:/bin/bash
+RESULT=$?
+docker exec "lq-$1" rm -f /usr/local/sbin/systemctl /usr/local/sbin/systemd-run
+docker exec "lq-$1" sh -c 'rm -f /dev/log ; rmdir /run/systemd/system /run/systemd' 2>/dev/null
+exit "${RESULT}"

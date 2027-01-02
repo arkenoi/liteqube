@@ -20,5 +20,8 @@ docker create --name lq-mgmt --network host --volume /var/run/docker.sock:/var/r
     lq-salt-mgmt sleep infinity >/dev/null
 docker cp -q "${HERE}/salt/qrexec-client-vm" lq-mgmt:/usr/bin/
 docker cp -q "${HERE}/salt/qubesdb-read" lq-mgmt:/usr/bin/
+mkdir /tmp/lq-salt
+cp "${HERE}"/salt/system* /tmp/lq-salt/
+docker cp -q /tmp/lq-salt lq-mgmt:/usr/share/
 
 qubesctl saltutil.sync_all >/dev/null 2>&1

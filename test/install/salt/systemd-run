@@ -1,0 +1,5 @@
+#!/bin/sh
+# In a container that Salt sets up: systemd-run --scope --description TEXT COMMAND...
+[ "$1 $2" = "--scope --description" ] || { echo "unexpected: systemd-run $*" >&2 ; exit 1 ; }
+shift 3
+exec "$@"

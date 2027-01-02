@@ -42,11 +42,12 @@ all packages are up to date:
     - failhard: True
 {% endif %}
 
+{% set needed = ['socat', 'stterm', 'fonts-terminus-otb', 'kmod', 'localepurge', 'parted', 'qubes-vm-dependencies',
+                 'netcat-openbsd', 'openssh-client', 'ca-certificates', 'x11-utils', 'dbus-user-session',
+                 'qubes-core-agent-passwordless-root', lq.DEFAULT_EDITOR_PKG] %}
 packages that debian-core needs:
   pkg.installed:
-    - pkgs: [socat, stterm, fonts-terminus-otb, kmod, localepurge, parted, qubes-vm-dependencies, netcat-openbsd,
-             openssh-client, ca-certificates, x11-utils, dbus-user-session, qubes-core-agent-passwordless-root,
-             {{ lq.DEFAULT_EDITOR_PKG }}]
+    - pkgs: {{ needed }}
     - failhard: True
 
 # Only once: later on, another part of Liteqube or you may need one of them
@@ -60,10 +61,15 @@ packages that debian-core does not need:
 stand-in for the C preprocessor:
   cmd.script:
     - source: salt://liteqube/release/1.Base/no-cpp.sh
+    - cwd: /root      # not in /tmp, programs do not run there
     - failhard: True
 
 dbus-x11:
   pkg.purged: []
+
+# Salt leaves a package alone that is there already. If it only came along with another one, apt would remove it below
+apt-mark manual {{ needed | join(' ') }}:
+  cmd.run: []
 
 packages that nothing needs any more:
   module.run:

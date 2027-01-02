@@ -12,6 +12,7 @@ the root disk is writable:
 files of other qubes are gone:
   cmd.script:
     - source: salt://liteqube/release/1.Base/forget-qubes.sh
+    - cwd: /root      # not in /tmp, programs do not run there
     - failhard: True
 {% endif %}
 
