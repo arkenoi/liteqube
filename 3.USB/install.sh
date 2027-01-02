@@ -72,7 +72,7 @@ message "CONFIGURING ${YELLOW}${VM_CORE}"
 push_command ${VM_CORE} "apt update" 
 install_packages ${VM_CORE} usbguard qubes-usb-proxy
 add_line "${VM_CORE}" "/etc/hosts" "127.0.1.1       ${VM_USB}"
-push_files "${VM_CORE}"
+install_from_dir "./default" "${VM_CORE}"
 for SERVICE in usbguard usbguard-dbus ; do
     push_command "${VM_CORE}" "systemctl stop ${SERVICE} >/dev/null 2>&1" >/dev/null 2>&1 || true
     push_command "${VM_CORE}" "systemctl disable ${SERVICE} >/dev/null 2>&1" >/dev/null 2>&1 || true

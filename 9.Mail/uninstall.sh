@@ -17,7 +17,7 @@ push_command "${VM_CORE}" "rm -rf /etc/protect/checksum.${VM_GETMAIL} 2>/dev/nul
 push_command "${VM_CORE}" "rm -rf /etc/protect/whitelist.${VM_GETMAIL} 2>/dev/null 1>&2"
 push_command "${VM_CORE}" "rm -rf /etc/protect/whitelist.${VM_SENDMAIL} 2>/dev/null 1>&2"
 push_command "${VM_CORE}" "rm -f /etc/qubes-rpc/liteqube.Mail* 2>/dev/null 1>&2"
-purge_packages "${VM_CORE}" getmail6 msmtp
+purge_packages "${VM_CORE}" liteqube-mail getmail6 msmtp
 qvm-shutdown --quiet --wait --force "${VM_CORE}" 2>/dev/null
 
 message "CLEANUP ${YELLOW}${MAIL_QUBE}"

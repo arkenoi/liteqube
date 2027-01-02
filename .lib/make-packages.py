@@ -1,7 +1,7 @@
 #!/usr/bin/python3
-"""Make Debian packages for debian-core: .lib/make-packages.py VERSION DIRECTORY
+"""Make Debian packages for debian-core: .lib/make-packages.py VERSION DIRECTORY [FOLDER...]
 
-Each default* folder with a file named "package" becomes one package. That file says what the package is called and
+Without a FOLDER: all of them. Each default* folder with a file named "package" becomes one package. That file says what the package is called and
 needs. The files, their owners and modes come from "permissions", the list that the installers use too.
 
 A package replaces Liteqube's programs at each update. Your settings it leaves alone if you changed them (Debian calls
@@ -123,14 +123,13 @@ def make_deb(path, control, files):
 
 
 def main():
-    if len(sys.argv) != 3:
+    if len(sys.argv) < 3:
         sys.exit(__doc__.splitlines()[0])
     version, directory = sys.argv[1], os.path.abspath(sys.argv[2])
     os.chdir(os.path.dirname(os.path.abspath(__file__)) + '/..')
     os.makedirs(directory, exist_ok=True)
-    for package in sorted(glob.glob('[0-9]*/default*/package')):
-        folder = os.path.dirname(package)
-        fields = read_package(package)
+    for folder in sys.argv[3:] or sorted(map(os.path.dirname, glob.glob('[0-9]*/default*/package'))):
+        fields = read_package(folder + '/package')
         files = read_files(folder, fields.pop('Template', 'debian-core'), fields.pop('Left-Out', '').split())
         fields.update({'Version': version, 'Architecture': 'all', 'Section': 'admin', 'Priority': 'optional',
                        'Maintainer': 'Liteqube <https://github.com/arkenoi/liteqube>'})

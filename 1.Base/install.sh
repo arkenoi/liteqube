@@ -63,7 +63,7 @@ push_command "${VM_CORE}" "sh -c \"rm -rf /root/*\""
 # These to are needed to fix strange glitch of 4.3
 push_command "${VM_CORE}" "apt update && apt -y upgrade"
 
-push_files "${VM_CORE}"
+install_from_dir "./default" "${VM_CORE}"
 push_command "${VM_CORE}" "usermod -a -G qubes user"
 push_command "${VM_CORE}" "rm -rf /home.orig"
 push_command "${VM_CORE}" "rm -rf /usr/local.orig"

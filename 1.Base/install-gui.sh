@@ -43,9 +43,9 @@ for F in template.* checksum.* whitelist.* settings.* ; do
     esac
 done
 EOF
-push_from_dir "./default.gui" "${VM_GUI}"
 push_command "${VM_GUI}" "apt-get -q update"
 install_packages "${VM_GUI}" xterm
+install_from_dir "./default.gui" "${VM_GUI}"
 add_line "${VM_GUI}" "/etc/hosts" "127.0.1.1       ${VM_GUI}"
 add_line "${VM_GUI}" "/etc/hosts" "127.0.1.1       ${VM_GUI_DVM}"
 # In debian-core the GUI agent is off. This script, which runs after each update, keeps it on here.

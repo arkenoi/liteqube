@@ -1,6 +1,5 @@
 Package: liteqube-audio
 Depends: liteqube-base, pipewire, pipewire-pulse, wireplumber, pulsemixer, qubes-audio-daemon
 Description: sound
-# A setting of yours. And 6.RDP has the service too, but dpkg allows a file in one package only
+# A setting of yours
 Left-Out: /etc/modprobe.d/liteqube-sound.conf
- /lib/systemd/system/liteqube-pipewire.service

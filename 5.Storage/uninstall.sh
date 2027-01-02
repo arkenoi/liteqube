@@ -12,7 +12,7 @@ qvm-remove --force "${VM_DECRYPT}" 2>/dev/null
 message "CLEANUP ${YELLOW}${VM_CORE}"
 push_command "${VM_CORE}" "rm -rf /etc/protect/template.${VM_DECRYPT} /etc/protect/template.${VM_ISCSI} /lib/systemd/system/liteqube-at-shutdown.service"
 # lvm2, cryptsetup-bin and ethtool stay: other qubes based on debian-core may use them
-purge_packages "${VM_CORE}" open-iscsi
+purge_packages "${VM_CORE}" liteqube-storage-iscsi liteqube-storage open-iscsi
 # A copy of files/open-iscsi
 push_command "${VM_CORE}" "rm -rf /etc/iscsi"
 qvm-shutdown --quiet --wait --force "${VM_CORE}" 2>/dev/null

@@ -23,8 +23,8 @@ qvm-shutdown --force --wait ${VM_CORE}
 
 message "CONFIGURING ${YELLOW}${VM_CORE}"
 qvm-start --quiet --skip-if-running "${VM_CORE}"
-push_files "${VM_CORE}"
 install_packages "${VM_CORE}" "lvm2 cryptsetup-bin"
+install_from_dir "./default" "${VM_CORE}"
 add_line "${VM_CORE}" "/etc/hosts" "127.0.1.1       ${VM_DECRYPT}"
 for SERVICE in dm-event.socket blk-availability lvm2-lvmpolld.socket lvm2-monitor systemd-pstore ; do
     push_command "${VM_CORE}" "systemctl stop ${SERVICE} >/dev/null 2>&1" >/dev/null 2>&1 || true
@@ -60,7 +60,7 @@ if [ x"${ISCSI_VM}" = x"True" ] ; then
     message "CONFIGURING ${YELLOW}${VM_CORE}"
     push_command "${VM_CORE}" "apt-get -q -y install open-iscsi ethtool"
     add_line "${VM_CORE}" "/etc/hosts" "127.0.1.1       ${VM_ISCSI}"
-    push_from_dir "./default.iscsi" "${VM_CORE}"
+    install_from_dir "./default.iscsi" "${VM_CORE}"
     for SERVICE in open-iscsi iscsid ; do
         push_command "${VM_CORE}" "systemctl stop ${SERVICE} >/dev/null 2>&1" >/dev/null 2>&1 || true
         push_command "${VM_CORE}" "systemctl disable ${SERVICE} >/dev/null 2>&1" >/dev/null 2>&1 || true
