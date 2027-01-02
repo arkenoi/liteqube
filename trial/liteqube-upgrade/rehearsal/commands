@@ -1,0 +1,73 @@
+#!/bin/bash
+# In front of the rehearsal's dom0-commands (/base): what upgrade.sh and d18.sh need besides.
+NAME="${0##*/}"
+Q=/qubes
+echo "${NAME} $*" >> /qubes.log
+base() { exec "/base/${NAME}" "$@" ; }
+last="${*: -1}"
+case "${NAME}" in
+qrexec-client)      # a container's disk is writable from the start, and Docker does not allow this
+    [ "${last}" = "root:/bin/bash -s" ] || base "$@"
+    sed 's|^mount -o rw,remount /$|:|' | /base/qrexec-client "$@"
+    ;;
+qvm-check)
+    [ -d "${Q}/${last}" ] || exit 1
+    case " $* " in *" --running "*) [ -e "${Q}/${last}/running" ] ;; esac
+    ;;
+qvm-clone)          # --quiet FROM TO
+    case "$1" in --quiet | -q) ;; *) base "$@" ;; esac
+    if [ "$(cat "${Q}/$2/class")" = AppVM ] ; then /base/qvm-create --class AppVM --template "$(cat "${Q}/$2/template")" "$3"
+    else /base/qvm-clone --class TemplateVM "$2" "$3" ; fi
+    ;;
+qvm-features)       # QUBE NAME [VALUE]
+    [ $# -eq 2 ] || base "$@"
+    cat "${Q}/$1/feature-$2" 2>/dev/null
+    ;;
+qvm-prefs)
+    case " $* " in
+        *" uuid "*) echo "uuid-of-$2" ;;
+        *" include_in_backups "*) ;;
+        *" provides_network ") [ -s "${Q}/$1/$2" ] && cat "${Q}/$1/$2" || echo False ;;
+        *) base "$@" ;;
+    esac
+    ;;
+qvm-volume)         # info QUBE:VOLUME save_on_stop
+    [ "$3" = save_on_stop ] && echo True || base "$@"
+    ;;
+qvm-remove) shift ; base --force "$@" ;;
+qvm-start) [ "$1" != -q ] || shift ; base "$@" ;;
+qvm-shutdown)
+    case " $* " in *" --all "*) shopt -s nullglob ; for D in "${Q}"/*/running ; do D="${D%/running}" ; /base/qvm-shutdown "${D##*/}" ; done ;; *) base "$@" ;; esac
+    ;;
+qvm-ls)             # --raw-data --fields NAME,STATE,TEMPLATE and what from-098.sh wants
+    case "$*" in
+        "--raw-data --fields NAME,STATE,TEMPLATE") ;;
+        --raw-list) ls "${Q}" ; exit ;;
+        *NAME,STATE) "$0" --raw-data --fields NAME,STATE,TEMPLATE | cut -d'|' -f1,2 ; exit ;;
+        *NAME,CLASS,TEMPLATE)
+            for D in "${Q}"/* ; do echo "${D##*/}|$(cat "${D}/class")|$(cat "${D}/template" 2>/dev/null)" ; done ; exit ;;
+        *) base "$@" ;;
+    esac
+    echo "dom0|Running|"
+    for D in "${Q}"/* ; do
+        [ -e "${D}/running" ] && S=Running || S=Halted
+        echo "${D##*/}|${S}|$(cat "${D}/template" 2>/dev/null)"
+    done
+    ;;
+qvm-run)            # the qube that d18.sh downloads through; and from-098.sh, with the answers of a machine that is well
+    case " $* " in *" work "*) bash -c "${last}" ; exit ;; esac
+    case "$*" in "-q -p --no-gui -u root "*) ;; *) echo "qvm-run: unexpected: $*" >&2 ; exit 1 ;; esac
+    case "${last}" in
+        "command -v nmcli") echo /usr/bin/nmcli ;;
+        nmcli*) echo wifi:connected ;;
+        curl*onion*) echo yes ;;
+        *tone.py*|*in.wav*|*SoundVolume*) echo "(sound is not simulated)" ;;
+        *in.\**) echo 1000000 ;;
+        apt-get*update*) echo yes ;;
+        "systemctl --failed "*) /base/qrexec-client -d "$6" "root:${last#*; }" ;;
+        *) /base/qrexec-client -d "$6" "root:${last}" ;;
+    esac
+    ;;
+qubes-prefs) [ "$*" = default_template ] && echo gvp-template || base "$@" ;;
+*) base "$@" ;;
+esac
