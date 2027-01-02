@@ -1,0 +1,60 @@
+#!/bin/bash
+
+# Ask for the password of a WiFi network that is not saved, and connect core-net to it. The tray icons
+# call this (10.Widgets). Two lines come on stdin:
+#
+#   NAME       in hexadecimal digits, as liteqube.WifiList gives it
+#   SECURITY   open, wpa-psk (WPA2) or sae (WPA3)
+#
+# Anybody near you can choose the name of a network. So dom0 shows only plain letters and digits of
+# it, and hands the hexadecimal digits on to core-net.
+
+export DISPLAY="${DISPLAY:-:0}"
+export LC_ALL="C.UTF-8"
+CORE_NET="core-net"
+
+# One window at a time
+exec 9>"/run/user/$(id -u)/liteqube-wifi-new"
+flock --nonblock 9 || exit 1
+
+read -r -t 10 -n 100 NAME
+read -r -t 10 -n 100 SECURITY
+[[ "${NAME}" =~ ^([0-9a-f][0-9a-f]){1,32}$ ]] || exit 1
+[[ "${SECURITY}" =~ ^(open|wpa-psk|sae)$ ]] || exit 1
+
+# "?" for everything else, so "Café" is "Caf??" here
+TITLE="$(printf '%b' "$(sed 's/../\\x&/g' <<< "${NAME}")" | LC_ALL=C tr -c 'A-Za-z0-9 _.-' '?')"
+
+window()
+{
+    zenity --title="WiFi" --width=400 --timeout=120 "$@" 2>/dev/null 9>&-
+}
+
+HINT=""
+while true ; do
+    PASSWORD=""
+    if [ "${SECURITY}" = "open" ] ; then
+        window --question --text="${HINT}Connect to the network \"${TITLE}\"?
+
+It has no password: others nearby can listen in." || exit 1
+    else
+        # zenity makes a shortcut key of a single "_" here
+        PASSWORD="$(window --entry --hide-text --text="${HINT}Password of the network \"${TITLE//_/__}\":")" || exit 1
+        # what WPA allows
+        if ! LC_ALL=C grep -qE '^[ -~]{8,63}$' <<< "${PASSWORD}" ; then
+            HINT="A WiFi password has 8 to 63 characters.
+
+"
+            continue
+        fi
+    fi
+    # On stdin, because every program in dom0 can see the arguments of the others
+    printf '%s\n' "${NAME}" "${SECURITY}" "${PASSWORD}" | \
+        qvm-run --quiet --pass-io --no-gui --no-autostart --service "${CORE_NET}" liteqube.WifiAdd >/dev/null 2>&1 9>&- && exit 0
+    HINT="It did not connect. Is the password right?
+
+"
+    [ "${SECURITY}" != "open" ] || HINT="It did not connect.
+
+"
+done
