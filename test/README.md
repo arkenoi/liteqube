@@ -30,6 +30,11 @@ It installs Liteqube on a computer without Qubes OS:
 packages, the unikernels. A rehearsal that passes says that the installers get to their end and leave a sound
 `debian-core`. It does not say that Liteqube works.
 
+`run.sh --salt` does this for `1.Base` and Qubes' Salt instead. `salt-images.sh` fetches the Salt packages of Qubes OS,
+and `prepare-salt.sh` puts a stand-in for the library between them and dom0's qubes there (the folder `salt`).
+`salt-parts.sh` then installs `1.Base` with `install.sh`, lets Salt run on top of it, removes it, and installs it with
+Salt. It compares the files, packages, qubes and rules. At the end Salt runs once more, and must not change anything.
+
 When an installer stops, the last lines show the commands that led there. To look around in what is left:
 
     docker exec -it lq-dom0 su - user          # dom0: qvm-ls and the like are not complete, /qubes has the properties
