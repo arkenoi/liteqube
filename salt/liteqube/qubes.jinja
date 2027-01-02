@@ -3,8 +3,11 @@
 {% set lq = pillar['liteqube'] %}
 
 {# A new qube with state "how" (qvm.clone or qvm.present) and its arguments. It is marked as new until first_start() has
-   prepared it, unless it needs no preparing. One that exists already stays as it is, its memory too, apart from the settings below. #}
-{% macro qube(name, memory, how, arguments, prefs=[], prepare=True) %}
+   prepared it, unless it needs no preparing. One that exists already stays as it is, its memory too, apart from the
+   settings below. prefs: settings in addition to these, or instead of them #}
+{% macro qube(name, memory, how, arguments, prefs={}, features=[], prepare=True) %}
+{% set settings = {'virt-mode': 'pvh', 'maxmem': 0, 'netvm': '', 'audiovm': '', 'vcpus': 1} %}
+{% do settings.update(prefs) %}
 {% if salt['qvm.check'](name, 'missing').passed() %}
 create {{ name }}:
   {{ how }}:
@@ -30,24 +33,54 @@ settings of {{ name }}:
   qvm.vm:
     - name: {{ name }}
     - prefs:
-      - virt-mode: pvh
-      - maxmem: 0
-      - netvm: ''
-      - audiovm: ''
-      - vcpus: 1
-      {{ prefs | yaml(False) | indent(6) if prefs }}
+{% for setting, value in settings.items() %}
+      - {{ setting }}: {{ value | json }}
+{% endfor %}
     - features:
       - enable:
         - servicevm
         # the Qubes Domains widget then offers a debug console for qubes without windows
         - expert-mode
+{% for feature in features %}
+        - {{ feature }}
+{% endfor %}
+{% endmacro %}
+
+{# A new qube for a unikernel needs no first start, only its empty disks are made small #}
+{% macro no_disks(name) %}
+{{ command_for_new(name, 'vm_shrink_volumes ' ~ name) }}
+
+{{ ready(name) }}
+{% endmacro %}
+
+{# A command of .lib/lib.sh that makes the disks of a new qube smaller #}
+{% macro command_for_new(name, command) %}
+smaller disks for {{ name }}:
+  cmd.run:
+    - name: set -e ; . /srv/salt/liteqube/release/.lib/lib.sh ; {{ command }}
+    - shell: /bin/bash
+    - env:
+      - HOME: /home/{{ lq.user }}
+      - TERM: dumb
+    - onlyif: qvm-features {{ name }} liteqube-new
+    - failhard: True
+{% endmacro %}
+
+{# The qube is not new any more #}
+{% macro ready(name) %}
+{{ name }} is ready:
+  qvm.features:
+    - name: {{ name }}
+    - default:
+      - liteqube-new
 {% endmacro %}
 
 {# The first starts of a new qube. They give its private disk a file system, and vm-boot-protect.sh puts the files of
    /etc/protect there. What it finds instead of them goes to /rw/QUARANTINE, which is emptied here.
    Template for disposables: its rc.local empties the disk and shuts the qube down, so dom0 only has to wait.
-   shrink: a command of .lib/lib.sh that makes the disks smaller, which has to wait for the file system. #}
-{% macro first_start(name, disposables=False, shrink='') %}
+   shrink: a command of .lib/lib.sh that makes the disks smaller, which has to wait for the file system.
+   more: something is left to do, so the qube stays marked as new #}
+{% macro first_start(name, disposables=False, shrink='', more=False) %}
 {% set new = 'qvm-features ' ~ name ~ ' liteqube-new' %}
 {% for round in ['first', 'second'] %}
 {{ round }} start of {{ name }}:
@@ -79,32 +112,20 @@ settings of {{ name }}:
     - failhard: True
 
 {% if shrink and round == 'first' %}
-smaller disks for {{ name }}:
-  cmd.run:
-    - name: set -e ; . /srv/salt/liteqube/release/.lib/lib.sh ; {{ shrink }}
-    - shell: /bin/bash
-    - env:
-      - HOME: /home/{{ lq.user }}
-      - TERM: dumb
-    - onlyif: {{ new }}
-    - failhard: True
+{{ command_for_new(name, shrink) }}
 {% endif %}
 {% endfor %}
 
-{{ name }} is ready:
-  qvm.features:
-    - name: {{ name }}
-    - default:
-      - liteqube-new
+{{ ready(name) if not more }}
 {% endmacro %}
 
-{# The policy rules of a part, from its file "rules" #}
-{% macro rules(part) %}
-rules of {{ part }}:
+{# The policy rules of a part, from its file "rules", or another one #}
+{% macro rules(part, file='rules') %}
+{{ file }} of {{ part }}:
   file.append:
     - name: {{ lq.LQ_POLICYFILE }}
     - text:
-{% for service, from, to, permission in lq.rules[part] %}
+{% for service, from, to, permission in lq.rules[part ~ '/' ~ file] %}
       - "liteqube.{{ service }}\t*\t{{ from }}\t{{ to }}\t{{ permission }}"
 {% endfor %}
 {% endmacro %}

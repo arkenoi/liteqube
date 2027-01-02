@@ -46,9 +46,10 @@ qubes:
   file.absent: []
 {% endfor %}
 
+{% set needed = (packages('1.Base', ['default']) ~ ' ' ~ lq.DEFAULT_EDITOR_PKG).split() %}
 packages that debian-core needs:
   pkg.installed:
-    - pkgs: {{ (packages('1.Base', ['default']) ~ ' ' ~ lq.DEFAULT_EDITOR_PKG).split() }}
+    - pkgs: {{ needed }}
     - failhard: True
 
 # Only once: later on, another part of Liteqube or you may need one of them
@@ -67,6 +68,11 @@ stand-in for the C preprocessor:
 
 dbus-x11:
   pkg.purged: []
+
+# Some of them came with the template because another package needs them. Without this they go together with that one
+needed packages stay:
+  cmd.run:
+    - name: apt-mark manual {{ needed | join(' ') }}
 
 packages that nothing needs any more:
   module.run:

@@ -3,7 +3,7 @@
 #
 #   test/install/run.sh                 all parts, and one that breaks off: see install-parts.sh
 #   test/install/run.sh network usb     only these, and what they need
-#   test/install/run.sh --salt          1.Base with Salt, compared with what install.sh makes: see salt-parts.sh
+#   test/install/run.sh --salt          1.Base and 2.Network with Salt, compared with install.sh: see salt-parts.sh
 #
 # The installers run as they are, in a container that stands for dom0. Qubes' commands there are dom0-commands, which
 # starts a container for each qube, with the real debian-13-minimal template of Qubes OS in it. So files, packages and

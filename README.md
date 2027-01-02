@@ -76,7 +76,7 @@ Here is how this level of efficiency is achieved:
  5. All components have `uninstall.sh` script to remove all the qubes created. The uninstall scripts are to be run in the reverse order with base uninstall to be run last, it will remove any remmants of Liteqube.
  6. All components have `custom` folder that allows you to automate installation customisation. There is a `README.md` file is these folders helping you to create a custom install overlay.
 
-`1.Base` can also be installed with Salt, the configuration management of Qubes OS: see [salt/README.md](salt/README.md). The other parts follow.
+`1.Base` and `2.Network` can also be installed with Salt, the configuration management of Qubes OS: see [salt/README.md](salt/README.md). The other parts follow.
 
 ### How to upgrade an existing install:
 Do not re-run the `install.sh` scripts over a working install: they reset policies and settings and overwrite keys with placeholders. Use `upgrade.sh` from the new release instead. It needs Qubes OS 4.3 or 4.4, a Debian 13 `debian-core` in an LVM thin or reflink pool, and `qubes-policy-lint` in dom0.
