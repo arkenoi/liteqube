@@ -1,0 +1,31 @@
+#!/bin/sh
+
+# Runs in core-keys, called by dom0: keep a WiFi network for core-net, with its password. Name, security
+# and password come on stdin, see liteqube-wifi-file. The answer is the checksums for debian-core.
+
+/sbin/shutdown -c >/dev/null 2>&1
+/sbin/shutdown +2 >/dev/null 2>&1
+
+read -r NAME
+case "${NAME}" in
+    ""|*[!0-9a-f]*) exit 1 ;;
+esac
+
+# core-net asks for "wifi-NAME.nmconnection", with "_" for the dot
+DIR="/home/user/core-net"
+FILE="${DIR}/wifi-${NAME}_nmconnection"
+umask 077
+mkdir -p "${DIR}"
+# the boot check makes files unchangeable
+chattr -i "${FILE}" 2>/dev/null
+{ echo "${NAME}" ; cat ; } | /usr/lib/qubes/liteqube-wifi-file "$(cat /proc/sys/kernel/random/uuid)" > "${FILE}" || { rm -f "${FILE}" ; exit 1 ; }
+# The checksums go to debian-core, where every qube made from it can read them. Without something random
+# in the file, passwords could be tried against them
+echo "# Random: $(head -c 32 /dev/urandom | base64 -w 0)" >> "${FILE}"
+# liteqube.SplitFile, which hands it to core-net, runs as user
+chown user:user "${DIR}" "${FILE}"
+sync
+
+sha256sum "${FILE}" | cut -d' ' -f1
+sha512sum "${FILE}" | cut -d' ' -f1
+exit 0

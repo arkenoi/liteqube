@@ -168,7 +168,7 @@ core-tor-u (qubes-mirage-tor v0.3.1, the image `MIRAGE_TOR_RELEASE` pins) gives 
 
 So: attach qubes that must not be linked to the Tor qube directly. Put behind fw-tor only qubes that may share circuits and want its rules or its shield. Whonix workstations always attach to core-tor directly (see below). An fw-tor from an earlier install is kept by the installer, with the qubes behind it, and `upgrade.sh --check` names them; to give one of them circuits of its own: `qvm-prefs <qube> netvm core-tor` (or `core-tor-u`). To remove fw-tor once nothing uses it: `qvm-remove fw-tor`.
 
-Network qube core-net is disposable by default, it can be switched to normal appvm in the installation script settings. Disposable core-net makes it more secure but also means any new access points will not be saved automatically. You will need to manually add any newly added access points to either debian-core or core-keys, more on this below.
+Network qube core-net is disposable by default, it can be switched to normal appvm in the installation script settings. Disposable core-net makes it more secure but also means any new access points will not be saved automatically. If you connect to one with the WiFi icon (10.Widgets), dom0 asks whether to keep it, and core-keys then stores it with its password. Otherwise you will need to manually add it to either debian-core or core-keys, more on this below.
 
 One of the security problems with disposable core-net is that your wifi passwords need to be stored in the template qube (debian-core). This makes your passwords available in many insecure qubes which are lucrative attack targets (e.g. core-usb, core-print). To mitigate this risk, 'cold' storage of access points containing passwords is used, provided by core-keys qube. This qube stores files (as well as passwords, ssh and gpg keys) and provides it to other qubes in a reasonably secure fashion. File provisioning is handled by `liteqube.SplitFile` service.
 
@@ -346,8 +346,9 @@ These are what the tray icons (10.Widgets) call:
 - liteqube.WifiSetState+off, +on: switch WiFi off or on in core-net
 - liteqube.WifiList: the networks in reach, one per line: name in hexadecimal digits, signal, security, UUID of the saved connection or "-", and whether it is in use
 - liteqube.WifiConnect+UUID: connect to a saved network
-- liteqube.WifiAdd: connect to a new network. Name, security and password come on stdin, a line each. core-net forgets it when it restarts
-- liteqube.WifiNew, in dom0: ask for the password of a new network and call liteqube.WifiAdd with it. Name and security come on stdin
+- liteqube.WifiAdd: connect to a new network. Name, security and password come on stdin, a line each. a disposable core-net forgets it when it restarts
+- liteqube.WifiNew, in dom0: ask for the password of a new network and call liteqube.WifiAdd with it, then ask whether to keep the network. Name and security come on stdin
+- liteqube.WifiSave in core-keys and liteqube.WifiSaveLink in debian-core: keep that network. Only dom0 calls them
 
 tor status
 liteqube.SignalTor to dom0

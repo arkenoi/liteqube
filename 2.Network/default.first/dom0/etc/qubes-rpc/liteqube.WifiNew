@@ -8,6 +8,9 @@
 #
 # Anybody near you can choose the name of a network. So dom0 shows only plain letters and digits of
 # it, and hands the hexadecimal digits on to core-net.
+#
+# A disposable core-net forgets the network when it restarts. If you want to keep it, core-keys gets the
+# file with the password, and debian-core its checksums and a link for core-net.
 
 # dom0 services run as the desktop user, but without its session environment. On Wayland a window needs more of it than
 # the display's number, so take it from the user's systemd, where the session puts it
@@ -18,6 +21,10 @@ done
 export DISPLAY="${DISPLAY:-:0}"
 export LC_ALL="C.UTF-8"
 CORE_NET="core-net"
+CORE_KEYS="core-keys"
+CORE="debian-core"
+
+qvm-check --quiet --running "${CORE_NET}" 2>/dev/null || exit 1
 
 # One window at a time
 exec 9>"${XDG_RUNTIME_DIR}/liteqube-wifi-new"
@@ -34,6 +41,25 @@ TITLE="$(printf '%b' "$(sed 's/../\\x&/g' <<< "${NAME}")" | LC_ALL=C tr -c 'A-Za
 window()
 {
     zenity --title="WiFi" --width=400 --timeout=120 "$@" 2>/dev/null 9>&-
+}
+
+# Call service $2 in qube $1. What it gets comes on stdin, because every program in dom0 can see the
+# arguments of the others.
+call()
+{
+    qvm-run --quiet --pass-io --no-gui --no-color-output --user root --service "$1" "$2" 2>/dev/null 9>&-
+}
+
+save()
+{
+    local SUMS STARTED="" RESULT
+    SUMS="$(printf '%s\n' "${NAME}" "${SECURITY}" "${PASSWORD}" | call "${CORE_KEYS}" liteqube.WifiSave)" || return
+    qvm-check --quiet --running "${CORE}" 2>/dev/null || STARTED="yes"
+    printf '%s\n' "${NAME}" "${SUMS}" | call "${CORE}" liteqube.WifiSaveLink >/dev/null
+    RESULT=$?
+    # other qubes see the change when debian-core has shut down
+    [ -z "${STARTED}" ] || qvm-shutdown --quiet --wait "${CORE}" 2>/dev/null
+    return "${RESULT}"
 }
 
 HINT=""
@@ -54,9 +80,7 @@ It has no password: others nearby can listen in." || exit 1
             continue
         fi
     fi
-    # On stdin, because every program in dom0 can see the arguments of the others
-    printf '%s\n' "${NAME}" "${SECURITY}" "${PASSWORD}" | \
-        qvm-run --quiet --pass-io --no-gui --no-autostart --service "${CORE_NET}" liteqube.WifiAdd >/dev/null 2>&1 9>&- && exit 0
+    printf '%s\n' "${NAME}" "${SECURITY}" "${PASSWORD}" | call "${CORE_NET}" liteqube.WifiAdd >/dev/null && break
     HINT="It did not connect. Is the password right?
 
 "
@@ -64,3 +88,12 @@ It has no password: others nearby can listen in." || exit 1
 
 "
 done
+
+# An ordinary core-net keeps it by itself
+[ "$(qvm-prefs "${CORE_NET}" klass)" = "DispVM" ] || exit 0
+
+window --question --text="Connected to \"${TITLE}\".
+
+Keep this network? core-net knows it after a restart then." || exit 0
+save || window --error --text="The network \"${TITLE}\" was not saved."
+exit 0
