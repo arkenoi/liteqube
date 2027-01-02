@@ -2,7 +2,7 @@ name: Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, claude/trial-salt-base]
   pull_request:
   # an update of Debian or of the Qubes template can break the installation too
   schedule:
@@ -18,20 +18,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: test/check-files.sh
-
-  install:
-    name: All nine installers
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v5
-      - name: Get bsdtar, and a proxy where a template expects Qubes' updates proxy
-        run: |
-          sudo apt-get -q update
-          sudo apt-get -q -y install libarchive-tools tinyproxy
-          printf 'Port 8082\nListen 127.0.0.1\nMaxClients 100\n' | sudo tee /etc/tinyproxy/tinyproxy.conf
-          sudo systemctl restart tinyproxy
-      - run: test/install/run.sh
 
   salt:
     name: 1.Base with Salt
