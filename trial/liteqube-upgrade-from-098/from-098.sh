@@ -17,6 +17,8 @@ DIR="${HOME}/lq-from-098"
 MAIN="${DIR}/main" ; OLD="${DIR}/old"
 # On an installation that whole44.sh made: the names of the qubes that were there before it. They stay as they are
 NOT_OURS="${HOME}/lq-whole/foreign"
+# Liteqube's own qubes, and those that these tests make. On such an installation no other is started or shut down
+LITEQUBE='^(debian-core|gui-core|gui-dvm|fw-(base|dvm|net|tor)|lq-(try|old|rollback)-.*|core-(dvm|xorg|keys|net|tor|tor-u|update|usb|vpn|vpn-u|iscsi|decrypt|rdp|print|getmail|sendmail|sound|control))$'
 POLICY=/etc/qubes/policy.d/40-config-liteqube.policy
 ONION="http://qubesosfasa4zl44o4tws22di6kepyzfeqv3tg4e3ztknltfxqrymdad.onion/"
 export TERM="${TERM:-xterm}"
@@ -50,7 +52,7 @@ stop_all()
 {
     if ! [ -s "${NOT_OURS}" ] ; then qvm-shutdown --all --wait --force ; return ; fi
     local OURS
-    OURS="$(running | grep -vxFf "${NOT_OURS}")"
+    OURS="$(running | grep -E "${LITEQUBE}" | grep -vxFf "${NOT_OURS}")"
     # shellcheck disable=SC2086
     [ -z "${OURS}" ] || qvm-shutdown --wait --force ${OURS} </dev/null
 }
@@ -193,7 +195,7 @@ tar -C "${MAIN}" --strip-components=1 -xzf liteqube-main.tar.gz && tar -C "${OLD
 running | grep -v -e '^disp[0-9]' -e '^debian-core$' > "${DIR}/running"
 if [ -s "${NOT_OURS}" ] ; then
     echo "Liteqube is from whole44.sh: the qubes from before it aren't touched, WiFi is only tried if core-net has a card"
-    grep -vxFf "${NOT_OURS}" "${DIR}/running" > "${DIR}/ours" ; mv "${DIR}/ours" "${DIR}/running"
+    grep -E "${LITEQUBE}" "${DIR}/running" | grep -vxFf "${NOT_OURS}" > "${DIR}/ours" ; mv "${DIR}/ours" "${DIR}/running"
 fi
 echo "running now, and again at the end:" $(cat "${DIR}/running")
 
