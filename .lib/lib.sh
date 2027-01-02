@@ -11,6 +11,7 @@ PRIVATE_DISK_MB=1024
 
 # Location for Liteqube policies. Default priority is 40 which means it overrides most settings
 LQ_POLICYFILE="/etc/qubes/policy.d/40-config-liteqube.policy"
+LQ_BEFORE="${HOME}/.liteqube-before"
 
 # VM NAMES & COLORS #
 #####################
@@ -58,6 +59,20 @@ ENTER="
 message()
 {
     echo "${PREFIX}${1}${POSTFIX}"
+}
+
+# Keep dom0's files $2... as they are before part $1 changes them, for the part's uninstall.sh. Only the first time:
+# a second installation would save what the first one wrote. Not in /tmp, which a restart empties
+save_dom0()
+{
+    _SD_DIR="${LQ_BEFORE}/${1}"
+    shift
+    [ ! -d "${_SD_DIR}" ] || return 0
+    message "SAVING ${YELLOW}dom0${PREFIX} SETTINGS TO ${YELLOW}${_SD_DIR}"
+    mkdir -p "${_SD_DIR}"
+    for _SD_FILE in "$@" ; do
+        [ ! -e "${_SD_FILE}" ] || cp "${_SD_FILE}" "${_SD_DIR}/"
+    done
 }
 
 vm_exists()

@@ -19,12 +19,12 @@ qvm-start --quiet --skip-if-running "${SYS_USB}"
 qvm-prefs --set "${SYS_USB}" autostart True
 qvm-prefs --set "${SYS_USB}" autostart True
 
-if [ -d /tmp/liteqube-rollback.3 ] ; then
-    [ ! -e /tmp/liteqube-rollback.3/50-config-input.policy ] || sudo cp /tmp/liteqube-rollback.3/50-config-input.policy /etc/qubes/policy.d/
-    [ ! -e /tmp/liteqube-rollback.3/50-config-u2f.policy ] || sudo cp /tmp/liteqube-rollback.3/50-config-u2f.policy /etc/qubes/policy.d/
-else
-    message "ROLLBACK DIRECTORY NOT FOUND"
-fi
+# install.sh deletes this one if there are no USB input devices
+BEFORE="${LQ_BEFORE}/3.USB"
+[ -e /etc/qubes/policy.d/50-config-input.policy ] || [ ! -e "${BEFORE}/50-config-input.policy" ] ||
+    sudo cp "${BEFORE}/50-config-input.policy" /etc/qubes/policy.d/
+rm -rf "${BEFORE}"
+rmdir "${LQ_BEFORE}" 2>/dev/null
 # Includes the liteqube.pkcs11 rules of the smartcard clients, whose target is core-usb
 remove_permissions_of "${VM_USB}"
 # A smartcard qube of its own (VM_SC in lib.sh) is not removed here: only its liteqube.pkcs11 rules go

@@ -270,6 +270,7 @@ qvm-ls)
                 case "$*" in *"--tags anon-vm"*) get "${Q}" tags | grep -qx anon-vm || continue ;; esac
                 echo "${Q}|$(get "${Q}" netvm)"
             done ;;
+        *NAME,KERNEL) for D in "${QUBES}"/* ; do echo "${D##*/}|$(get "${D##*/}" kernel)" ; done ;;
         *) die "unexpected: $*" ;;
     esac
     ;;
