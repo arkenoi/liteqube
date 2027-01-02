@@ -30,7 +30,7 @@ COPY qubes.repo /etc/yum.repos.d/
 RUN rpm --import /etc/pki/rpm-gpg/qubes && mkdir /rpms && dnf -q -y --disable-repo='qubes-*' install dnf5-plugins
 
 FROM base AS dom0
-RUN dnf -q -y --disable-repo=qubes-vm install salt salt-minion sudo
+RUN dnf -q -y --disable-repo=qubes-vm install salt salt-minion sudo util-linux
 RUN cd /rpms && dnf -q --disable-repo=qubes-vm download qubes-mgmt-salt{,-config,-admin-tools} \
         qubes-mgmt-salt-base{,-config,-topd} qubes-mgmt-salt-dom0{,-qvm,-update,-virtual-machines} \
     && rpm -K *.rpm && rpm -i --nodeps --noscripts *.rpm && cp /etc/salt/minion.dom0.conf /etc/salt/minion
