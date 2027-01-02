@@ -52,6 +52,10 @@ LIST
         grep -v "${LQ_POLICYFILE}" | sort -k 3 > "${DIR}/dom0"
 }
 
+quietly "install.sh base" bash -c 'echo y | ./install.sh base'
+save install.sh
+quietly "1.Base/uninstall.sh" bash -c 'cd 1.Base && ./uninstall.sh'
+
 quietly "salt/install.sh, the first time" salt/install.sh
 test/install/check.sh 1.Base || exit 1
 save salt
