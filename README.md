@@ -83,7 +83,7 @@ Your installed system is the only reference: the upgrade detects what is install
 
  1. Unpack the new release in dom0.
  2. Make a backup of the qubes you care about. `upgrade.sh` has its own rollback, but a backup does not depend on it.
- 3. If you have core-rdp from before gui-core, move it first: run `./install-gui.sh` in 1.Base, then `./install.sh` in 6.RDP. `upgrade.sh` stops and says so until this is done.
+ 3. If you have core-rdp or core-print from before gui-core, move them first: run `./install-gui.sh` in 1.Base, then `./install.sh` in 6.RDP and 8.Print. `upgrade.sh` stops and says so until this is done.
  4. Run `./upgrade.sh --check`. It prints what it detected (components, firewall type, WiFi or wired, VPN type, iSCSI, smartcard, torified apt sources) and every file, package, policy rule and feature it would change. It saves every file it would replace, and every configuration file it keeps, as a diff in `~/.liteqube-upgrade/check.diff`. It starts `debian-core` to read it, then shuts it down, and writes nothing. If the detection is wrong, or a replacement in the diff would lose a change you want to keep, stop here.
  5. Run `./upgrade.sh`. It saves the rollback point, shows the same list again and asks before changing anything.
  6. Before you reboot, run `./upgrade.sh --try-usb` in a terminal. It restarts `core-usb` from the upgraded template. If `core-usb` does not start, or you do not press Enter within 90 seconds (because your USB keyboard stopped working), it rolls the upgrade back by itself and restarts `core-usb` again. Restarting `core-usb` drops every USB device, so it refuses to run while other qubes use one: unmount and detach them first.
@@ -254,7 +254,7 @@ This creates audio qube called core-sound, that can then be set as audiovm for o
 core-sound runs PipeWire (with WirePlumber and pipewire-pulse) inside the systemd user instance of `user`, kept alive by the `liteqube-pipewire` system service; `pacat-simple-vchan` connects through pipewire-pulse and the volume scripts use `wpctl`. If your sound hardware needs firmware (Intel SOF on recent laptops, for example), list the package in `AUDIO_FIRMWARE_PACKAGES` in `~/.config/liteqube.conf`.
 
 ### Print
-Creates printing qube called core-print. This qube has two modes of operation, with and without preview of file to be printed:
+Creates printing qube called core-print, based on gui-core. This qube has two modes of operation, with and without preview of file to be printed:
  - Without preview, any pdf file sent via qvm-copy will be automatically sent to default printer. Nice for small home printers that don't really have printing options.
  - With preview enabled, any file sent to print qube will be opened in pdf previewer (zathura-pdf-poppler by default), you can then print it from there to any installed printer and with any options.
 In addition to creating core-print qube, setup script can create "Qubes Printer" for selected qubes, that is based on cups-pdf. You can then print to this printer, and resulting pdf will be sent to core-print automatically. In case you don't enable print file preview, this creates almost seamless printing experience with printer shared across multiple qubes.

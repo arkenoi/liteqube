@@ -15,11 +15,11 @@ if vm_exists "${VM_PRINT}" ; then
     exit 1
 fi
 
-message "CLEANUP ${YELLOW}${VM_CORE}"
-push_command "${VM_CORE}" "rm -rf /etc/protect/template.${VM_PRINT} /lib/systemd/system/liteqube-print-monitor.service 2>/dev/null 1>&2"
-# whiptail and qubes-usb-proxy stay: other qubes based on debian-core may use them
-purge_packages "${VM_CORE}" cups ${PDF_PREVIEW} ${PRINTER_DRIVERS}
-qvm-shutdown --quiet --wait --force "${VM_CORE}" 2>/dev/null
+message "CLEANUP ${YELLOW}${VM_GUI}"
+push_command "${VM_GUI}" "rm -rf /etc/protect/template.${VM_PRINT} /lib/systemd/system/liteqube-print-monitor.service 2>/dev/null 1>&2"
+# whiptail, qubes-usb-proxy and qubes-core-agent-networking stay: other qubes based on gui-core may use them
+purge_packages "${VM_GUI}" cups zathura ${PDF_PREVIEW} ${PRINTER_DRIVERS}
+qvm-shutdown --quiet --wait --force "${VM_GUI}" 2>/dev/null
 
 message "CLEANUP ${YELLOW}dom0"
 rm -f ~/bin/lq-printers 2>/dev/null

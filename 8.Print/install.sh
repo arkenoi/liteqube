@@ -21,15 +21,29 @@ set -e
 
 
 vm_fail_if_missing "${VM_CORE}"
-vm_fail_if_missing "${VM_DVM}"
-vm_create "${VM_PRINT}" "dispvm"
+vm_fail_if_missing "${VM_GUI_DVM}"
+vm_create "${VM_PRINT}" "gui-dispvm"
 vm_configure "${VM_PRINT}" "pvh" 1024 'fw-net' 'dom0'
 
-qvm-shutdown --force --wait ${VM_CORE}
+qvm-shutdown --force --wait ${VM_GUI}
 
-message "CONFIGURING ${YELLOW}${VM_CORE}"
-install_packages "${VM_CORE}" cups qubes-usb-proxy whiptail "${PDF_PREVIEW}" ${PRINTER_DRIVERS}
-push_files "${VM_CORE}"
+message "CONFIGURING ${YELLOW}${VM_GUI}"
+qvm-start --quiet --skip-if-running "${VM_GUI}"
+push_command "${VM_GUI}" "mount / -o rw,remount"
+push_command "${VM_GUI}" "apt-get -q update"
+# 1.Base made gui-core before there was a network: it can lack the package that sets up the network card
+install_packages "${VM_GUI}" qubes-core-agent-networking cups qubes-usb-proxy whiptail "${PDF_PREVIEW}" ${PRINTER_DRIVERS}
+push_files "${VM_GUI}"
+if vm_before_gui "${VM_PRINT}" ; then
+    message "MOVING ${YELLOW}${VM_PRINT}${PREFIX} AND ITS PRINTERS FROM ${YELLOW}${VM_CORE}${PREFIX} TO ${YELLOW}${VM_GUI}"
+    vm_shutdown "${VM_PRINT}"
+    # without /etc/cups nothing arrives, and the installation stops here
+    push_command "${VM_CORE}" "cd /etc/cups && tar c ppd \$(ls printers.conf 2>/dev/null)" | push_command "${VM_GUI}" "tar x -C /etc/cups"
+    qvm-prefs --quiet --set "${VM_PRINT}" template "${VM_GUI_DVM}"
+    push_command "${VM_CORE}" "rm -rf /etc/protect/template.${VM_PRINT} /lib/systemd/system/liteqube-print-monitor.service"
+    purge_packages "${VM_CORE}" liteqube-print cups zathura ${PDF_PREVIEW} ${PRINTER_DRIVERS}
+    vm_shutdown "${VM_CORE}"
+fi
 
 
 message "CONFIGURING ${YELLOW}cups"
@@ -38,17 +52,17 @@ message "  - ${YELLOW}printers.conf${PREFIX} into ${YELLOW}files${PREFIX} folder
 message "  - any ppd files into ${YELLOW}files/ppd${PREFIX} folder"
 message "PRESS ENTER WHEN READY"
 read INPUT
-[ -f "./files/printers.conf" ] && file_to_vm "./files/printers.conf" "${VM_CORE}" "/etc/cups/printers.conf"
+[ -f "./files/printers.conf" ] && file_to_vm "./files/printers.conf" "${VM_GUI}" "/etc/cups/printers.conf"
 for PPD in ./files/ppd/* ; do
     [ -f "${PPD}" ] || continue
     NAME="$(basename "${PPD}")"
-    file_to_vm "${PPD}" "${VM_CORE}" "/etc/cups/ppd/${NAME}"
+    file_to_vm "${PPD}" "${VM_GUI}" "/etc/cups/ppd/${NAME}"
 done
 
 
 message "CONFIGURING ${YELLOW}dom0"
 push_files "dom0"
-setup_permissions "${VM_PRINT}" xorg
+setup_permissions "${VM_PRINT}"
 for VM in ${QUBES_ALLOWED_TO_PRINT} ; do
     if ! vm_exists "${VM}" ; then
         message "QUBE ${YELLOW}${VM}${PREFIX} NOT FOUND, SKIPPING PRINTER SETUP FOR IT"
@@ -100,8 +114,8 @@ fi
 message "DONE CUSTOMISING"
 
 
-message "TERMINATING ${YELLOW}${VM_CORE}"
-qvm-shutdown --quiet --wait --force "${VM_CORE}"
+message "TERMINATING ${YELLOW}${VM_GUI}"
+qvm-shutdown --quiet --wait --force "${VM_GUI}"
 
 
 message "DONE!"
