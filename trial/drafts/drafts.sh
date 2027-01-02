@@ -18,6 +18,9 @@ DIR="${HOME}/lq-drafts"
 LOGS="${HOME}/lq-drafts-logs"
 RELEASE="${DIR}/liteqube"
 CONF="${HOME}/.config/liteqube.conf"
+# Files of Qubes' own that the installers change. whole44.sh back wants them as it left them
+SHARED="/etc/dnf/dnf.conf /etc/yum.repos.d/qubes-dom0.repo /etc/qubes/policy.d/50-config-input.policy
+        /etc/qubes/policy.d/50-config-u2f.policy /etc/qubes/policy.d/50-config-updates.policy"
 ONLINE="https://www.qubes-os.org/"
 TOR="https://check.torproject.org/api/ip"
 export TERM="${TERM:-xterm}"
@@ -105,6 +108,9 @@ prepare()
     local LINK
     for LINK in "${WHOLE}"/bin/* ; do ln -s ../guard.py "${DIR}/bin/${LINK##*/}" ; done
     : > "${DIR}/guard.log"
+    local FILE
+    mkdir "${DIR}/shared" || return 1
+    for FILE in ${SHARED} ; do ! sudo test -e "${FILE}" || sudo cp -p "${FILE}" "${DIR}/shared/" || return 1 ; done
     tar -C "${RELEASE}" --strip-components=1 -xzf "${HERE}/liteqube.tar.gz" || return 1
     cp -R "${WHOLE}/liteqube/4.VPN/files.ssh" "${WHOLE}/liteqube/4.VPN/files.ovpn" "${WHOLE}/liteqube/4.VPN/files.wg" "${RELEASE}/4.VPN/" &&
         cp -R "${WHOLE}/liteqube/5.Storage/files/open-iscsi" "${RELEASE}/5.Storage/files/" || return 1
@@ -226,6 +232,7 @@ installs()
 
 the_end()
 {
+    local FILE SAVED
     trap - EXIT
     say "The end"
     if [ -e ~/.liteqube-upgrade/current ] ; then
@@ -233,9 +240,22 @@ the_end()
         upgrade end-rollback 'y\n' --rollback ; upgrade end-finalize 'y\n' --finalize || echo "see ${LOGS}/end-*.log"
     fi
     cp "${DIR}/guard.log" "${LOGS}/" 2>/dev/null
+    for FILE in ${SHARED} ; do
+        sudo test -e "${DIR}/shared" || break
+        SAVED="${DIR}/shared/${FILE##*/}"
+        if ! sudo test -e "${SAVED}" ; then
+            ! sudo test -e "${FILE}" || { echo "note    ${FILE} is new, removing it" ; sudo rm -f "${FILE}" ; }
+        elif ! sudo cmp -s "${SAVED}" "${FILE}" ; then
+            echo "note    ${FILE} was different after the last installation (< before), putting it back:"
+            sudo diff "${SAVED}" "${FILE}" | cut -c1-200 | sed 's/^/            /'
+            sudo cp -p "${SAVED}" "${FILE}"
+        fi
+    done
+    # packages that came into dom0 on the way, whole44.sh back removes them, too
+    [ ! -s "${DIR}/packages.ours" ] || cat "${DIR}/packages.ours" >> "${WHOLE}/packages.ours"
     check "nothing unexpected was tried with what isn't Liteqube's" eval '! grep ^REFUSED "${DIR}/guard.log"'
     [ ! -s "${DIR}/liteqube.conf" ] || cp "${DIR}/liteqube.conf" "${CONF}"
-    rm -rf "${DIR}" ~/.liteqube-before ~/.liteqube-upgrade ~/.liteqube-unfinished
+    sudo rm -rf "${DIR}" ; rm -rf ~/.liteqube-before ~/.liteqube-upgrade ~/.liteqube-unfinished
     echo "Liteqube stays there. The way back: whole44.sh back"
     [ "${FAILED}" = 0 ] && echo "ALL PASSED" || echo "${FAILED} CHECKS FAILED. The logs are in ${LOGS}"
     exit "${FAILED}"

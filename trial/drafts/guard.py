@@ -33,6 +33,11 @@ def refuse():
     sys.exit("guard: refused: %s %s" % (NAME, " ".join(ARGS)))
 
 
+def installed():
+    listing = subprocess.run(["rpm", "-qa", "--qf", "%{NAME}\n"], stdout=subprocess.PIPE, text=True, check=True)
+    return set(listing.stdout.split())
+
+
 def real(*command):
     command = command or (NAME, *ARGS)
     sys.stdout.flush()
@@ -49,6 +54,12 @@ if NAME == "sudo":
             log("left out, is installed")
             sys.exit(0)
         log("passed on")
+        before = installed()
+        sys.stdout.flush()
+        result = subprocess.call([NAME, *ARGS], env=ENV)
+        with open(DIR + "/packages.ours", "a", encoding="ascii") as handle:
+            handle.writelines(p + "\n" for p in sorted(installed() - before))      # for the way back
+        sys.exit(result)
     elif tool not in SUDO:      # lvresize and the like: the OLD system's volumes have the same names
         refuse()
     real()
