@@ -3,7 +3,8 @@
 # Needs root, for mounting the template's disk image.
 
 set -e
-for REPO in r4.4/templates-itl r4.4/templates-itl-testing r4.4/templates-community ; do
+for REPO in "" r4.4/ rdevel/ rqubes-devel/ devel/ ; do echo "== /${REPO}" ; curl -sSL "https://yum.qubes-os.org/${REPO}" | grep -o 'href="[^"?]*"' | head -n 30 | tr '\n' ' ' ; echo ; done
+for REPO in rdevel/templates-itl rdevel/templates-itl-testing r4.3/templates-itl-testing r4.3/templates-itl ; do
     REPO="https://yum.qubes-os.org/${REPO}/rpm"
     echo "${REPO}:" ; curl -sSL "${REPO}/" | grep -o '>qubes-template-[^<]*rpm' | sort -u | head -n 40
     curl -sSL "${REPO}/" | grep -q 'qubes-template-debian-13-minimal' && break
