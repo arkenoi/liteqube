@@ -168,7 +168,6 @@ qvm-volume info "${VM_CORE}:root" revisions|tail -1 >"/tmp/liteqube-rollback.2/s
 qvm-volume info "${VM_CORE}:private" revisions|tail -1 >"/tmp/liteqube-rollback.2/snapshot-${VM_CORE}-private.id"
 message "MAKING ${YELLOW}dom0 ${PREFIX}CONFIG BACKUPS"
 qubes-prefs --quiet --get updatevm >/tmp/liteqube-rollback.2/updatevm
-cp ${LQ_POLICYFILE} /tmp/liteqube-rollback.2/
 [ ! -e /etc/qubes/policy.d/50-config-updates.policy ] || cp /etc/qubes/policy.d/50-config-updates.policy /tmp/liteqube-rollback.2/
 cp /etc/dnf/dnf.conf /tmp/liteqube-rollback.2
 
@@ -369,7 +368,9 @@ if [ x"${NETVM_WIFI}" = x"True" ] ; then
         for AP in ./files/AccessPoints-secure/* ; do
             if [ -e "${AP}" ] ; then
                  NAME="$(basename "${AP}")"
-                 checksum_to_vm "${AP}" "${VM_KEYS}" "/home/user/${VM_NET}/${NAME//[. ]/_}"
+                 # core-net asks core-keys for this name through qrexec, which allows only some characters, and "." is replaced, too
+                 KEYS_NAME="$(printf "%s" "${NAME}" | LC_ALL=C tr -c "A-Za-z0-9+-" "_")"
+                 checksum_to_vm "${AP}" "${VM_KEYS}" "/home/user/${VM_NET}/${KEYS_NAME}"
                  push_command "${VM_CORE}" "cd /etc/protect/template.${VM_NET}/bind-dirs/etc/NetworkManager/system-connections && ln -sf $(printf '%q' "/run/liteqube/${NAME}") ./$(printf '%q' "${NAME}")"
             fi
         done

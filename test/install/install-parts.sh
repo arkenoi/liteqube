@@ -67,4 +67,7 @@ echo "--- The settings in ~/.config/liteqube.conf win over those in the installe
 RULES="$(grep PrintFile /etc/qubes/policy.d/40-config-liteqube.policy)"
 [[ "${RULES}" = *personal* && "${RULES}" != *work* ]] || stop "QUBES_ALLOWED_TO_PRINT was ignored: ${RULES}"
 echo "ok      only personal may print"
+
+echo "--- Uninstalling one part leaves the others complete"
+test/install/uninstall-parts.sh || FAILED=1
 exit "${FAILED:-0}"

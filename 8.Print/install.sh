@@ -25,13 +25,7 @@ vm_fail_if_missing "${VM_DVM}"
 vm_create "${VM_PRINT}" "dispvm"
 vm_configure "${VM_PRINT}" "pvh" 1024 'fw-net' 'dom0'
 
-message "RECORDING SNAPSHOT FOR ${YELLOW}${VM_CORE}"
 qvm-shutdown --force --wait ${VM_CORE}
-mkdir -p /tmp/liteqube-rollback.8
-qvm-volume info "${VM_CORE}:root" revisions|tail -1 >"/tmp/liteqube-rollback.8/snapshot-${VM_CORE}-root.id"
-qvm-volume info "${VM_CORE}:private" revisions|tail -1 >"/tmp/liteqube-rollback.8/snapshot-${VM_CORE}-private.id"
-message "MAKING ${YELLOW}dom0${PREFIX} CONFIG BACKUPS"
-cp ${LQ_POLICYFILE} /tmp/liteqube-rollback.8/
 
 message "CONFIGURING ${YELLOW}${VM_CORE}"
 install_packages "${VM_CORE}" cups qubes-usb-proxy whiptail "${PDF_PREVIEW}" ${PRINTER_DRIVERS}
@@ -76,14 +70,14 @@ for VM in ${QUBES_ALLOWED_TO_PRINT} ; do
         TEMPLATE_TYPE="$(vm_type "${TEMPLATE}")"
         case "${TEMPLATE_TYPE}" in
             debian)
-                push_command "${TEMPLATE}" "apt-get install printer-driver-cups-pdf"
+                push_command "${TEMPLATE}" "apt-get -q -y install printer-driver-cups-pdf"
                 push_command "${TEMPLATE}" "lpadmin -p Qubes_Printer -v cups-pdf:/ -E -P /usr/share/ppd/cups-pdf/CUPS-PDF_opt.ppd"
                 push_command "${TEMPLATE}" "lpoptions -p Qubes_Printer -o PostProcessing=/usr/bin/liteqube-print"
                 push_command "${TEMPLATE}" "lpadmin -d Qubes_Printer"
                 file_to_vm "./files/liteqube-print" "${TEMPLATE}" "/usr/bin/liteqube-print"
                 ;;
             fedora)
-                push_command "${TEMPLATE}" "dnf install cups-pdf"
+                push_command "${TEMPLATE}" "dnf -q -y install cups-pdf"
                 push_command "${TEMPLATE}" "lpadmin -p Qubes_Printer -v cups-pdf:/ -E -P /usr/share/ppd/cupsfilters/Generic-PDF_Printer-PDF.ppd"
                 push_command "${TEMPLATE}" "lpoptions -p Qubes_Printer -o PostProcessing=/usr/bin/liteqube-print"
                 push_command "${TEMPLATE}" "lpadmin -d Qubes_Printer"

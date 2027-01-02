@@ -77,7 +77,7 @@ Here is how this level of efficiency is achieved:
  6. All components have `custom` folder that allows you to automate installation customisation. There is a `README.md` file is these folders helping you to create a custom install overlay.
 
 ### How to upgrade an existing install:
-Do not re-run the `install.sh` scripts over a working install: they reset policies and settings and overwrite keys with placeholders. Use `upgrade.sh` from the new release instead. It needs Qubes OS 4.3, a Debian 13 `debian-core` in an LVM thin or reflink pool, and `qubes-policy-lint` in dom0.
+Do not re-run the `install.sh` scripts over a working install: they reset policies and settings and overwrite keys with placeholders. Use `upgrade.sh` from the new release instead. It needs Qubes OS 4.3 or 4.4, a Debian 13 `debian-core` in an LVM thin or reflink pool, and `qubes-policy-lint` in dom0.
 
 Your installed system is the only reference: the upgrade detects what is installed from it, compares it with the new release, and the rollback returns to it. No earlier release is needed.
 
@@ -104,7 +104,8 @@ What else the upgrade changes:
    - with torified apt sources and `WHONIX_WORKSTATIONS="True"` in `2.Network/install.sh`, onion-grater: its three files, the Python packages it needs, and its system user. It then runs in `core-tor` as a filtered control port that every qube attached to `core-tor` can use. A changed `/etc/onion-grater.d/30_whonix-default.yml` is kept and listed, as configuration is. To leave onion-grater out, set `WHONIX_WORKSTATIONS="False"` in `2.Network/install.sh` of the new release before you run the upgrade.
 
    The files come from the installers' download cache in the release (`3.USB/files/p11-kit`, `2.Network/files/onion-grater`, `2.Network/files/qubes-tor-<release>.xen`) when they are there; without network, put them there by hand. Otherwise the upgrade downloads them through `core-update`, https only, after it saves the rollback point and before it shows the plan; if `core-update` was down, it is started for that (with the network qubes it needs) and shut down again. `--check` downloads nothing: it lists what would be fetched, with the rest of the plan. A file whose sha256 is not the pinned one is never used, and leaves that component out with a note. The upgrade does not move Whonix workstations from `sys-whonix` to `core-tor`, or update the p11-kit module in smartcard client templates: the plan prints the `qvm-prefs` commands for the workstations, and the old client module keeps working.
- - **Tor unikernel image:** only if the experimental Tor unikernel is installed already (dom0 kernel `mirage-tor`, used by `core-tor-u`). Its image, `/var/lib/qubes/vm-kernels/mirage-tor/vmlinuz`, is replaced when it differs from the build that `MIRAGE_TOR_SHA256` in `2.Network/install.sh` pins. The new image is the release's `2.Network/files/qubes-tor.xen` when that file exists; it must be a Solo5/Xen image with the pinned sha256. Otherwise it is `qubes-tor.xen` of the [qubes-mirage-tor](https://github.com/arkenoi/qubes-mirage-tor/releases) release that `MIRAGE_TOR_RELEASE` names, kept as `2.Network/files/qubes-tor-<release>.xen` and downloaded like the components above when it is not there. An installed build of your own is replaced too, unless you put it at `2.Network/files/qubes-tor.xen` and set `MIRAGE_TOR_SHA256` to its sha256. The plan shows both sha256 sums, also with `--check` when the image is still to download. The upgrade never installs the unikernel and never touches the mirage firewall's kernel. `core-tor-u` runs the new image only after a restart; when it is `fw-tor`'s netvm, shut down `fw-tor` first.
+ - **Tor unikernel image:** only if the experimental Tor unikernel is installed already (dom0 kernel `mirage-tor`, used by `core-tor-u`). Its image, `/var/lib/qubes/vm-kernels/mirage-tor/vmlinuz`, is replaced when it differs from the build that `MIRAGE_TOR_SHA256` in `2.Network/install.sh` pins. The new image is the release's `2.Network/files/qubes-tor.xen` when that file exists; it must be a Solo5/Xen image with the pinned sha256. Otherwise it is `qubes-tor.xen` of the [qubes-mirage-tor](https://github.com/arkenoi/qubes-mirage-tor/releases) release that `MIRAGE_TOR_RELEASE` names, kept as `2.Network/files/qubes-tor-<release>.xen` and downloaded like the components above when it is not there. An installed build of your own is replaced too, unless you put it at `2.Network/files/qubes-tor.xen` and set `MIRAGE_TOR_SHA256` to its sha256. The plan shows both sha256 sums, also with `--check` when the image is still to download. The upgrade never installs the unikernel. `core-tor-u` runs the new image only after a restart; when it is `fw-tor`'s netvm, shut down `fw-tor` first.
+ - **Firewall image:** only if mirage-firewall is installed (dom0 kernel `mirage-firewall`, used by `fw-net`). Its image is replaced when it differs from the build that `MIRAGE_SHA256` in `2.Network/install.sh` pins, a build of your own too: to keep that, set `MIRAGE_SHA256` to its sha256. The plan shows both sums. `fw-net` is not restarted: it runs the new image after you reboot. `--rollback` brings the old image back, and needs no network for it. Do this before you upgrade Qubes 4.3 to 4.4 in place, because the official firewall image 0.9.5 stops at once on 4.4.
 
 What it never touches:
  - qube settings, global settings, other templates (memory and virtualization mode that differ from the release's defaults are only reported);
@@ -230,8 +231,6 @@ Uninstalling the VPN part doesn't delete your profiles and the private keys in t
     qvm-run --no-gui -u root debian-core "rm -r /etc/protect/checksum.core-keys/home/user/core-vpn-u"
     qvm-shutdown --wait debian-core
 
-If the uninstaller found a rollback directory, `debian-core` may have forgotten the profiles. `core-keys` then moves them to `/rw/QUARANTINE` the next time it starts, so look there too.
-
 SSH keys stay in `/home/user/.ssh` of `core-keys`. Other parts, such as RDP, may use the same ones.
 
 ### Storage
@@ -240,7 +239,7 @@ This creates a set of qubes that provide secure and transparent access to encryp
  2. Disposable qube (core-decrypt) that accesses encrypted device, gets decryption password from core-keys qube and decrypts. Currently only luks/luks2 encryption is supported.
  3. Disposable qube that mounts decrypted filesystem and lets you work with the files. This qube is *not* created during install as you likely want it to be based on a more functional template than debian-core,
 
-In addition, core-iscsi qube can be created, allowing to use NAS for data storage in a secure fashion, including support for secure online backups.
+In addition, core-iscsi qube can be created, allowing to use NAS for data storage in a secure fashion, including support for secure online backups. Uninstalling doesn't delete your iSCSI settings, which may contain a password: they stay in `/home/user/core-iscsi` of `core-keys`.
 
 ### RDP
 Disposable VM to run remote desktop sessions. RDP (full support, including sound) and VNC (experimental) are currently supported. Passwords are obtained from core-keys.
