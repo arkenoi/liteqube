@@ -71,7 +71,7 @@ Here is how this level of efficiency is achieved:
 ### How to install:
  1. Download liteqube-0.98.tar.gz [here:](https://github.com/arkenoi/liteqube/releases/tag/0.98).
  2. Transfer it to dom0 and unpack to a folder of your choice.
- 3. Review the settings of the components you want and change them as needed. They are at the top of `install.sh` in the folder of the component, or in its `settings-installer.sh`.
+ 3. To change settings, copy `liteqube.conf.example` to `~/.config/liteqube.conf` in dom0 and edit it. It lists the usual ones. Any other setting at the top of an `install.sh`, or in a `settings-installer.sh`, can go there too. The file is yours: a new release does not touch it, and `upgrade.sh` and the uninstallers read it as well.
  4. Run `./install.sh`. It asks which components you want, adds the ones they need, and checks all of them before it changes anything. `./install.sh --check` only checks. You can run it again later to add components. The `install.sh` scripts in the folders still work on their own, if you prefer to go step by step.
  5. All components have `uninstall.sh` script to remove all the qubes created. The uninstall scripts are to be run in the reverse order with base uninstall to be run last, it will remove any remmants of Liteqube.
  6. All components have `custom` folder that allows you to automate installation customisation. There is a `README.md` file is these folders helping you to create a custom install overlay.
@@ -97,7 +97,7 @@ How files are chosen. The upgrade compares what is installed now with the new re
 
 What else the upgrade changes:
  - **Packages:** the ones a component needs that are missing in `debian-core`, installed only if apt can do it without removing any package. Changed configuration files keep your version.
- - **Policy:** only `/etc/qubes/policy.d/40-config-liteqube.policy`. A Liteqube rule is added only when no policy line anywhere can decide its service yet: rules in any policy file or in files they include, and `!include-service` lines, all count. If some rule applies to every service (`*`), no rule is added at all. So nothing you restricted elsewhere is overridden, and rules the upgrade does not add are listed for you to add by hand. Known-bad rules from older releases and duplicates that can never match are removed. A rule whose action you changed is kept and listed. The file is replaced only if `qubes-policy-lint` accepts it.
+ - **Policy:** only `/etc/qubes/policy.d/40-config-liteqube.policy`. A Liteqube rule is added only when no policy line anywhere can decide its service yet: rules in any policy file or in files they include, and `!include-service` lines, all count. A rule for every service (`*`) counts when it can be about the same qube, so Fata Morgana's rules for its own qubes don't. So nothing you restricted elsewhere is overridden, and the upgrade ends with a list of the rules it did not add, for you to add by hand. Known-bad rules from older releases and duplicates that can never match are removed. A rule whose action you changed is kept and listed. The file is replaced only if `qubes-policy-lint` accepts it.
  - **Features:** `servicevm` and `expert-mode` on Liteqube's qubes.
  - **Downloaded components:** the installers download two things, pinned by sha256, that the release does not ship. The upgrade does the `debian-core` half of both, with the settings in this release's installers:
    - with smartcard support, 3.USB's extra p11-kit server build (`PKCS11_EXTRA_SERVER_VERSION`), unpacked into `/opt/liteqube/p11-kit-<version>` when it is missing;
@@ -109,7 +109,8 @@ What else the upgrade changes:
 What it never touches:
  - qube settings, global settings, other templates (memory and virtualization mode that differ from the release's defaults are only reported);
  - keys, passwords, WiFi secrets, mail accounts;
- - policy files other than Liteqube's own, and lines in it that are not Liteqube's rules.
+ - policy files other than Liteqube's own, and lines in it that are not Liteqube's rules;
+ - files that an older release installed and this one no longer has: they stay where they are.
 
 The rollback point:
  - **debian-core:** cloned into a halted qube, `lq-rollback-debian-core`. It is tagged `liteqube-rollback`, cannot be started, and is excluded from updates and backups.
@@ -128,7 +129,7 @@ The foundation of Liteqube is debian-core qube. All service qubes are based on t
 
 Liteqube uses custom qube templating service called 'liteqube-vm-template', it is heavily inspired by [vm-boot-protect](https://github.com/tasket/Qubes-VM-hardening). This service recreates specified qube configuration early at boot stage, as described in `/etc/protect` folder, and also quarantines (to `/rw/QUARANTINE`) or deletes any files not fitting the described configuration. In case of quarantine you will see a 'Files quarantined' notification during qube start. A file that only `upgrade.sh` has replaced is not reported: the qube gets the new version without a quarantine.
 
-Most qubes based on debian-core run headless. `lq-xterm` in dom0 opens a root terminal in any of them: the shell runs in that qube (liteqube.Shell), the window in a disposable qube based on gui-core (liteqube.Terminal), and dom0 connects the two. When one ends, so does the other. Each terminal has a disposable of its own, so it takes some seconds to open; `TERMINALS_READY` in `install-gui.sh` keeps one started for the next terminal. After you change the size of the window, the shell uses it from its next prompt on. Text that you select can be copied to other qubes with Ctrl+Shift+C. core-xorg and split-xorg, which did this before, are still installed.
+Most qubes based on debian-core run headless. `lq-xterm` in dom0 opens a root terminal in any of them: the shell runs in that qube (liteqube.Shell), the window in a disposable qube based on gui-core (liteqube.Terminal), and dom0 connects the two. When one ends, so does the other. Each terminal has a disposable of its own, so it takes some seconds to open; `TERMINALS_READY="1"` in `~/.config/liteqube.conf` keeps one started for the next terminal. After you change the size of the window, the shell uses it from its next prompt on. Text that you select can be copied to other qubes with Ctrl+Shift+C. core-xorg and split-xorg, which did this before, are still installed.
 
 An installation from before gui-core gets it with `./install-gui.sh` in 1.Base, after `upgrade.sh`. Until then `lq-xterm` works as before.
 
@@ -163,7 +164,7 @@ What fw-tor cannot shield is what it has to pass: every connection the qubes ope
 
 core-tor drops anything a qube sends from an address other than its own, as every Qubes netvm does, and as a backstop never answers through its uplink: a forged source address cannot make it send a reply to the clearnet. (Before this release its rc.local's nft flush removed Qubes' anti-spoofing rules, so a qube attached to core-tor directly, until now only a Whonix workstation, could have done that.)
 
-core-tor-u (qubes-mirage-tor v0.3.0, the image `MIRAGE_TOR_RELEASE` pins) gives each client at most half of each limit: connections, streams, circuits, circuit builds and queued data. Its DNS name table and its TCP stack's out-of-order total have no per-client share. It serves Whonix's SOCKS ports with core-tor's isolation flags, but not Whonix's HTTP CONNECT ports or the control port, so Whonix workstations stay on core-tor. It opens onion sites, which the torified apt sources and dom0 updates need; v0.2.0, the image pinned before, refused them. v0.1.0 had totals only, and SOCKS on 9050 only. `upgrade.sh` replaces both.
+core-tor-u (qubes-mirage-tor v0.3.1, the image `MIRAGE_TOR_RELEASE` pins) gives each client at most half of each limit: connections, streams, circuits, circuit builds and queued data. Its DNS name table and its TCP stack's out-of-order total have no per-client share. It serves Whonix's SOCKS ports with core-tor's isolation flags, but not Whonix's HTTP CONNECT ports or the control port, so Whonix workstations stay on core-tor. It opens onion sites, which the torified apt sources and dom0 updates need; v0.2.0, the image pinned before, refused them. v0.1.0 had totals only, and SOCKS on 9050 only. `upgrade.sh` replaces both.
 
 So: attach qubes that must not be linked to the Tor qube directly. Put behind fw-tor only qubes that may share circuits and want its rules or its shield. Whonix workstations always attach to core-tor directly (see below). An fw-tor from an earlier install is kept by the installer, with the qubes behind it, and `upgrade.sh --check` names them; to give one of them circuits of its own: `qvm-prefs <qube> netvm core-tor` (or `core-tor-u`). To remove fw-tor once nothing uses it: `qvm-remove fw-tor`.
 
@@ -201,12 +202,15 @@ The intent is to create a fire-and-forget qube that connects to VPN server once 
 1. OpenVpn. Only password authentication is currently supported.
 2. Redirection of tcp traffic through SSH connection; local dns is used. Only ssh key authentication is currently supported.
 3. Redirection of tcp traffic through SSH connection; dns-over-http (DoH) is used for dns lookups. Only ssh key authentication is currently supported.
+
+Traffic of connected qubes leaves core-vpn through the VPN only; while it is down they have no network. The one exception is the plain ssh type, which looks names up outside of the tunnel while it is connected: use ssh-dns to avoid that.
+
 You can initiate a connection on qube start (look at settings-qube.sh) and switch to another connection on the fly (look at lq-vpn command installed to dom0). Have a look at 'lq-addkey' command if you need to add keys to keys qube (core-keys) after installation. 
 
 #### WireGuard unikernel
-WireGuard is the fourth way, in a qube of its own, and off by default. With `VPN_WG` set in `4.VPN/settings-installer.sh`, the installer creates `core-vpn-u`, which runs qubes-mirage-vpn: qubes-mirage-firewall with a WireGuard tunnel as its only way out. It has 64 MB of memory, no Linux and no disk. It is experimental: its WireGuard is a new implementation that nobody else has reviewed.
+WireGuard is the fourth way, in a qube of its own, and off by default. With `VPN_WG="True"` in `~/.config/liteqube.conf`, the installer creates `core-vpn-u`, which runs qubes-mirage-vpn: qubes-mirage-firewall with a WireGuard tunnel as its only way out. It has 64 MB of memory, no Linux and no disk. It is experimental: its WireGuard is a new implementation that nobody else has reviewed.
 
-To install it, put the image at `4.VPN/files.wg/qubes-vpn.xen` (it must have the sha256 in `VPN_WG_SHA256`; the container build of [qubes-mirage-vpn](https://github.com/arkenoi/qubes-mirage-vpn) at ea39aa4 gives exactly that image) and your WireGuard configuration files at `4.VPN/files.wg/<name>.conf`, and install the VPN part with `./install.sh vpn`. If `core-vpn` is installed already, run `./install.sh` in `4.VPN` instead: it adds `core-vpn-u` beside it. The files go to `core-keys`, which gives them to `core-vpn-u` when it connects, and are recorded in `debian-core` by their checksums as other keys are. Then attach a qube with `qvm-prefs <qube> netvm core-vpn-u`.
+To install it, put `qubes-vpn.xen` of [qubes-mirage-vpn](https://github.com/arkenoi/qubes-mirage-vpn/releases)'s release v0.1.0 into `4.VPN/files.wg` (it must have the sha256 in `VPN_WG_SHA256`) and your WireGuard configuration files at `4.VPN/files.wg/<name>.conf`, and install the VPN part with `./install.sh vpn`. If `core-vpn` is installed already, run `./install.sh` in `4.VPN` instead: it adds `core-vpn-u` beside it. The files go to `core-keys`, which gives them to `core-vpn-u` when it connects, and are recorded in `debian-core` by their checksums as other keys are. Then attach a qube with `qvm-prefs <qube> netvm core-vpn-u`.
 
  - `lq-vpn wg <name>` connects, or changes to another profile. `VPN_WG_PROFILE` names one to connect to at every start.
  - `lq-vpn wg-status` shows the tunnel's state, its last handshake and what was dropped. `lq-vpn wg-disconnect` closes the tunnel.
@@ -241,9 +245,13 @@ In addition, core-iscsi qube can be created, allowing to use NAS for data storag
 ### RDP
 Disposable VM to run remote desktop sessions. RDP (full support, including sound) and VNC (experimental) are currently supported. Passwords are obtained from core-keys.
 
+With `vnc-ssh` and `rdp-ssh`, the first connection to an SSH server opens a window in dom0. It shows the fingerprint of the server's key and asks whether it is the right server. On the server, `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` prints the fingerprint for comparison (or `ecdsa` or `rsa`, if it has no such key). core-keys remembers a yes in `/home/user/known-servers`, one server in a line. The qube that connects can't change this list. A server whose key has changed is not connected until you remove its line, for example with `qvm-run --no-gui core-keys 'sed -i "/^ssh example.org:22 /d" known-servers'` in dom0; the window about the changed key shows this command for the server.
+
+RDP servers are checked in the same way, by their certificate. On Windows, this command prints its fingerprint when run as administrator: `Get-ChildItem 'Cert:\LocalMachine\Remote Desktop' | ForEach-Object { $_.GetCertHashString('SHA256') }`. Windows makes itself a new certificate every six months. Servers that offer only the old RDP encryption, without a certificate, are refused.
+
 ### Audio
 This creates audio qube called core-sound, that can then be set as audiovm for other qubes.  It generally follows Qubes approach to audio service provisioning, except using tiny custom shell script to run `pacat-simple-vchan` for each qube requiring sound service instead of default monstrous python script with runtime x.org dependency. `lq-volume` script is provided in dom0 to fine-tune the volume.
-core-sound runs PipeWire (with WirePlumber and pipewire-pulse) inside the systemd user instance of `user`, kept alive by the `liteqube-pipewire` system service; `pacat-simple-vchan` connects through pipewire-pulse and the volume scripts use `wpctl`. If your sound hardware needs firmware (Intel SOF on recent laptops, for example), list the package in `AUDIO_FIRMWARE_PACKAGES` in `7.Audio/settings-installer.sh`.
+core-sound runs PipeWire (with WirePlumber and pipewire-pulse) inside the systemd user instance of `user`, kept alive by the `liteqube-pipewire` system service; `pacat-simple-vchan` connects through pipewire-pulse and the volume scripts use `wpctl`. If your sound hardware needs firmware (Intel SOF on recent laptops, for example), list the package in `AUDIO_FIRMWARE_PACKAGES` in `~/.config/liteqube.conf`.
 
 ### Print
 Creates printing qube called core-print. This qube has two modes of operation, with and without preview of file to be printed:
@@ -252,7 +260,7 @@ Creates printing qube called core-print. This qube has two modes of operation, w
 In addition to creating core-print qube, setup script can create "Qubes Printer" for selected qubes, that is based on cups-pdf. You can then print to this printer, and resulting pdf will be sent to core-print automatically. In case you don't enable print file preview, this creates almost seamless printing experience with printer shared across multiple qubes.
 
 ### Mail
-Liteqube mail setup assumes you have offline qube with mail reader (e.g. Thunderbird) that uses two separate qubes, core-getmail and core-sendmail to receive and sent mail; getmail and msmtp are used for this. Installer will create needed configs for you, and you can tweak those later if desired. Getmail configs are in core-getmail qube in `/home/user/getmail` dir; with one dir per account and `getmailrc`config file in each folder. Please note that default config assumes deleting received mail from server. Msmtp config is located in `/etc/protect/template.core-sendmail/home/user/.msmtprc.`in debian-core qube.
+Liteqube mail setup assumes you have offline qube with mail reader (e.g. Thunderbird) that uses two separate qubes, core-getmail and core-sendmail to receive and sent mail; getmail and msmtp are used for this. Installer will create needed configs for you, and you can tweak those later if desired. Getmail configs are in core-getmail qube in `/home/user/getmail` dir; with one dir per account and `getmailrc`config file in each folder. Received mail stays on the server, and getmail remembers which messages it has fetched. To delete mail from the server once it is fetched, set `delete = True` in `getmailrc`. Msmtp config is located in `/etc/protect/template.core-sendmail/home/user/.msmtprc.`in debian-core qube.
 
 core-getmail accepts only the `getmailrc` files it had when they were last allowed, so that somebody who breaks in through a mail can't redirect your mail for good. To change one, run `chattr -i getmailrc` as root in core-getmail and edit it. Then run `lq-pin-getmailrc` in dom0 while core-getmail is still running, and shut down debian-core. The installer does this once for every account; on an older installation, run `lq-pin-getmailrc` yourself.
 
@@ -267,7 +275,7 @@ Liteqube mail support also includes a replacement for split-gpg pre-configured t
 ### Widgets
 Tray icons for WiFi, Tor, VPN and sound, in dom0's panel. An icon is grey until its qube has answered, and has a line across when it is not connected or switched off. Where both core-tor and core-tor-u exist, Tor's icon shows the one with the better connection. The WiFi icon shows the signal strength, Tor's fills up while it connects.
 
-Rest the pointer on an icon to see the state. Click it for what can be done: switch WiFi off, connect the WireGuard unikernel, set the volume. The mouse wheel over the sound icon changes the volume, the middle button mutes. Escape, a second click or a click elsewhere closes the menu. The menus have the font of dom0's desktop; if you change that one, run `install.sh` in `10.Widgets` again. The colours in `lq-tray.conf` are for a light panel.
+Rest the pointer on an icon to see the state. Click it for what can be done: choose among the saved WiFi networks, switch WiFi off, connect the WireGuard unikernel, set the volume. The mouse wheel over the sound icon changes the volume, the middle button mutes. Escape, a second click or a click elsewhere closes the menu. The menus have the font of dom0's desktop; if you change that one, run `install.sh` in `10.Widgets` again. The colours in `lq-tray.conf` are for a light panel.
 
 The program is `lq-tray`. It gets the same liteqube.Signal* calls that the dom0 notifications come from. Its source is in `10.Widgets/lq-tray`, and `src/main.rs` begins with a guide to it. It depends on two libraries: x11rb for the X server and ab_glyph for the letters. `install.sh` downloads the program and checks that it is the file that `lq-tray.sha256` names; `lq-tray/build.sh` builds the same file on any computer. The settings are in `/etc/liteqube/lq-tray.conf` in dom0.
 
@@ -334,7 +342,11 @@ Within this service, several status updates are signaled to dom0 via liteqube.Si
 
 Now dom0 handler is a simple notification, but it could be used to make a meter widget in the future.
 
-liteqube.WifiSetState takes "off" argument to turn the wifi off on core-net, it is not currenlty used by any other script.
+These three are what the tray icons (10.Widgets) call:
+
+- liteqube.WifiSetState+off, +on: switch WiFi off or on in core-net
+- liteqube.WifiList: the networks in reach, one per line: name in hexadecimal digits, signal, security, UUID of the saved connection or "-", and whether it is in use
+- liteqube.WifiConnect+UUID: connect to a saved network
 
 tor status
 liteqube.SignalTor to dom0
@@ -429,7 +441,7 @@ The following components will be added after 1.0 release:
  - Base: add plausible deniability support for luks password, core-keys and vault qubes
  - Base: add secure boot support and ability to store luks key on TPM chip
  - GUI: create core-gui qube that works with video card directly
- - VPN: mirage-vpn support, make sure VPN "hard fails"
+ - VPN: mirage-vpn support
  - Tor: rework architecure, move transparent redirection to firewall qube and disable packet forwarding in core-tor, making the whole system more secure and failsafe.
 
  

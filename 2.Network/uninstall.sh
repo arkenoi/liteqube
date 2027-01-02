@@ -2,15 +2,12 @@
 
 chmod +x ../.lib/lib.sh
 . ../.lib/lib.sh
-SYS_NET="sys-net"
-SYS_FIREWALL="sys-firewall"
-SYS_WHONIX="sys-whonix"
+SYS_NET="$(setting SYS_NET ./install.sh)"
+SYS_FIREWALL="$(setting SYS_FIREWALL ./install.sh)"
+SYS_WHONIX="$(setting SYS_WHONIX ./install.sh)"
 # The Tor unikernel's qube (USE_MIRAGE_TOR), as install.sh names it
-VM_TOR_U="$(sed -n 's/^VM_TOR_U="\(.*\)"$/\1/p' ./install.sh | tail -n 1)"
+VM_TOR_U="$(setting VM_TOR_U ./install.sh)"
 VM_TOR_U="${VM_TOR_U:-core-tor-u}"
-
-#sudo cp ./qubes-dom0.repo /etc/yum.repos.d
-#sudo vi /etc/yum.repos.d/qubes-templates.repo
 
 qvm-shutdown --quiet --wait --force "${VM_UPDATE}"
 qvm-shutdown --quiet --wait --force "${VM_FW_TOR}" 2>/dev/null
@@ -34,7 +31,6 @@ if [ -d /tmp/liteqube-rollback.2 ] ; then
     [ ! -e /tmp/liteqube-rollback.2/50-config-updates.policy ] || sudo cp /tmp/liteqube-rollback.2/50-config-updates.policy /etc/qubes/policy.d/
     sudo cp /tmp/liteqube-rollback.2/40-config-liteqube.policy /etc/qubes/policy.d/
     qubes-prefs --quiet --set updatevm `cat /tmp/liteqube-rollback.2/updatevm`
-    sudo cp /tmp/liteqube-rollback.2/qubes-dom0.repo /etc/yum.repos.d
     [ ! -e /tmp/liteqube-rollback.2/dnf.conf ] || sudo cp /tmp/liteqube-rollback.2/dnf.conf /etc/dnf/dnf.conf
     qvm-volume revert "${VM_CORE}:root" `cat /tmp/liteqube-rollback.2/snapshot-${VM_CORE}-root.id`
     qvm-volume revert "${VM_CORE}:private" `cat /tmp/liteqube-rollback.2/snapshot-${VM_CORE}-private.id`
@@ -45,6 +41,9 @@ fi
 # clean-ups below run either way.
 # dom0's dnf went through the SOCKS port of core-tor or core-tor-u, which go now
 sudo sed -i -E '/^proxy=socks5h:\/\/[0-9.]+:9050$/d' /etc/dnf/dnf.conf
+# Without Tor, dom0's updates need the ordinary addresses again
+sudo sed -i -e 's|^#\(metalink = https://yum.qubes-os.org/\)|\1|' \
+            -e 's|^baseurl = http://yum\.[a-z0-9]*\.onion/|#&|' /etc/yum.repos.d/qubes-dom0.repo
 case "$(qubes-prefs --get updatevm 2>/dev/null)" in
     "${VM_UPDATE}"|"${VM_FW_TOR}"|"${VM_TOR}"|"${VM_TOR_U}"|"${VM_FW_NET}"|"${VM_NET}")
         qubes-prefs --quiet --set updatevm "${SYS_WHONIX}" ;;
