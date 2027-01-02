@@ -650,9 +650,9 @@ def payload_entries(det, mods):
                 if target not in ('debian-core', 'dom0') or not sub:
                     continue
                 path = '/' + sub
-                # 2.Network owns the apt sources (and deletes qubes-r4.list).
+                # 2.Network owns the apt sources.
                 if (module == '1.Base' and '2.Network' in det['modules'] and target == 'debian-core' and
-                        path in ('/etc/apt/sources.list', '/etc/apt/sources.list.d/qubes-r4.list')):
+                        path == '/etc/apt/sources.list'):
                     continue
                 # Everything 4.VPN has for debian-core is core-vpn's. The WireGuard unikernel needs none of it.
                 if module == '4.VPN' and target == 'debian-core' and not det.get('vpn_debian', True):
