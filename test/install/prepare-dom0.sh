@@ -5,6 +5,8 @@
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
+# dom0 has Python, the container has not
+dnf -q -y install python3
 groupadd qubes
 useradd --create-home --groups qubes user
 echo "user ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/user
