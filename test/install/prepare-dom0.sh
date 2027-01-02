@@ -24,8 +24,13 @@ PATH=/usr/bin
 echo "Qubes release 4.3 (R4.3)" > /etc/qubes-release
 mkdir -p /qubes /etc/qubes/policy.d /etc/qubes-rpc/policy /var/lib/qubes/{appvms,vm-templates,vm-kernels} \
          /lib/systemd/user /etc/systemd/system /etc/xdg/autostart
-touch /qubes.calls /etc/yum.repos.d/qubes-dom0.repo /etc/qubes/policy.d/50-config-{updates,input,u2f}.policy
+touch /qubes.calls /etc/qubes/policy.d/50-config-{updates,input,u2f}.policy
 chmod 0666 /qubes.calls
+cat > /etc/yum.repos.d/qubes-dom0.repo <<'END'
+[qubes-dom0-current]
+#baseurl = http://yum.qubesosfasa4zl44o4tws22di6kepyzfeqv3tg4e3ztknltfxqrymdad.onion/r$releasever/current/host/fc41
+metalink = https://yum.qubes-os.org/r$releasever/current/host/fc41/repodata/repomd.xml.metalink
+END
 
 # The qubes of a new Qubes OS. All templates are the minimal one here, with some of what the full Debian has
 for TEMPLATE in debian-13-minimal debian-13-xfce whonix-gateway-18 whonix-workstation-18 ; do
