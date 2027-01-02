@@ -7,6 +7,7 @@
 drwxr-x---	root	root	./debian-core/etc/protect
 -rwxrwxrwx	root	root	./debian-core/etc/protect/settings.debian-core
 lrwxrwxrwx	root	root	./debian-core/etc/protect/settings.debian-core1
+lrwxrwxrwx	root	root	./debian-core/etc/protect/settings.gui-core
 drwxr-x---	root	root	./debian-core/etc/protect/template.ALL
 drwxr-xr-x	root	root	./debian-core/etc/protect/template.ALL/bind-dirs
 drwxr-xr-x	root	root	./debian-core/etc/protect/template.ALL/bind-dirs/var
@@ -44,6 +45,7 @@ drwxr-xr-x	root	root	./debian-core/etc/protect/template.core-keys/config
 -rwxr-xr-x	root	root	./debian-core/etc/protect/template.core-keys/config/rc.local
 drwxrwxrwx	root	root	./debian-core/etc/protect/template.debian-core
 lrwxrwxrwx	root	root	./debian-core/etc/protect/template.debian-core1
+lrwxrwxrwx	root	root	./debian-core/etc/protect/template.gui-core
 drwxr-xr-x	root	root	./debian-core/etc/protect/template.debian-core/config
 -rwxr-xr-x	root	root	./debian-core/etc/protect/template.debian-core/config/rc.local
 drwxrwxr-x	root	root	./debian-core/etc/protect/template.debian-core/usrlocal
@@ -84,6 +86,7 @@ drwxr-x---	user	user	./debian-core/etc/protect/whitelist.core-keys/home/user
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.KnownServer
 drwxr-xr-x	root	root	./debian-core/etc/qubes/protected-files.d
 -rw-r--r--	root	root	./debian-core/etc/qubes/protected-files.d/liteqube
+-rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.Shell
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.SplitFile
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.SplitPassword
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.SplitPasswordChecksum

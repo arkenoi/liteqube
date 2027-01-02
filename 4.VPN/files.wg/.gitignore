@@ -1,0 +1,3 @@
+# The WireGuard unikernel's image and your WireGuard configuration files, which hold private keys
+*
+!.gitignore

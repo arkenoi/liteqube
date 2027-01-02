@@ -35,11 +35,10 @@ push_files "dom0"
 setup_permissions "${VM_GETMAIL}" xorg password
 add_permission "SignalMail" "${VM_GETMAIL}" "dom0" "allow"
 add_permission "MailReceive" "dom0" "${VM_GETMAIL}" "allow"
-add_permission "MailDownload" "${MAIL_QUBE}" "${VM_GETMAIL}" "allow"
+add_permission "MailRead" "${MAIL_QUBE}" "${VM_GETMAIL}" "allow"
 setup_permissions "${VM_SENDMAIL}" xorg password gpg
 add_permission "MailSend" "${MAIL_QUBE}" "${VM_SENDMAIL}" "ask default_target=${VM_SENDMAIL}"
 dom0_install_command lq-mail
-dom0_install_command lq-addkey
 dom0_install_command lq-pin-getmailrc
 if [ -n "$MAIL_CHECK_INTERVAL" ] ; then
     cat "./dom0-scripts/liteqube-checkmail.service" | sed "s/XXX/$MAIL_CHECK_INTERVAL/g" | sudo tee /lib/systemd/user/liteqube-checkmail.service >/dev/null
@@ -114,7 +113,7 @@ MAIL_QUBE_WAS_RUNNING=""
 qvm-check --quiet --running "${MAIL_QUBE}" 2>/dev/null && MAIL_QUBE_WAS_RUNNING="yes"
 qvm-start --quiet --skip-if-running "${MAIL_QUBE}"
 push_command "${MAIL_QUBE}" "mkdir /home/user/.mail" || true
-cat ./mail-scripts/lq-mailer | push_command "${MAIL_QUBE}" "tee -a /home/user/.mail/lq-mailer >/dev/null"
+cat ./mail-scripts/lq-mailer | push_command "${MAIL_QUBE}" "tee /home/user/.mail/lq-mailer >/dev/null"
 push_command "${MAIL_QUBE}" "chmod 0775 /home/user/.mail/lq-mailer"
 push_command "${MAIL_QUBE}" "chown -R user:user /home/user/.mail"
 [ -n "${MAIL_QUBE_WAS_RUNNING}" ] || qvm-shutdown --quiet --wait "${MAIL_QUBE}" 2>/dev/null

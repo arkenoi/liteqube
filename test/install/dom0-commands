@@ -78,6 +78,8 @@ start()
     # the one service that an installer talks to, in the templates of ordinary qubes
     docker exec "lq-${Q}" sh -c '[ ! -x /usr/sbin/cupsd ] || /usr/sbin/cupsd' 2>/dev/null
     put "${Q}" running yes
+    # Its rc.local prepares the disk for its disposables and shuts it down. No services run here
+    [ "${Q}" != gui-dvm ] || stop "${Q}"
 }
 
 stop()
@@ -120,6 +122,11 @@ qrexec-client)      # -d QUBE USER:COMMAND
     RESULT=$?
     rm -f "${INPUT}"
     exit "${RESULT}"
+    ;;
+
+qvm-run)            # --quiet --no-gui QUBE COMMAND
+    start "$3"
+    qrexec-client -d "$3" "user:$4"
     ;;
 
 qvm-create)
@@ -259,8 +266,9 @@ qvm-pool)           # no LVM here: the installers skip shrinking the disks
     printf 'driver             file-reflink\n'
     ;;
 
-qubes-prefs)        # --quiet --set PROPERTY QUBE, or --get
+qubes-prefs)        # --quiet --set PROPERTY QUBE, --get, or updatevm
     [ "$2" != "--set" ] || need "$4"
+    [ "$1" != updatevm ] || echo sys-firewall
     ;;
 
 lvresize | qubes-dom0-update | sleep | systemctl | tput) ;;

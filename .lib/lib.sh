@@ -21,6 +21,8 @@ LQ_POLICYFILE="/etc/qubes/policy.d/40-config-liteqube.policy"
 VM_BASE="debian-13-minimal"
 VM_CORE="debian-core"
 VM_DVM="core-dvm"
+VM_GUI="gui-core"
+VM_GUI_DVM="gui-dvm"
 VM_XORG="core-xorg"
 VM_KEYS="core-keys"
 VM_USB="core-usb"
@@ -28,6 +30,7 @@ VM_SC="core-usb"
 VM_NET="core-net"
 VM_TOR="core-tor"
 VM_VPN="core-vpn"
+VM_VPN_U="core-vpn-u"
 VM_ISCSI="core-iscsi"
 VM_DECRYPT="core-decrypt"
 VM_UPDATE="core-update"
@@ -270,7 +273,8 @@ add_line()
     _ADL_LINE="${3}"
 
     if [ x"${_ADL_VM}" = x"dom0" ] ; then
-        sudo cat "${_ADL_FILE}" 2>/dev/null | grep -q "${_ADL_LINE}" >/dev/null 2>&1 || sudo /bin/sh -c "echo \"${_ADL_LINE}\" >> \"${_ADL_FILE}\""
+        # -F: the "*" in a policy rule is a star, not a pattern. -x: a longer line that contains this one isn't it
+        sudo cat "${_ADL_FILE}" 2>/dev/null | grep -qxF -- "${_ADL_LINE}" || sudo /bin/sh -c "echo \"${_ADL_LINE}\" >> \"${_ADL_FILE}\""
     else
         qrexec-client -d "${_ADL_VM}" root:"cat \"${_ADL_FILE}\" | grep \"${_ADL_LINE}\" >/dev/null 2>&1 || echo \"${_ADL_LINE}\" >> \"${_ADL_FILE}\""
     fi
@@ -316,9 +320,10 @@ file_to_vm()
 {
     _LOCALFILE="${1}"
     _VM="${2}"
-    _REMOTEFILE="${3}"
+    # %q: the name of a WiFi network can have any characters
+    _REMOTEFILE="$(printf '%q' "${3}")"
 
-    cat "${_LOCALFILE}" | push_command "${_VM}" "cat > \"${_REMOTEFILE}\""
+    cat "${_LOCALFILE}" | push_command "${_VM}" "cat > ${_REMOTEFILE}"
 }
 
 dir_to_vm()
@@ -335,12 +340,14 @@ checksum_to_vm()
 {
     _LOCALFILE="${1}"
     _VM="${2}"
-    _REMOTEFILE="${3}"
+    # %q: the name of a WiFi network can have any characters
+    _REMOTEFILE="$(printf '%q' "${3}")"
+    _REMOTEDIR="$(printf '%q' "$(dirname "${3}")")"
 
-    cat "${_LOCALFILE}" | push_command "${_VM}" "mkdir -p -m 700 \"$(dirname ${_REMOTEFILE})\" ; chattr -i \"${_REMOTEFILE}\" ; cat > \"${_REMOTEFILE}\""
+    cat "${_LOCALFILE}" | push_command "${_VM}" "mkdir -p -m 700 ${_REMOTEDIR} ; chattr -i ${_REMOTEFILE} ; cat > ${_REMOTEFILE}"
     _SHA256="$(sha256sum -b "${_LOCALFILE}" | cut -d' ' -f1)"
     _SHA512="$(sha512sum -b "${_LOCALFILE}" | cut -d' ' -f1)"
-    push_command "${VM_CORE}" "mkdir -p -m 700 /etc/protect/checksum.${_VM}$(dirname ${_REMOTEFILE}) ; rm -f \"/etc/protect/checksum.${_VM}${_REMOTEFILE}\" ; echo -e \"${_SHA256}\n${_SHA512}\" > \"/etc/protect/checksum.${_VM}${_REMOTEFILE}\""
+    push_command "${VM_CORE}" "mkdir -p -m 700 /etc/protect/checksum.${_VM}${_REMOTEDIR} ; rm -f /etc/protect/checksum.${_VM}${_REMOTEFILE} ; echo -e \"${_SHA256}\n${_SHA512}\" > /etc/protect/checksum.${_VM}${_REMOTEFILE}"
 }
 
 dom0_download()
@@ -372,6 +379,7 @@ dom0_download()
 install_packages()
 {
     _VM="${1}"
+    _PACKAGES_TO_INSTALL=""
 
     shift
     # TODO: skip already installed in dom0
@@ -380,7 +388,8 @@ install_packages()
     else
         qvm-start --quiet --skip-if-running "${_VM}"
         for _PACKAGE in $@ ; do
-            qrexec-client -d "${_VM}" root:"[ -e /var/lib/dpkg/info/${_PACKAGE}.list ]" || _PACKAGES_TO_INSTALL="${_PACKAGES_TO_INSTALL} ${_PACKAGE}"
+            # A package that was removed but not purged still has its .list file, so ask dpkg for the state
+            qrexec-client -d "${_VM}" root:"[ x\"\$(dpkg-query -W -f='\${db:Status-Status}' ${_PACKAGE} 2>/dev/null)\" = x\"installed\" ]" || _PACKAGES_TO_INSTALL="${_PACKAGES_TO_INSTALL} ${_PACKAGE}"
         done
         [ -z "${_PACKAGES_TO_INSTALL}" ] || qrexec-client -d "${_VM}" root:"apt -q -y install ${_PACKAGES_TO_INSTALL}"
     fi

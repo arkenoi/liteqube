@@ -13,6 +13,7 @@ DEFAULT_EDITOR_PKG="vim-tiny"
 # installs $VN_BASE template if missing
 # creates $VM_CORE and VM_DVM templates
 # creates $VM_XORG and VM_KEYS VMs
+# creates the template $VM_GUI and its disposables (install-gui.sh)
 # installs lq-xterm command to ~/bin
 # installs parted, gdisk, e2fsprogs
 # creates liteqube polocy file in /etc/qubes/policy.d/
@@ -49,6 +50,7 @@ setup_permissions "${VM_DVM}" "xorg"
 
 [ -x /bin/zenity ] || sudo qubes-dom0-update -y --console --show-output zenity
 dom0_command lq-xterm
+dom0_command lq-addkey
 
 
 message "STARTING ${YELLOW}${VM_CORE}"
@@ -78,7 +80,7 @@ qvm-start --quiet --skip-if-running "${VM_CORE}"
 push_command "${VM_CORE}" "mount / -o rw,remount"
 
 message "FILTERING PACKAGES INSTALLED IN ${YELLOW}${VM_CORE}"
-install_packages ${VM_CORE} stterm fonts-terminus-otb kmod localepurge parted qubes-vm-dependencies \
+install_packages ${VM_CORE} socat stterm fonts-terminus-otb kmod localepurge parted qubes-vm-dependencies \
 			     netcat-openbsd openssh-client ca-certificates x11-utils dbus-user-session \
 			     qubes-core-agent-passwordless-root
 
@@ -230,6 +232,9 @@ sleep 3
 push_command "${VM_CORE}" "rm -rf /rw/QUARANTINE"
 qvm-shutdown --quiet --wait --force "${VM_CORE}"
 message "DONE CUSTOMISING"
+
+
+./install-gui.sh
 
 
 message "DONE!"
