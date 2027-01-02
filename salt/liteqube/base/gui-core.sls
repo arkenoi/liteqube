@@ -1,5 +1,5 @@
 # 1.Base, step 4 in gui-core: what it has in addition to debian-core
-{% from 'liteqube/files.jinja' import files with context %}
+{% from 'liteqube/files.jinja' import files, packages with context %}
 {% set lq = pillar['liteqube'] %}
 
 the root disk is writable:
@@ -20,8 +20,9 @@ files of other qubes are gone:
 
 # After each change apt runs /root/post-install.sh, which switches off what debian-core doesn't need. In gui-core it
 # leaves the GUI agent on, because template.gui-dvm is there
-xterm:
+packages that gui-core needs:
   pkg.installed:
+    - pkgs: {{ packages('1.Base', ['default.gui']).split() }}
     - refresh: {{ lq.new }}
 
 qubes-gui-agent:

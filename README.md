@@ -433,11 +433,13 @@ For those who change Liteqube. Each of these has one place, and the installers r
 
 | What | Where |
 |---|---|
-| settings, memory of the qubes, packages to install | the top of the part's `install.sh`; what several parts need is in `.lib/lib.sh` |
+| settings, memory of the qubes | the top of the part's `install.sh`; what several parts need is in `.lib/lib.sh` |
+| packages to install in debian-core and gui-core | `Depends` in the file `package` of each `default*` folder of 1.Base and 2.Network; the other parts still have theirs in `install.sh` |
 | a user's own settings | `~/.config/liteqube.conf` in dom0 |
 | files for dom0 and the qubes, with their owners and modes | the part's `default*` folders, and the list `permissions` in each |
 | packages that debian-core doesn't need | `1.Base/packages-removed` |
-| policy rules in dom0 | `1.Base/rules`; the other parts still have theirs in `install.sh` |
+| policy rules in dom0 | `1.Base/rules` and `2.Network/rules*`; the other parts still have theirs in `install.sh` |
+| downloads and WiFi networks of 2.Network | `2.Network/shared.sh` |
 | the qubes of a part, and the parts it needs | the part's `component` |
 
 ### Further development

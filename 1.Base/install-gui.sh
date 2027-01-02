@@ -38,7 +38,7 @@ push_command "${VM_GUI}" "mount / -o rw,remount"
 push_command "${VM_GUI}" "/bin/sh -e" < forget-qubes.sh
 push_from_dir "./default.gui" "${VM_GUI}"
 push_command "${VM_GUI}" "apt-get -q update"
-install_packages "${VM_GUI}" xterm
+install_packages "${VM_GUI}" $(packages_of default.gui)
 add_line "${VM_GUI}" "/etc/hosts" "127.0.1.1       ${VM_GUI}"
 add_line "${VM_GUI}" "/etc/hosts" "127.0.1.1       ${VM_GUI_DVM}"
 # In debian-core the GUI agent is off. This script, which runs after each update, keeps it on here.

@@ -1,0 +1,2 @@
+# Rules in dom0 for the Tor unikernel. See the file "rules"
+SignalTor $VM_TOR_U dom0 allow

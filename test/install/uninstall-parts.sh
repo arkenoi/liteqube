@@ -39,7 +39,11 @@ files_of()
 present() { in_core "for F in $(xargs) ; do [ ! -e \"\$F\" ] || echo \"\$F\" ; done" | sort ; }
 packages() { in_core "dpkg-query -W -f='\${db:Status-Abbrev} \${Package}\n'" | sed -n 's/^ii *//p' | sort ; }
 # The lines in which these parts name the packages they install
-named_by() { cat $(printf '%s/install*.sh ' "$@") | grep -E 'install_packages|^[A-Z_]*(PACKAGES|DRIVERS|APPS|PREVIEW|PKG)=' ; }
+named_by()
+{
+    cat $(printf '%s/install*.sh ' "$@") $(printf '%s/default*/package ' "$@") |
+        grep -E 'install_packages|^Depends:|^[A-Z_]*(PACKAGES|DRIVERS|APPS|PREVIEW|PKG)='
+}
 qubes_of() { ( cd "$1" && note() { : ; } && setting() { echo True ; } && . ./component && echo ${QUBES} ) ; }
 
 INSTALLED="1.Base 2.Network 3.USB 4.VPN 5.Storage 6.RDP 7.Audio 8.Print 9.Mail"

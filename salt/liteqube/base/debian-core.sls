@@ -1,5 +1,5 @@
 # 1.Base, step 2 in debian-core: its files and packages
-{% from 'liteqube/files.jinja' import files with context %}
+{% from 'liteqube/files.jinja' import files, packages with context %}
 {% set lq = pillar['liteqube'] %}
 
 # At its start debian-core checks its disk, and then makes it writable. Wait for that
@@ -48,7 +48,7 @@ qubes:
 
 packages that debian-core needs:
   pkg.installed:
-    - pkgs: {{ (lq.CORE_PACKAGES ~ ' ' ~ lq.DEFAULT_EDITOR_PKG).split() }}
+    - pkgs: {{ (packages('1.Base', ['default']) ~ ' ' ~ lq.DEFAULT_EDITOR_PKG).split() }}
     - failhard: True
 
 # Only once: later on, another part of Liteqube or you may need one of them

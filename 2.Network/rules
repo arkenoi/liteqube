@@ -1,0 +1,15 @@
+# Rules in dom0 for 2.Network's qubes: SERVICE FROM TO PERMISSION, as for add_permission in .lib/lib.sh
+Message $VM_NET dom0 allow
+Error $VM_NET dom0 allow
+SplitXorg $VM_NET $VM_XORG allow
+SplitFile $VM_NET $VM_KEYS allow
+SignalWifi $VM_NET dom0 allow
+Message $VM_TOR dom0 allow
+Error $VM_TOR dom0 allow
+SplitXorg $VM_TOR $VM_XORG allow
+SignalTor $VM_TOR dom0 allow
+TorSetAP $VM_NET $VM_TOR "$TOR_SET_AP"
+WifiRequestAP $VM_TOR $VM_NET allow
+Message $VM_UPDATE dom0 allow
+Error $VM_UPDATE dom0 allow
+SplitXorg $VM_UPDATE $VM_XORG allow
