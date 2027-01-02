@@ -54,7 +54,7 @@ done
 
 message "CONFIGURING ${YELLOW}dom0"
 push_files "dom0"
-setup_permissions "${VM_PRINT}" xorg
+setup_permissions "${VM_PRINT}"
 for VM in ${QUBES_ALLOWED_TO_PRINT} ; do
     if ! vm_exists "${VM}" ; then
         message "QUBE ${YELLOW}${VM}${PREFIX} NOT FOUND, SKIPPING PRINTER SETUP FOR IT"

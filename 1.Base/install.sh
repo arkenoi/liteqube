@@ -12,7 +12,7 @@ DEFAULT_EDITOR_PKG="vim-tiny"
 # dom0 changes:
 # installs $VN_BASE template if missing
 # creates $VM_CORE and VM_DVM templates
-# creates $VM_XORG and VM_KEYS VMs
+# creates $VM_KEYS
 # creates the template $VM_GUI and its disposables (install-gui.sh)
 # installs lq-xterm command to ~/bin
 # installs parted, gdisk, e2fsprogs
@@ -43,9 +43,8 @@ vm_configure ${VM_CORE} 'pvh' 1024 '' ''
 message "CONFIGURING ${YELLOW}dom0"
 push_files "dom0"
 setup_permissions "${VM_CORE}"
-setup_permissions "${VM_XORG}"
 setup_permissions "${VM_KEYS}"
-setup_permissions "${VM_DVM}" "xorg"
+setup_permissions "${VM_DVM}"
 
 [ -x /bin/zenity ] || sudo qubes-dom0-update -y --console --show-output zenity
 dom0_command lq-xterm
@@ -69,7 +68,6 @@ push_command "${VM_CORE}" "rm -rf /home.orig"
 push_command "${VM_CORE}" "rm -rf /usr/local.orig"
 add_line "${VM_CORE}" "/etc/hosts" "127.0.1.1       ${VM_CORE}"
 add_line "${VM_CORE}" "/etc/hosts" "127.0.1.1       ${VM_DVM}"
-add_line "${VM_CORE}" "/etc/hosts" "127.0.1.1       ${VM_XORG}"
 add_line "${VM_CORE}" "/etc/hosts" "127.0.1.1       ${VM_KEYS}"
 
 
@@ -79,7 +77,7 @@ qvm-start --quiet --skip-if-running "${VM_CORE}"
 push_command "${VM_CORE}" "mount / -o rw,remount"
 
 message "FILTERING PACKAGES INSTALLED IN ${YELLOW}${VM_CORE}"
-install_packages ${VM_CORE} socat stterm fonts-terminus-otb kmod localepurge parted qubes-vm-dependencies \
+install_packages ${VM_CORE} socat kmod localepurge parted qubes-vm-dependencies \
 			     netcat-openbsd openssh-client ca-certificates x11-utils dbus-user-session \
 			     qubes-core-agent-passwordless-root
 
@@ -182,15 +180,6 @@ if [ x"${VM_DVM_CREATED}" = x"true" ] ; then
 
 fi
 
-
-if ! vm_exists "${VM_XORG}" ; then
-    message "CREATING ${YELLOW}${VM_XORG}"
-    qvm-create --class DispVM --template "${VM_DVM}" --label "${COLOR_WORKERS}" "${VM_XORG}"
-else
-    message "VM ${YELLOW}${VM_XORG}${PREFIX} ALREADY EXISTS"
-fi
-
-vm_configure ${VM_XORG} 'pvh' 512 '' ''
 
 if ! vm_exists "${VM_KEYS}" ; then
     message "CREATING ${YELLOW}${VM_KEYS}"

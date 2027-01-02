@@ -94,7 +94,7 @@ RUNTIME_POLICY_DIR = '/run/qubes/policy.d'
 # per-service files of Qubes 4.0, read through 35-compat.policy's !compat-4.0
 LEGACY_POLICY_DIR = '/etc/qubes-rpc/policy'
 _VM_DEFAULTS = (
-    ('CORE', 'debian-core'), ('GUI', 'gui-core'), ('DVM', 'core-dvm'), ('XORG', 'core-xorg'),
+    ('CORE', 'debian-core'), ('GUI', 'gui-core'), ('DVM', 'core-dvm'),
     ('KEYS', 'core-keys'), ('USB', 'core-usb'), ('NET', 'core-net'),
     ('TOR', 'core-tor'), ('VPN', 'core-vpn'), ('VPN_U', 'core-vpn-u'), ('ISCSI', 'core-iscsi'),
     ('DECRYPT', 'core-decrypt'), ('UPDATE', 'core-update'), ('RDP', 'core-rdp'),
@@ -1311,9 +1311,7 @@ def _setup_permissions(vm, *kinds):
     rules = [('liteqube.Message', vm, 'dom0', 'allow'), ('liteqube.Error', vm, 'dom0', 'allow')]
     keys = VM['KEYS']
     for kind in kinds:
-        if kind == 'xorg':
-            rules.append(('liteqube.SplitXorg', vm, VM['XORG'], 'allow'))
-        elif kind == 'file':
+        if kind == 'file':
             rules.append(('liteqube.SplitFile', vm, keys, 'allow'))
         elif kind == 'password':
             rules.append(('liteqube.SplitPassword', vm, 'dom0', 'ask default_target=dom0'))
@@ -1349,20 +1347,19 @@ def manifest(det):
     m = module('1.Base')
     m['payload'] = ['default']
     m['bins'] = ['lq-xterm', 'lq-addkey']
-    m['rules'] = (_setup_permissions(VM['CORE']) + _setup_permissions(VM['XORG']) +
-                  _setup_permissions(VM['KEYS']) + _setup_permissions(VM['DVM'], 'xorg'))
-    m['features'] = [VM['CORE'], VM['DVM'], VM['XORG'], VM['KEYS']]
-    m['prefs'] = {VM['CORE']: ('pvh', 1024), VM['DVM']: ('pvh', 512), VM['XORG']: ('pvh', 512),
-                  VM['KEYS']: ('pvh', 160)}
+    m['rules'] = (_setup_permissions(VM['CORE']) + _setup_permissions(VM['KEYS']) +
+                  _setup_permissions(VM['DVM']))
+    m['features'] = [VM['CORE'], VM['DVM'], VM['KEYS']]
+    m['prefs'] = {VM['CORE']: ('pvh', 1024), VM['DVM']: ('pvh', 512), VM['KEYS']: ('pvh', 160)}
 
     if '2.Network' in det['modules']:
         m = module('2.Network')
         m['payload'] = ['default.first']
         if det['firewall'] == 'linux':
             m['payload'].append('default.fw-linux')
-            m['rules'] += _setup_permissions(VM['FW_NET'], 'xorg')
+            m['rules'] += _setup_permissions(VM['FW_NET'])
             if det.get('fw_tor'):
-                m['rules'] += _setup_permissions(VM['FW_TOR'], 'xorg')
+                m['rules'] += _setup_permissions(VM['FW_TOR'])
         if det['net_class'] and det['net_wifi'] is not None:
             kind = 'net' if det['net_wifi'] else 'wired'
             disp = 'dispvm' if det['net_class'] == 'DispVM' else 'appvm'
@@ -1379,13 +1376,13 @@ def manifest(det):
         if det['torified']:
             m['payload'].append('default.torify')
         m['bins'] = ['lq-connect', 'lq-update']
-        m['rules'] += (_setup_permissions(VM['NET'], 'xorg', 'file') +
+        m['rules'] += (_setup_permissions(VM['NET'], 'file') +
                        [('liteqube.SignalWifi', VM['NET'], 'dom0', 'allow')] +
-                       _setup_permissions(VM['TOR'], 'xorg') +
+                       _setup_permissions(VM['TOR']) +
                        [('liteqube.SignalTor', VM['TOR'], 'dom0', 'allow'),
                         ('liteqube.TorSetAP', VM['NET'], VM['TOR'], 'allow'),
                         ('liteqube.WifiRequestAP', VM['TOR'], VM['NET'], 'allow')] +
-                       _setup_permissions(VM['UPDATE'], 'xorg'))
+                       _setup_permissions(VM['UPDATE']))
         m['obsolete'] = [('liteqube.WiFiRequesttAP', VM['TOR'], VM['NET'], 'allow')]
         m['features'] = [VM['NET'], VM['TOR'], VM['UPDATE'], VM['FW_NET'], VM['FW_TOR']]
         # The Tor unikernel's qube (USE_MIRAGE_TOR): VM_TOR_U, and only while its kernel is the unikernel,
@@ -1415,7 +1412,7 @@ def manifest(det):
         if det['smartcard']:
             # opensc and gnutls-bin only with USB_DEBUG, as the installer
             m['packages'] += ['p11-kit', 'pcscd', 'opensc-pkcs11', 'python3-fido2', 'qubes-ctap']
-        m['rules'] = _setup_permissions(VM['USB'], 'xorg') + [('liteqube.SignalStorage', VM['USB'], 'dom0', 'allow')]
+        m['rules'] = _setup_permissions(VM['USB']) + [('liteqube.SignalStorage', VM['USB'], 'dom0', 'allow')]
         m['features'] = [VM['USB']]
         m['prefs'] = {VM['USB']: ('hvm', 256)}
 
@@ -1426,11 +1423,11 @@ def manifest(det):
         if det['vpn_ssh']:
             m['payload'].append('default.ssh')
             m['packages'] += ['redsocks', 'dnscrypt-proxy']
-            m['rules'] += _setup_permissions(VM['VPN'], 'xorg', 'ssh')
+            m['rules'] += _setup_permissions(VM['VPN'], 'ssh')
         if det['vpn_ovpn']:
             m['payload'].append('default.ovpn')
             m['packages'] += ['openvpn']
-            m['rules'] += _setup_permissions(VM['VPN'], 'xorg', 'file', 'password')
+            m['rules'] += _setup_permissions(VM['VPN'], 'file', 'password')
         if det.get('vpn_debian', True):
             m['rules'] += [('liteqube.SignalVPN', VM['VPN'], 'dom0', 'allow')]
             m['features'] = [VM['VPN']]
@@ -1447,14 +1444,14 @@ def manifest(det):
         m['payload'] = ['default']
         m['bins'] = ['lq-storage']
         m['packages'] = ['lvm2', 'cryptsetup-bin']
-        m['rules'] = _setup_permissions(VM['DECRYPT'], 'xorg', 'password') + [
+        m['rules'] = _setup_permissions(VM['DECRYPT'], 'password') + [
             ('liteqube.SignalStorage', VM['DECRYPT'], 'dom0', 'allow')]
         m['features'] = [VM['DECRYPT']]
         m['prefs'] = {VM['DECRYPT']: ('pvh', 1024)}
         if det['iscsi']:
             m['payload'].append('default.iscsi')
             m['packages'] += ['open-iscsi', 'ethtool']
-            m['rules'] += _setup_permissions(VM['ISCSI'], 'xorg', 'file') + [
+            m['rules'] += _setup_permissions(VM['ISCSI'], 'file') + [
                 ('liteqube.SignalStorage', VM['ISCSI'], 'dom0', 'allow')]
             m['features'].append(VM['ISCSI'])
             m['prefs'][VM['ISCSI']] = ('pvh', 256)
@@ -1465,7 +1462,7 @@ def manifest(det):
         m['bins'] = ['lq-remote']
         m['packages'] = ['freerdp3-x11', 'xtightvncviewer', 'pipewire', 'pipewire-pulse', 'wireplumber',
                          'pipewire-qubes']
-        m['rules'] = _setup_permissions(VM['RDP'], 'xorg', 'password', 'ssh')
+        m['rules'] = _setup_permissions(VM['RDP'], 'password', 'ssh')
         m['features'] = [VM['RDP']]
         m['prefs'] = {VM['RDP']: ('pvh', 384)}
 
@@ -1478,7 +1475,7 @@ def manifest(det):
         # pulseaudio's, so starting PipeWire stops it. AUDIO_FIRMWARE_PACKAGES
         # is not read, as PRINTER_DRIVERS is not.
         m['packages'] = ['pipewire', 'pipewire-pulse', 'wireplumber', 'pulsemixer', 'qubes-audio-daemon']
-        m['rules'] = _setup_permissions(VM['AUDIO'], 'xorg') + [
+        m['rules'] = _setup_permissions(VM['AUDIO']) + [
             ('liteqube.SignalSound', VM['AUDIO'], 'dom0', 'allow')] + [
             (svc, VM['AUDIO'], '@adminvm', 'allow target=@adminvm')
             for svc in ('admin.Events', 'admin.vm.List', 'admin.vm.property.Get')]
@@ -1490,7 +1487,7 @@ def manifest(det):
         m['payload'] = ['default']
         m['bins'] = ['lq-printers']
         m['packages'] = ['cups', 'qubes-usb-proxy', 'whiptail', 'zathura-pdf-poppler']
-        m['rules'] = _setup_permissions(VM['PRINT'], 'xorg')
+        m['rules'] = _setup_permissions(VM['PRINT'])
         m['features'] = [VM['PRINT']]
         m['prefs'] = {VM['PRINT']: ('pvh', 1024)}
 
@@ -1499,10 +1496,10 @@ def manifest(det):
         m['payload'] = ['default']
         m['bins'] = ['lq-mail', 'lq-pin-getmailrc']
         m['packages'] = ['getmail6', 'msmtp']
-        m['rules'] = (_setup_permissions(VM['GETMAIL'], 'xorg', 'password') +
+        m['rules'] = (_setup_permissions(VM['GETMAIL'], 'password') +
                       [('liteqube.SignalMail', VM['GETMAIL'], 'dom0', 'allow'),
                        ('liteqube.MailReceive', 'dom0', VM['GETMAIL'], 'allow')] +
-                      _setup_permissions(VM['SENDMAIL'], 'xorg', 'password', 'gpg'))
+                      _setup_permissions(VM['SENDMAIL'], 'password', 'gpg'))
         m['features'] = [VM['GETMAIL'], VM['SENDMAIL']]
         m['prefs'] = {VM['GETMAIL']: ('pvh', 320), VM['SENDMAIL']: ('pvh', 256)}
     return mods

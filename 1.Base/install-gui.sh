@@ -10,6 +10,7 @@ TERMINALS_READY="0"
 # dom0 changes:
 # creates the template $VM_GUI, a clone of $VM_CORE in which the GUI agent runs
 # creates $VM_GUI_DVM, the template of its disposables
+# removes $VM_XORG, which had the windows of terminals before
 
 . ../.lib/lib.sh
 set -e
@@ -90,6 +91,21 @@ if qvm-check --quiet --running "${VM_GUI_DVM}" 2>/dev/null ; then
     exit 1
 fi
 [ "${TERMINALS_READY}" = "0" ] || qvm-features "${VM_GUI_DVM}" preload-dispvm-max "${TERMINALS_READY}"
+
+# Only on an installation from before gui-core
+if vm_exists "${VM_XORG}" ; then
+    message "REMOVING ${YELLOW}${VM_XORG}${PREFIX}, TERMINALS DO NOT NEED IT ANY MORE"
+    vm_shutdown "${VM_XORG}"
+    qvm-remove --force "${VM_XORG}"
+    remove_permissions_of "${VM_XORG}"
+    for VM in "${VM_CORE}" "${VM_GUI}" ; do
+        qvm-start --quiet --skip-if-running "${VM}"
+        push_command "${VM}" "mount / -o rw,remount"
+        push_command "${VM}" "rm -rf /etc/protect/template.${VM_XORG} /etc/qubes-rpc/liteqube.Xterm /etc/qubes-rpc/liteqube.SplitXorg /lib/systemd/system/liteqube-split-xorg*"
+        purge_packages "${VM}" stterm fonts-terminus-otb
+        vm_shutdown "${VM}"
+    done
+fi
 
 message "DONE!"
 exit 0

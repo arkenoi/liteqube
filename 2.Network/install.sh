@@ -103,7 +103,6 @@ set -e
 
 vm_fail_if_missing "${VM_CORE}"
 vm_fail_if_missing "${VM_DVM}"
-vm_fail_if_missing "${VM_XORG}"
 vm_fail_if_missing "${VM_KEYS}"
 
 # The Tor unikernel's image, in MIRAGE_TOR_FILE: present, ELF and Solo5 (the
@@ -274,8 +273,8 @@ else  # Plain linux firewall
     fi
 
     message "CONFIGURING ${YELLOW}dom0"
-    setup_permissions "${VM_FW_NET}" xorg
-    [ x"${WITH_FW_TOR}" != x"True" ] || setup_permissions "${VM_FW_TOR}" xorg
+    setup_permissions "${VM_FW_NET}"
+    [ x"${WITH_FW_TOR}" != x"True" ] || setup_permissions "${VM_FW_TOR}"
 
     message "CONFIGURING ${YELLOW}${VM_CORE}"
     push_from_dir "./default.fw-linux" "${VM_CORE}"
@@ -448,9 +447,9 @@ vm_shutdown "${VM_CORE}"
 
 
 message "CONFIGURING ${YELLOW}dom0"
-setup_permissions "${VM_NET}" xorg file
+setup_permissions "${VM_NET}" file
 add_permission "SignalWifi" "${VM_NET}" "dom0" "allow"
-setup_permissions "${VM_TOR}" xorg
+setup_permissions "${VM_TOR}"
 add_permission "SignalTor" "${VM_TOR}" "dom0" "allow"
 add_permission "TorSetAP" "${VM_NET}" "${VM_TOR}" "allow"
 add_permission "WifiRequestAP" "${VM_TOR}" "${VM_NET}" "allow"
@@ -459,7 +458,7 @@ add_permission "WifiRequestAP" "${VM_TOR}" "${VM_NET}" "allow"
 TOR_SET_AP="allow"
 [ x"${USE_MIRAGE_TOR}" != x"True" ] || TOR_SET_AP="allow autostart=no"
 sudo sed -i "/^liteqube\.TorSetAP\t/s/\tallow.*/\t${TOR_SET_AP}/" "${LQ_POLICYFILE}"
-setup_permissions "${VM_UPDATE}" xorg
+setup_permissions "${VM_UPDATE}"
 dom0_command lq-connect
 
 

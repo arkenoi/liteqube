@@ -5,7 +5,6 @@ chmod +x ../.lib/lib.sh
 
 qvm-shutdown --quiet --wait --force "${VM_GUI_DVM}"
 qvm-shutdown --quiet --wait --force "${VM_GUI}"
-qvm-shutdown --quiet --wait --force "${VM_XORG}"
 qvm-shutdown --quiet --wait --force "${VM_KEYS}"
 qvm-shutdown --quiet --wait --force "${VM_DVM}"
 qvm-shutdown --quiet --wait --force "${VM_CORE}"
@@ -18,7 +17,8 @@ sudo rm -f "${LQ_POLICYFILE}"
 
 qvm-remove --force "${VM_GUI_DVM}"
 qvm-remove --force "${VM_GUI}"
-qvm-remove --force "${VM_XORG}"
+# an older installation has it
+! vm_exists "${VM_XORG}" || qvm-remove --force "${VM_XORG}"
 qvm-remove --force "${VM_KEYS}"
 qvm-remove --force "${VM_DVM}"
 qvm-remove --force "${VM_CORE}"

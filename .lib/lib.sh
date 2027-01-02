@@ -186,11 +186,6 @@ push_command_user()
     qrexec-client -d "${1}" user:"${2}"
 }
 
-push_xterm()
-(
-    qrexec-client -d "${1}" root:"/etc/qubes-rpc/liteqube.Xterm \"${2}\"" >/dev/null 2>&1
-)
-
 push_files_to_domain()
 {
     DOMAIN="${1}"
@@ -412,8 +407,6 @@ setup_permissions()
     add_permission "Error" "${_SOURCE_VM}" "dom0" "allow"
     for _PERMISSION in $@; do
         case "${_PERMISSION}" in
-            xorg)
-                add_permission "SplitXorg" "${_SOURCE_VM}" "${VM_XORG}" "allow" ;;
             file)
                 add_permission "SplitFile" "${_SOURCE_VM}" "${VM_KEYS}" "allow" ;;
             password)

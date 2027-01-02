@@ -90,10 +90,10 @@ fi
 message "CONFIGURING ${YELLOW}dom0"
 push_files "dom0"
 if [ -n "${VPN_SSH}" ] ; then
-    setup_permissions "${VM_VPN}" xorg ssh
+    setup_permissions "${VM_VPN}" ssh
 fi
 if [ -n "${VPN_OVPN}" ] ; then
-    setup_permissions "${VM_VPN}" xorg file password
+    setup_permissions "${VM_VPN}" file password
 fi
 [ -z "${VPN_SSH}" -a -z "${VPN_OVPN}" ] || add_permission "SignalVPN" "${VM_VPN}" "dom0" "allow"
 dom0_install_command lq-vpn

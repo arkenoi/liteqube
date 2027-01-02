@@ -33,7 +33,7 @@ install_settings "${VM_AUDIO}"
 
 message "CONFIGURING ${YELLOW}dom0"
 push_files "dom0"
-setup_permissions "${VM_AUDIO}" xorg
+setup_permissions "${VM_AUDIO}"
 add_permission "SignalSound" "${VM_AUDIO}" "dom0" "allow"
 add_line dom0 "${LQ_POLICYFILE}" "admin.Events	*	${VM_AUDIO}	@adminvm	allow target=@adminvm"
 add_line dom0 "${LQ_POLICYFILE}" "admin.vm.List	*	${VM_AUDIO}	@adminvm	allow target=@adminvm"

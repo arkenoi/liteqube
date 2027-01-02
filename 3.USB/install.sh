@@ -54,7 +54,6 @@ set -e
 
 vm_fail_if_missing "${VM_CORE}"
 vm_fail_if_missing "${VM_DVM}"
-vm_fail_if_missing "${VM_XORG}"
 
 mkdir -p /tmp/liteqube-rollback.3
 qvm-shutdown --force --wait "${VM_CORE}"
@@ -89,7 +88,7 @@ done
 message "CONFIGURING ${YELLOW}dom0"
 push_files "dom0"
 sudo qubes-dom0-update -y --console --show-output qubes-usb-proxy-dom0
-setup_permissions "${VM_USB}" xorg
+setup_permissions "${VM_USB}"
 add_permission "SignalStorage" "${VM_USB}" "dom0" "allow"
 
 if [ x"${USB_INPUT_DEVICES}" = x"True" ] ; then

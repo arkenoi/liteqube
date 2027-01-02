@@ -32,11 +32,11 @@ qvm-shutdown --quiet --wait --force "${VM_CORE}"
 
 message "CONFIGURING ${YELLOW}dom0"
 push_files "dom0"
-setup_permissions "${VM_GETMAIL}" xorg password
+setup_permissions "${VM_GETMAIL}" password
 add_permission "SignalMail" "${VM_GETMAIL}" "dom0" "allow"
 add_permission "MailReceive" "dom0" "${VM_GETMAIL}" "allow"
 add_permission "MailRead" "${MAIL_QUBE}" "${VM_GETMAIL}" "allow"
-setup_permissions "${VM_SENDMAIL}" xorg password gpg
+setup_permissions "${VM_SENDMAIL}" password gpg
 add_permission "MailSend" "${MAIL_QUBE}" "${VM_SENDMAIL}" "ask default_target=${VM_SENDMAIL}"
 dom0_install_command lq-mail
 dom0_install_command lq-pin-getmailrc

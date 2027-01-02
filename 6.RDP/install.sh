@@ -16,7 +16,6 @@ set -e
 
 vm_fail_if_missing "${VM_CORE}"
 vm_fail_if_missing "${VM_DVM}"
-vm_fail_if_missing "${VM_XORG}"
 vm_fail_if_missing "${VM_KEYS}"
 
 if ! vm_exists "${VM_FW_NET}" ; then
@@ -44,7 +43,7 @@ push_files "${VM_CORE}"
 install_packages "${VM_CORE}" ${REMOTE_APPS} pipewire pipewire-pulse wireplumber pipewire-qubes
 
 message "CONFIGURING ${YELLOW}dom0"
-setup_permissions "${VM_RDP}" xorg password ssh
+setup_permissions "${VM_RDP}" password ssh
 
 dom0_command lq-remote
 

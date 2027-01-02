@@ -1,7 +1,7 @@
 # Read by ../install.sh, in this folder
 TITLE="the template debian-core and the qubes for keys and windows"
 NEEDS=""
-QUBES="${VM_CORE} ${VM_DVM} ${VM_XORG} ${VM_KEYS}"
+QUBES="${VM_CORE} ${VM_DVM} ${VM_KEYS}"
 
 component_check()
 {
