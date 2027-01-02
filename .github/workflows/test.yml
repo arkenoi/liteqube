@@ -32,3 +32,17 @@ jobs:
           printf 'Port 8082\nListen 127.0.0.1\nMaxClients 100\n' | sudo tee /etc/tinyproxy/tinyproxy.conf
           sudo systemctl restart tinyproxy
       - run: test/install/run.sh
+
+  salt:
+    name: 1.Base with Salt
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Get bsdtar, and a proxy where a template expects Qubes' updates proxy
+        run: |
+          sudo apt-get -q update
+          sudo apt-get -q -y install libarchive-tools tinyproxy
+          printf 'Port 8082\nListen 127.0.0.1\nMaxClients 100\n' | sudo tee /etc/tinyproxy/tinyproxy.conf
+          sudo systemctl restart tinyproxy
+      - run: test/install/run.sh --salt
