@@ -65,7 +65,7 @@ Here is how this level of efficiency is achieved:
  - Most services run in disposable qubes ensuring these qubes are completely stateless. Notable exceptions are tor qube that needs to update guard nodes, and mail-receiving qube that needs to keep what's received in case power fails, Qubes OS crashes, or any other disaster occurs.
  - To initialise disposable qubes based on single template, a qube templating & boot-time check mechanism is used, inspired by vm-boot-protect project.
  - Qubes that don't need xorg for operation (most of them, really) run headless. A custom split-xorg setup is used in case you need an emergency shell.
- - Valuable stuff (files, passwords, ssh and gpg keys) are stored in a separate offline qube that provides key material to qubes that need it.
+ - Valuable stuff (files, passwords and ssh keys) are stored in a separate offline qube that provides key material to qubes that need it.
  - Existing Qubes install (both dom0 and user qubes) remains untouched. Liteqube will install a few packages to dom0 (if not installed already): qubes-template-debian-13-minimal, parted and gdisk, zenity and dialog, . The first three can be removed after the installation completes. Some rpc scripts and policies will be installed into `/etc/qubes-rpc`, all named `liteqube.xxx` so auditing them is easy. Some optional but helpful scripts will be put into `~/bin` folder with `lq-xxx` naming pattern.
 
 ### How to install:
@@ -173,7 +173,7 @@ So: attach qubes that must not be linked to the Tor qube directly. Put behind fw
 
 Network qube core-net is disposable by default, it can be switched to normal appvm in the installation script settings. Disposable core-net makes it more secure but also means any new access points will not be saved automatically. You will need to manually add any newly added access points to either debian-core or core-keys, more on this below.
 
-One of the security problems with disposable core-net is that your wifi passwords need to be stored in the template qube (debian-core). This makes your passwords available in many insecure qubes which are lucrative attack targets (e.g. core-usb, core-print). To mitigate this risk, 'cold' storage of access points containing passwords is used, provided by core-keys qube. This qube stores files (as well as passwords, ssh and gpg keys) and provides it to other qubes in a reasonably secure fashion. File provisioning is handled by `liteqube.SplitFile` service.
+One of the security problems with disposable core-net is that your wifi passwords need to be stored in the template qube (debian-core). This makes your passwords available in many insecure qubes which are lucrative attack targets (e.g. core-usb, core-print). To mitigate this risk, 'cold' storage of access points containing passwords is used, provided by core-keys qube. This qube stores files (as well as passwords and ssh keys) and provides it to other qubes in a reasonably secure fashion. File provisioning is handled by `liteqube.SplitFile` service.
 
 core-net uses wifi mac randomisation on a per-accesspoint basis. The randomisation is driven by 512b `secret_key` file located in `/var/lib/NetworkManager`. Note that anyone who has this key can de-anonymise your device on public wifi networks. Similarly, core-tor uses per-accesspoint list of guardian nodes, making your device de-anonimisation on public networks even harder.
 
@@ -271,7 +271,7 @@ Claws Mail works the same way (`~/.mail/lq-mailer claws-mail`), with the same ac
 
 To automatically check mail every 30 minutes (configurable), a systemd user service can be created in dom0.
 
-Liteqube mail support also includes a replacement for split-gpg pre-configured to work with core-keys.
+core-keys can't hold GPG keys. To encrypt or sign mail, use Qubes' own [Split GPG](https://doc.qubes-os.org/en/latest/user/security-in-qubes/split-gpg.html) with an offline qube of your own.
 
 ### Widgets
 Tray icons for WiFi, Tor, VPN and sound, in dom0's panel. An icon is grey until its qube has answered, and has a line across when it is not connected or switched off. Where both core-tor and core-tor-u exist, Tor's icon shows the one with the better connection. The WiFi icon shows the signal strength, Tor's fills up while it connects.
@@ -314,7 +314,7 @@ The liteqube.Signal* services below show their messages through liteqube.Message
 
 **Keys and password storage in core-keys**
 
-Since Liteqube 0.93, core-keys supports providing files, passwords, ssh and gpg keys (collectively called key material) to other qubes on request. You can use `lq-addkey` command in dom0 to put key material into core-keys qube. This script provides instructions on how to retrieve key material in the qube that needs to use it.
+Since Liteqube 0.93, core-keys supports providing files, passwords and ssh keys (collectively called key material) to other qubes on request. You can use `lq-addkey` command in dom0 to put key material into core-keys qube. This script provides instructions on how to retrieve key material in the qube that needs to use it.
 Here are some details on the underlying setup in case you want to do some customisations:
 
 - liteqube.SplitFile: In core-keys, you need to save a file under `/home/user/<qube name>/<filename>`, this file can then be requested only by that qube through `liteqube.SplitFile` service. Don't forget that this file needs to be added to `/etc/protect` dir (either as checksum or whitelist) otherwise it will be quarantined during the next core-keys start.
@@ -410,24 +410,6 @@ Keep in mind:
 
 For Tor Browser, use a Whonix workstation, which is set up to reach these ports. Other qubes attached to core-tor or fw-tor are torified transparently and can use SOCKS port 9050 at core-tor's address. core-tor has no unfiltered control port.
 
-### Using Thunderbird with split-gpg
-Since version 78, Thunderbird uses built-in PGP implementation that does not work with split gpg. Here are the steps needed switch to using external gpg binary, assuming you already imported your gpg keys into core-keys and Thunderbird qubes:
-1. Go to the Thunderbird preferences. In the "General" section you will find config editor at the bottom of the page.
-2. Search for the 'mail.openpgp.allow_external_gnupg' key. Double click it in order to set it to true.
-3. Find key id by running `gpg --list-secret-keys --keyid-format long`The output will look similar to this, with key id being FEDCBA9876543210 in the last line:
-```
-    sec#  rsa4096/0123456789ABCDEF 2023-01-01 [C]
-          0123456789ABCDEF0123456789ABCDEF01234567
-    uid                 [ unknown] Your Name <your.name@mailserver.com>
-    ssb   rsa4096/FEDCBA9876543210 2023-01-01 [SE] [expires: 2026-01-01]
-```
-4. Tell Thunderbird to use your private key for a specific account: open account settings, go the the End-To-End Encryption section and under the section OpenPGP click Add Key;  Select External GnuPG key and enter key id from the previous step.
-5. Export your public key by running `gpg --armor --export <key id>! > <filename>`
-6. Import your public key: go to Tools->OpenPGP Key Manager, click on File->Import Public Key(s) from file and select the previously exported GPG key.
-7. If you have additional identities and want to enable GPG encryption for those you can go to Account Settings->Main page->Manage Identities (at the bottom)->Add. Once identity is saved, edit it, go to the End-To-End Encryption Tab and set your key repeating steps 3-6 above.
-8. In Account Settings->End-To-End Encryption set your default encrypt/sign settings
-9. Restart Thunderbird and send a test email to check your new setup.
-
 ### Where things are written down
 For those who change Liteqube. Each of these has one place, and the installers read it from there, so please don't write it into a script again:
 
@@ -479,7 +461,7 @@ The following improvements can be made to further enhance security, stability an
 
 01 January 2023, version 0.93:
  - Added mail qubes support
- - Complete functionality (files, passwords, ssh and gpg keys) for core-keys, lq-addkey script to make it easy for the users
+ - Complete functionality (files, passwords and ssh keys) for core-keys, lq-addkey script to make it easy for the users
  - Improved vpn to support OpenVPN, DNS-over-HTTP and on-the-fly connection switch
  - Added mic sharing for audio qube
  - Adjusted memory allocation for Qubes 4.1
