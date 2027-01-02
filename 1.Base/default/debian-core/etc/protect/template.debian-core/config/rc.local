@@ -23,9 +23,12 @@ fi
 
 > /var/log/wtmp
 
-/bin/systemctl start qubes-gui-agent
-
 /bin/systemctl start qubes-updates-proxy-forwarder.socket
+
+# gui-core runs this, too. The rest is for its X server, debian-core has none
+[ -e /etc/X11/xorg-qubes.conf.template ] || exit 0
+
+/bin/systemctl start qubes-gui-agent
 
 W="2560"
 H="1600"

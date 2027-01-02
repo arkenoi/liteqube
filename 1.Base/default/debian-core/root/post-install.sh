@@ -62,7 +62,7 @@ for AUTOSTART in /etc/xdg/autostart/* ; do
     esac
 done
 
-if ! grep "qubes-gui-agent" < "/usr/bin/qubes-set-monitor-layout" >/dev/null 2>&1 ; then
+if [ -e /usr/bin/qubes-set-monitor-layout ] && ! grep -q qubes-gui-agent /usr/bin/qubes-set-monitor-layout ; then
     sed -i '3igrep qubes-gui-agent </rw/config/rc.local >/dev/null 2>/dev/null || exit 0' "/usr/bin/qubes-set-monitor-layout"
 fi
 

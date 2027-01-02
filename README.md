@@ -127,13 +127,13 @@ If you reboot into the upgrade and have no keyboard: in the GRUB menu press `e`,
 Here is a detailed description of the installation process (if needed) and qubes installed by each of the components.
 
 ### Base
-The foundation of Liteqube is debian-core qube. All service qubes are based on this template. A second one, gui-core, is a clone of it for qubes that show windows, so there are two templates to update. debian-core has a minimised package set (smaller than debian-minimal) and therefore minimal footprint and attack surface.
+The foundation of Liteqube is debian-core qube. All service qubes are based on this template. A second one, gui-core, is a clone of it for qubes that show windows, so there are two templates to update. The X server is in gui-core only. debian-core has a minimised package set (smaller than debian-minimal) and therefore minimal footprint and attack surface.
 
 Liteqube uses custom qube templating service called 'liteqube-vm-template', it is heavily inspired by [vm-boot-protect](https://github.com/tasket/Qubes-VM-hardening). This service recreates specified qube configuration early at boot stage, as described in `/etc/protect` folder, and also quarantines (to `/rw/QUARANTINE`) or deletes any files not fitting the described configuration. In case of quarantine you will see a 'Files quarantined' notification during qube start. A file that only `upgrade.sh` has replaced is not reported: the qube gets the new version without a quarantine.
 
 Most qubes based on debian-core run headless. `lq-xterm` in dom0 opens a root terminal in any of them: the shell runs in that qube (liteqube.Shell), the window in a disposable qube based on gui-core (liteqube.Terminal), and dom0 connects the two. When one ends, so does the other. Each terminal has a disposable of its own, so it takes some seconds to open; `TERMINALS_READY="1"` in `~/.config/liteqube.conf` keeps one started for the next terminal. After you change the size of the window, the shell uses it from its next prompt on. Text that you select can be copied to other qubes with Ctrl+Shift+C.
 
-`upgrade.sh` doesn't touch gui-core. Run `./install-gui.sh` in 1.Base after it: this brings the files in gui-core up to date, or makes gui-core, and removes core-xorg, if the installation is from before it. Until then `lq-xterm` works as before. The same goes for the tray icons: `install.sh` in 10.Widgets may be run again, and keeps your settings.
+`upgrade.sh` doesn't touch gui-core. Run `./install-gui.sh` in 1.Base after it: this brings the files in gui-core up to date, or makes gui-core, and removes core-xorg and debian-core's X server, if the installation is from before it. Until then `lq-xterm` works as before. The same goes for the tray icons: `install.sh` in 10.Widgets may be run again, and keeps your settings.
 
 To support creation of disposable qubes, a template qube called core-dvm is created. It has no function and if run it will remove any files from its private storage (therefore ensuring a blank starting point) and then immediately shut down.
 
