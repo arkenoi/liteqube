@@ -1,7 +1,6 @@
 -rw-r--r--	root	root	./debian-core/etc/apt/apt.conf.d/100-liteqube
 -rw-r--r--	root	root	./debian-core/etc/apt/preferences.d/priorities.pref
 -rw-r--r--	root	root	./debian-core/etc/apt/sources.list
--rw-r--r--	root	root	./debian-core/etc/apt/sources.list.d/qubes-r4.list
 -rw-r--r--	root	root	./debian-core/etc/dpkg/dpkg.cfg
 -rw-r--r--	root	root	./debian-core/etc/fstab
 drwxr-x---	root	root	./debian-core/etc/protect
