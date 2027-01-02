@@ -19,7 +19,7 @@ put() { echo "$3" | sudo tee "${QUBES}/$1/$2" >/dev/null ; }
 running() { [ -e "${QUBES}/$1/running" ] ; }
 docker() { sudo docker "$@" ; }
 
-# The template at the end of the chain: core-xorg -> core-dvm -> debian-core
+# The template at the end of the chain: core-net -> core-dvm -> debian-core
 template_of()
 {
     local Q="$1"

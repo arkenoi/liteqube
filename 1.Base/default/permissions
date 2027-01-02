@@ -33,12 +33,6 @@ drwxrwxr-x	root	root	./debian-core/etc/protect/template.ALL/usrlocal
 drwxr-x---	root	root	./debian-core/etc/protect/template.core-dvm
 drwxr-xr-x	root	root	./debian-core/etc/protect/template.core-dvm/config
 -rwxr-xr-x	root	root	./debian-core/etc/protect/template.core-dvm/config/rc.local
-drwxr-x---	root	root	./debian-core/etc/protect/template.core-xorg
-drwxr-xr-x	root	root	./debian-core/etc/protect/template.core-xorg/config
--rwxr-xr-x	root	root	./debian-core/etc/protect/template.core-xorg/config/rc.local
-drwxrwsr-x	root	root	./debian-core/etc/protect/template.core-xorg/usrlocal
-drwxrwsr-x	root	root	./debian-core/etc/protect/template.core-xorg/usrlocal/bin
--rwxr-xr-x	root	root	./debian-core/etc/protect/template.core-xorg/usrlocal/bin/liteqube-shutdown-inactive
 drwxr-x---	root	root	./debian-core/etc/protect/template.core-keys
 drwxr-xr-x	root	root	./debian-core/etc/protect/template.core-keys/config
 -rwxr-xr-x	root	root	./debian-core/etc/protect/template.core-keys/config/rc.local
@@ -91,8 +85,6 @@ drwxr-xr-x	root	root	./debian-core/etc/qubes/protected-files.d
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.SplitPasswordChecksum
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.SplitPasswordSave
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.SplitSSH
--rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.SplitXorg
--rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.Xterm
 -rwxr-xr-x	root	root	./debian-core/etc/rc.local
 lrwxrwxrwx	root	root	./debian-core/etc/resolv.conf
 -r--r-----	root	root	./debian-core/etc/sudoers.d/liteqube
@@ -101,8 +93,6 @@ drwxr-xr-x	root	root	./debian-core/etc/X11
 -rw-r--r--	root	root	./debian-core/lib/systemd/system/liteqube-shutdown-inactive.service
 -rw-r--r--	root	root	./debian-core/lib/systemd/system/liteqube-split-ssh.socket
 -rw-r--r--	root	root	./debian-core/lib/systemd/system/liteqube-split-ssh@.service
--rw-r--r--	root	root	./debian-core/lib/systemd/system/liteqube-split-xorg@.service
--rw-r--r--	root	root	./debian-core/lib/systemd/system/liteqube-split-xorg.socket
 -rw-r--r--	root	root	./debian-core/lib/systemd/system/liteqube-vm-template.service
 drwxr-xr-x	root	root	./debian-core/lib/systemd/system/xendriverdomain.service.d
 -rw-r--r--	root	root	./debian-core/lib/systemd/system/xendriverdomain.service.d/30-liteqube.conf
