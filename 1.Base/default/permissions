@@ -78,6 +78,11 @@ drwxr-xr-x	root	root	./debian-core/etc/protect/checksum.core-keys/home
 drwxr-x---	user	user	./debian-core/etc/protect/checksum.core-keys/home/user
 drwx------	user	user	./debian-core/etc/protect/checksum.core-keys/home/user/.ssh
 -rwx------	root	root	./debian-core/etc/protect/vm-boot-protect.sh
+drwx------	root	root	./debian-core/etc/protect/whitelist.core-keys
+drwxr-xr-x	root	root	./debian-core/etc/protect/whitelist.core-keys/home
+drwxr-x---	user	user	./debian-core/etc/protect/whitelist.core-keys/home/user
+-rw-------	user	user	./debian-core/etc/protect/whitelist.core-keys/home/user/known-servers
+-rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.KnownServer
 drwxr-xr-x	root	root	./debian-core/etc/qubes/protected-files.d
 -rw-r--r--	root	root	./debian-core/etc/qubes/protected-files.d/liteqube
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.Shell
@@ -107,7 +112,9 @@ lrwxrwxrwx	user	user	./debian-core/root/.cache
 lrwxrwxrwx	root	root	./debian-core/root/.local
 -rw-r-----	root	root	./debian-core/root/.profile
 -rwxr-xr-x	root	root	./debian-core/root/post-install.sh
+-rwxr-xr-x	root	root	./debian-core/usr/lib/qubes/liteqube-ssh-key
 lrwxrwxrwx	root	root	./debian-core/var/log/xen
+-rwxr-xr-x	root	root	./dom0/etc/qubes-rpc/liteqube.ConfirmServer
 -rwxr-xr-x	root	root	./dom0/etc/qubes-rpc/liteqube.Error
 -rwxr-xr-x	root	root	./dom0/etc/qubes-rpc/liteqube.Message
 -rwxr-xr-x	root	root	./dom0/etc/qubes-rpc/liteqube.SplitPassword
