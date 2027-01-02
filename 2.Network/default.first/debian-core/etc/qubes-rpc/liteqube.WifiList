@@ -1,0 +1,44 @@
+#!/bin/sh
+
+# The WiFi networks in reach, one per line, separated by single spaces:
+#
+#   NAME       in hexadecimal digits, because a name can have any characters
+#   SIGNAL     0 to 100
+#   SECURITY   open, wpa-psk (WPA2), sae (WPA3) or other
+#   UUID       of the saved connection, "-" if there is none. liteqube.WifiConnect takes it.
+#   ACTIVE     yes if we are connected to it, no otherwise
+
+[ "$(id -u)" -eq 0 ] || exec sudo "${0}" "${1}"
+
+hex()
+{
+    od -An -v -tx1 | tr -d ' \n'
+}
+
+# Lines of "NAME open UUID" or "NAME closed UUID". An open network with the name of a saved one that
+# has a password is not that network.
+SAVED="$(
+    nmcli -t -f UUID,TYPE connection show | sed -n 's/:802-11-wireless$//p' | while read -r UUID ; do
+        NAME="$(nmcli -e no -g 802-11-wireless.ssid connection show "${UUID}" </dev/null | tr -d '\n' | hex)"
+        KEY="$(nmcli -g 802-11-wireless-security.key-mgmt connection show "${UUID}" </dev/null 2>/dev/null)"
+        echo "${NAME} $([ -n "${KEY}" ] && echo closed || echo open) ${UUID}"
+    done
+)"
+
+nmcli -t -f ACTIVE,SIGNAL,SSID-HEX,SECURITY device wifi list | while IFS=":" read -r ACTIVE SIGNAL NAME SECURITY ; do
+    # networks that hide their name have none here
+    [ -n "${NAME}" ] || continue
+    NAME="$(echo "${NAME}" | tr 'A-F' 'a-f')"
+    case "${SECURITY}" in
+        "")             SECURITY="open" ;;
+        *802.1X*|*OWE*) SECURITY="other" ;;
+        *WPA1*|*WPA2*)  SECURITY="wpa-psk" ;;
+        *WPA3*)         SECURITY="sae" ;;
+        *)              SECURITY="other" ;;
+    esac
+    [ "${SECURITY}" = "open" ] && KIND="open" || KIND="closed"
+    UUID="$(echo "${SAVED}" | sed -n "s/^${NAME} ${KIND} //p" | head -n 1)"
+    echo "${NAME} ${SIGNAL} ${SECURITY} ${UUID:--} ${ACTIVE}"
+done
+
+exit 0
