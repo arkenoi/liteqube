@@ -1,0 +1,5 @@
+# Rules in dom0 for the Tor unikernel: messages when it runs low on memory, and the same notices about Tor as from
+# core-tor. See the file "rules"
+Message $VM_TOR_U dom0 allow
+Error $VM_TOR_U dom0 allow
+SignalTor $VM_TOR_U dom0 allow

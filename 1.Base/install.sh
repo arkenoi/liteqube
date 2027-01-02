@@ -15,9 +15,8 @@ VM_KEYS_MEMORY=160
 #       Do not edit code below unless you know what you are doing       #
 #########################################################################
 
-# salt/ uses these two and the files packages-removed and rules as well
+# salt/ uses this and the files default*/package, packages-removed and rules as well
 DOM0_PACKAGES="zenity parted gdisk e2fsprogs"
-CORE_PACKAGES="socat stterm fonts-terminus-otb kmod localepurge parted qubes-vm-dependencies netcat-openbsd openssh-client ca-certificates x11-utils dbus-user-session qubes-core-agent-passwordless-root"
 
 # dom0 changes:
 # installs $VN_BASE template if missing
@@ -90,7 +89,7 @@ qvm-start --quiet --skip-if-running "${VM_CORE}"
 push_command "${VM_CORE}" "mount / -o rw,remount"
 
 message "FILTERING PACKAGES INSTALLED IN ${YELLOW}${VM_CORE}"
-install_packages ${VM_CORE} ${CORE_PACKAGES}
+install_packages ${VM_CORE} $(packages_of default)
 
 push_command "${VM_CORE}" "apt-get -q -y remove $(xargs < packages-removed)"
 
