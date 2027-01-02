@@ -58,7 +58,7 @@ case "$1" in
         ;;
     remove)
         REALNAME="$(basename $(realpath /dev/mapper/${LVM}))"
-        /usr/bin/qrexec-client-vm dom0 liteqube.StorageState+"R_${REALNAME}" 1>/dev/null 2>&1
+        /usr/bin/qrexec-client-vm dom0 liteqube.SignalStorage+"R_${REALNAME}" 1>/dev/null 2>&1
         ;;
     *)
         /usr/bin/qrexec-client-vm dom0 liteqube.Error+"Unknown action" 1>/dev/null 2>&1
