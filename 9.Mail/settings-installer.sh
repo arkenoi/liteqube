@@ -15,8 +15,8 @@ MAIL_CHECK_INTERVAL="1800"
 #   Protocol: POP3SSL, IMAPSSL, POP3, IMAP
 #   Username: login name, often email address
 # Password will be asked during the first connection and saved in core-keys
-RECEIVER_1='gmail pop.gmail.com 995 POP3SSL your.address@gmail.com'
-RECEIVER_2='hotmail pop-mail.outlook.com 995 POP3SSL another.address@homail.com'
+#RECEIVER_1="gmail pop.gmail.com 995 POP3SSL your.address@gmail.com"
+#RECEIVER_2="hotmail pop-mail.outlook.com 995 POP3SSL another.address@homail.com"
 
 # List all the sending accounts in SENDER_N variables
 # N shoulld be from 1 to 10
@@ -28,5 +28,5 @@ RECEIVER_2='hotmail pop-mail.outlook.com 995 POP3SSL another.address@homail.com'
 #   Username: login name, often email address
 #   Email: email address
 # Password will be asked during the first connection and saved in core-keys
-SENDER_1='gmail smtp.gmail.com 465 your.address@gmail.com your.address@gmail.com'
-SENDER_2='hotmail smtp-mail.oulook.com 587 another.address@homail.com another.address@homail.com'
+#SENDER_1="gmail smtp.gmail.com 465 your.address@gmail.com your.address@gmail.com"
+#SENDER_2="hotmail smtp-mail.oulook.com 587 another.address@homail.com another.address@homail.com"

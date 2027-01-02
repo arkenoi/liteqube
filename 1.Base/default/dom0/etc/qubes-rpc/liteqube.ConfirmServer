@@ -11,7 +11,8 @@
 export DISPLAY="${DISPLAY:-:0}"
 
 case "${1}" in
-    ssh) NAME="SSH server" ;;
+    ssh) NAME="SSH server" ; NOTE="" ;;
+    rdp) NAME="RDP server" ; NOTE="Windows makes itself a new key every six months." ;;
     *) exit 1 ;;
 esac
 
@@ -28,7 +29,8 @@ if [ -n "${KNOWN}" ] ; then
 Confirmed before: ${KNOWN}
 Now: ${SEEN}
 
-Somebody may be answering in its place. If the server really has a new key, run this in dom0 to forget the old one. Then you will be asked again:
+Somebody may be answering in its place. ${NOTE}
+If the server really has a new key, run this in dom0 to forget the old one. Then you will be asked again:
 
 qvm-run --no-gui core-keys 'sed -i \"/^${1} ${SERVER} /d\" known-servers'" >/dev/null 2>&1
     echo "no"
