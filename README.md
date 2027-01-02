@@ -201,6 +201,9 @@ The intent is to create a fire-and-forget qube that connects to VPN server once 
 1. OpenVpn. Only password authentication is currently supported.
 2. Redirection of tcp traffic through SSH connection; local dns is used. Only ssh key authentication is currently supported.
 3. Redirection of tcp traffic through SSH connection; dns-over-http (DoH) is used for dns lookups. Only ssh key authentication is currently supported.
+
+Traffic of connected qubes leaves core-vpn through the VPN only; while it is down they have no network. The one exception is the plain ssh type, which looks names up outside of the tunnel while it is connected: use ssh-dns to avoid that.
+
 You can initiate a connection on qube start (look at settings-qube.sh) and switch to another connection on the fly (look at lq-vpn command installed to dom0). Have a look at 'lq-addkey' command if you need to add keys to keys qube (core-keys) after installation. 
 
 #### WireGuard unikernel
@@ -428,7 +431,7 @@ The following components will be added after 1.0 release:
  - Base: add plausible deniability support for luks password, core-keys and vault qubes
  - Base: add secure boot support and ability to store luks key on TPM chip
  - GUI: create core-gui qube that works with video card directly
- - VPN: mirage-vpn support, make sure VPN "hard fails"
+ - VPN: mirage-vpn support
  - Tor: rework architecure, move transparent redirection to firewall qube and disable packet forwarding in core-tor, making the whole system more secure and failsafe.
 
  

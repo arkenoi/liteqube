@@ -4,7 +4,6 @@ Description: the template debian-core and the qubes for keys and windows
 # Files of Debian, and settings of yours
 Left-Out: /etc/X11/Xsession.options
  /etc/apt/sources.list
- /etc/apt/sources.list.d/qubes-r4.list
  /etc/dpkg/dpkg.cfg
  /etc/fstab
  /etc/protect/settings.debian-core
