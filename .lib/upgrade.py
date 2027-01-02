@@ -96,7 +96,7 @@ LEGACY_POLICY_DIR = '/etc/qubes-rpc/policy'
 _VM_DEFAULTS = (
     ('CORE', 'debian-core'), ('DVM', 'core-dvm'), ('XORG', 'core-xorg'),
     ('KEYS', 'core-keys'), ('USB', 'core-usb'), ('NET', 'core-net'),
-    ('TOR', 'core-tor'), ('VPN', 'core-vpn'), ('ISCSI', 'core-iscsi'),
+    ('TOR', 'core-tor'), ('VPN', 'core-vpn'), ('VPN_U', 'core-vpn-u'), ('ISCSI', 'core-iscsi'),
     ('DECRYPT', 'core-decrypt'), ('UPDATE', 'core-update'), ('RDP', 'core-rdp'),
     ('AUDIO', 'core-sound'), ('PRINT', 'core-print'), ('GETMAIL', 'core-getmail'),
     ('SENDMAIL', 'core-sendmail'), ('FW_BASE', 'fw-base'), ('FW_DVM', 'fw-dvm'),
@@ -418,7 +418,8 @@ def print_detection(det):
     if '3.USB' in det['modules']:
         print('  3.USB:          smartcard support %s' % ('on' if det['smartcard'] else 'off'))
     if '4.VPN' in det['modules']:
-        kinds = [k for k, on in (('ssh', det['vpn_ssh']), ('openvpn', det['vpn_ovpn'])) if on]
+        kinds = [k for k, on in (('ssh', det['vpn_ssh']), ('openvpn', det['vpn_ovpn']),
+                                   ('wireguard unikernel', det.get('vpn_wg'))) if on]
         print('  4.VPN:          %s' % (' and '.join(kinds) or 'type checked once debian-core runs'))
     if '5.Storage' in det['modules']:
         print('  5.Storage:      iSCSI %s' % ('on' if det['iscsi'] else 'off'))
@@ -455,7 +456,7 @@ def cmd_detect(state_path):
     det = {'modules': ['1.Base'], 'notes': []}
     if any(exists(k) for k in ('NET', 'FW_NET', 'TOR', 'UPDATE')):
         det['modules'].append('2.Network')
-    for module, keys in (('3.USB', ('USB',)), ('4.VPN', ('VPN',)), ('5.Storage', ('DECRYPT', 'ISCSI')),
+    for module, keys in (('3.USB', ('USB',)), ('4.VPN', ('VPN', 'VPN_U')), ('5.Storage', ('DECRYPT', 'ISCSI')),
                          ('6.RDP', ('RDP',)), ('7.Audio', ('AUDIO',)), ('8.Print', ('PRINT',)),
                          ('9.Mail', ('GETMAIL', 'SENDMAIL'))):
         if any(exists(k) for k in keys):
@@ -477,6 +478,9 @@ def cmd_detect(state_path):
     rules = [r for path in liteqube_policy_files() for r in rules_of(path)]
     det['vpn_ssh'] = any(r[0] == 'liteqube.SplitSSH' and r[2] == VM['VPN'] for r in rules)
     det['vpn_ovpn'] = any(r[0] == 'liteqube.SplitFile' and r[2] == VM['VPN'] for r in rules)
+    # The WireGuard unikernel (4.VPN's VPN_WG), beside core-vpn or alone
+    det['vpn_wg'] = exists('VPN_U')
+    det['vpn_debian'] = exists('VPN')
     det['iscsi'] = exists('ISCSI')
     try:
         det['tor_ip'] = str(qubes[VM['TOR']].ip) if exists('TOR') else None
@@ -558,7 +562,7 @@ done
         det['torified'] = facts.get('torified') == '1'
         if not det['torified']:
             det['notes'].append('debian-core apt sources do not look torified; Tor sources and torrc are left alone')
-    if '4.VPN' in det['modules'] and not (det['vpn_ssh'] or det['vpn_ovpn']):
+    if '4.VPN' in det['modules'] and det.get('vpn_debian', True) and not (det['vpn_ssh'] or det['vpn_ovpn']):
         det['vpn_ssh'] = facts.get('pkg_redsocks') == '1'
         det['vpn_ovpn'] = facts.get('pkg_openvpn') == '1'
         if not (det['vpn_ssh'] or det['vpn_ovpn']):
@@ -649,6 +653,9 @@ def payload_entries(det, mods):
                 # 2.Network owns the apt sources (and deletes qubes-r4.list).
                 if (module == '1.Base' and '2.Network' in det['modules'] and target == 'debian-core' and
                         path in ('/etc/apt/sources.list', '/etc/apt/sources.list.d/qubes-r4.list')):
+                    continue
+                # Everything 4.VPN has for debian-core is core-vpn's. The WireGuard unikernel needs none of it.
+                if module == '4.VPN' and target == 'debian-core' and not det.get('vpn_debian', True):
                     continue
                 new = describe_source(os.path.join(pdir, rel[2:]), path, det.get('tor_ip'))
                 if new is None:
@@ -1337,7 +1344,7 @@ def manifest(det):
 
     m = module('1.Base')
     m['payload'] = ['default']
-    m['bins'] = ['lq-xterm']
+    m['bins'] = ['lq-xterm', 'lq-addkey']
     m['rules'] = (_setup_permissions(VM['CORE']) + _setup_permissions(VM['XORG']) +
                   _setup_permissions(VM['KEYS']) + _setup_permissions(VM['DVM'], 'xorg'))
     m['features'] = [VM['CORE'], VM['DVM'], VM['XORG'], VM['KEYS']]
@@ -1411,7 +1418,7 @@ def manifest(det):
     if '4.VPN' in det['modules']:
         m = module('4.VPN')
         m['payload'] = ['default']
-        m['bins'] = ['lq-vpn', 'lq-addkey']
+        m['bins'] = ['lq-vpn']
         if det['vpn_ssh']:
             m['payload'].append('default.ssh')
             m['packages'] += ['redsocks', 'dnscrypt-proxy']
@@ -1420,9 +1427,16 @@ def manifest(det):
             m['payload'].append('default.ovpn')
             m['packages'] += ['openvpn']
             m['rules'] += _setup_permissions(VM['VPN'], 'xorg', 'file', 'password')
-        m['rules'] += [('liteqube.SignalVPN', VM['VPN'], 'dom0', 'allow')]
-        m['features'] = [VM['VPN']]
-        m['prefs'] = {VM['VPN']: ('pvh', 176)}
+        if det.get('vpn_debian', True):
+            m['rules'] += [('liteqube.SignalVPN', VM['VPN'], 'dom0', 'allow')]
+            m['features'] = [VM['VPN']]
+            m['prefs'] = {VM['VPN']: ('pvh', 176)}
+        # The unikernel's image is not upgraded here: 4.VPN/install.sh installs the one VPN_WG_SHA256 names
+        if det.get('vpn_wg'):
+            m['rules'] += [('liteqube.SplitFile', VM['VPN_U'], VM['KEYS'], 'allow'),
+                           ('liteqube.SignalVPN', VM['VPN_U'], 'dom0', 'allow')]
+            m['features'].append(VM['VPN_U'])
+            m['prefs'][VM['VPN_U']] = ('pvh', 64)
 
     if '5.Storage' in det['modules']:
         m = module('5.Storage')
@@ -1479,7 +1493,7 @@ def manifest(det):
     if '9.Mail' in det['modules']:
         m = module('9.Mail')
         m['payload'] = ['default']
-        m['bins'] = ['lq-mail', 'lq-addkey', 'lq-pin-getmailrc']
+        m['bins'] = ['lq-mail', 'lq-pin-getmailrc']
         m['packages'] = ['getmail6', 'msmtp']
         m['rules'] = (_setup_permissions(VM['GETMAIL'], 'xorg', 'password') +
                       [('liteqube.SignalMail', VM['GETMAIL'], 'dom0', 'allow'),

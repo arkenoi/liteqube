@@ -61,7 +61,7 @@ Here is the same install with Liteqube taking over network, firewall, tor and us
 You can see significantly reduced memory consumption, boot time and amount of disk writes.
 
 Here is how this level of efficiency is achieved:
- - Minimised Debian template is used to run the service qubes, spinned off from debian-13-minimal. It does not have a single package installed that's not required for the setup to work. Base system takes around 800Mb of disk space, it then goes up as additional services (e.g. tor, network-manager) are installed. This is the only template qube used so keeping the whole setup up-to-date is easy.
+ - Minimised Debian template is used to run the service qubes, spinned off from debian-13-minimal. It does not have a single package installed that's not required for the setup to work. Base system takes around 800Mb of disk space, it then goes up as additional services (e.g. tor, network-manager) are installed.
  - Most services run in disposable qubes ensuring these qubes are completely stateless. Notable exceptions are tor qube that needs to update guard nodes, and mail-receiving qube that needs to keep what's received in case power fails, Qubes OS crashes, or any other disaster occurs.
  - To initialise disposable qubes based on single template, a qube templating & boot-time check mechanism is used, inspired by vm-boot-protect project.
  - Qubes that don't need xorg for operation (most of them, really) run headless. A custom split-xorg setup is used in case you need an emergency shell.
@@ -124,11 +124,13 @@ If you reboot into the upgrade and have no keyboard: in the GRUB menu press `e`,
 Here is a detailed description of the installation process (if needed) and qubes installed by each of the components.
 
 ### Base
-The foundation of Liteqube is debian-core qube. This is the only TemplateVM used, which makes system updates easy by limiting it to a single qube update. debian-core has a minimised package set (smaller than debian-minimal) and therefore minimal footprint and attack surface.
+The foundation of Liteqube is debian-core qube. All service qubes are based on this template. A second one, gui-core, is a clone of it for qubes that show windows, so there are two templates to update. debian-core has a minimised package set (smaller than debian-minimal) and therefore minimal footprint and attack surface.
 
 Liteqube uses custom qube templating service called 'liteqube-vm-template', it is heavily inspired by [vm-boot-protect](https://github.com/tasket/Qubes-VM-hardening). This service recreates specified qube configuration early at boot stage, as described in `/etc/protect` folder, and also quarantines (to `/rw/QUARANTINE`) or deletes any files not fitting the described configuration. In case of quarantine you will see a 'Files quarantined' notification during qube start. A file that only `upgrade.sh` has replaced is not reported: the qube gets the new version without a quarantine.
 
-Most qubes based on debian-core run headless. To run a shell when needed, a qube called core-xorg is created and other qubes can use it to show graphical apps (mainly terminal) to the user using split-xorg mechanism. `lq-xterm` script is put into dom0 to seamlessly run a terminal in any of Liteqube vms, headless or not.
+Most qubes based on debian-core run headless. `lq-xterm` in dom0 opens a root terminal in any of them: the shell runs in that qube (liteqube.Shell), the window in a disposable qube based on gui-core (liteqube.Terminal), and dom0 connects the two. When one ends, so does the other. Each terminal has a disposable of its own, so it takes some seconds to open; `TERMINALS_READY` in `install-gui.sh` keeps one started for the next terminal. After you change the size of the window, the shell uses it from its next prompt on. Text that you select can be copied to other qubes with Ctrl+Shift+C. core-xorg and split-xorg, which did this before, are still installed.
+
+An installation from before gui-core gets it with `./install-gui.sh` in 1.Base, after `upgrade.sh`. Until then `lq-xterm` works as before.
 
 To support creation of disposable qubes, a template qube called core-dvm is created. It has no function and if run it will remove any files from its private storage (therefore ensuring a blank starting point) and then immediately shut down.
 
@@ -201,6 +203,33 @@ The intent is to create a fire-and-forget qube that connects to VPN server once 
 3. Redirection of tcp traffic through SSH connection; dns-over-http (DoH) is used for dns lookups. Only ssh key authentication is currently supported.
 You can initiate a connection on qube start (look at settings-qube.sh) and switch to another connection on the fly (look at lq-vpn command installed to dom0). Have a look at 'lq-addkey' command if you need to add keys to keys qube (core-keys) after installation. 
 
+#### WireGuard unikernel
+WireGuard is the fourth way, in a qube of its own, and off by default. With `VPN_WG` set in `4.VPN/settings-installer.sh`, the installer creates `core-vpn-u`, which runs qubes-mirage-vpn: qubes-mirage-firewall with a WireGuard tunnel as its only way out. It has 64 MB of memory, no Linux and no disk. It is experimental: its WireGuard is a new implementation that nobody else has reviewed.
+
+To install it, put the image at `4.VPN/files.wg/qubes-vpn.xen` (it must have the sha256 in `VPN_WG_SHA256`; the container build of [qubes-mirage-vpn](https://github.com/arkenoi/qubes-mirage-vpn) at ea39aa4 gives exactly that image) and your WireGuard configuration files at `4.VPN/files.wg/<name>.conf`, and install the VPN part with `./install.sh vpn`. If `core-vpn` is installed already, run `./install.sh` in `4.VPN` instead: it adds `core-vpn-u` beside it. The files go to `core-keys`, which gives them to `core-vpn-u` when it connects, and are recorded in `debian-core` by their checksums as other keys are. Then attach a qube with `qvm-prefs <qube> netvm core-vpn-u`.
+
+ - `lq-vpn wg <name>` connects, or changes to another profile. `VPN_WG_PROFILE` names one to connect to at every start.
+ - `lq-vpn wg-status` shows the tunnel's state, its last handshake and what was dropped. `lq-vpn wg-disconnect` closes the tunnel.
+ - `lq-addkey file core-vpn-u <qube>:<path>/<name>.conf` adds a profile later.
+
+What to know about it:
+ - **It fails closed.** Without a tunnel (no profile, server gone, wrong key, disconnected) everything the qubes behind it send is dropped, DNS included. What does leave `core-vpn-u` outside the tunnel is WireGuard itself, and DNS questions for the server's name when `Endpoint` is a name; use an address there to have none.
+ - DNS goes to the `DNS` servers of the profile, through the tunnel. A profile without `DNS` gives the qubes no name resolution.
+ - The profile has one `[Peer]`. Packets to addresses outside its `AllowedIPs` are dropped, not sent around the tunnel. There is no IPv6 for the qubes. `PostUp` and the like are ignored.
+ - The qubes' own `qvm-firewall` rules are applied, as in mirage-firewall.
+ - `core-vpn-u`'s own rules are applied by `fw-net`. To have a second lock, allow it the server only: `qvm-firewall core-vpn-u reset`, then `qvm-firewall core-vpn-u add --before 0 accept dsthost=<server> proto=udp dstports=<port>`, and `qvm-firewall core-vpn-u del --rule-no 1`, which deletes the rule that accepts the rest. The endpoint must be an address then.
+ - After uninstalling, the qubes that were behind it have no netvm, not the default one.
+
+Uninstalling the VPN part doesn't delete your profiles and the private keys in them, because they may be the only copies. They stay in `core-keys`, in `/home/user/core-vpn-u`, and those for OpenVPN in `/home/user/core-vpn`. To delete the first, run this in dom0:
+
+    qvm-run --no-gui -u root core-keys "chattr -R -i /home/user/core-vpn-u ; rm -r /home/user/core-vpn-u"
+    qvm-run --no-gui -u root debian-core "rm -r /etc/protect/checksum.core-keys/home/user/core-vpn-u"
+    qvm-shutdown --wait debian-core
+
+If the uninstaller found a rollback directory, `debian-core` may have forgotten the profiles. `core-keys` then moves them to `/rw/QUARANTINE` the next time it starts, so look there too.
+
+SSH keys stay in `/home/user/.ssh` of `core-keys`. Other parts, such as RDP, may use the same ones.
+
 ### Storage
 This creates a set of qubes that provide secure and transparent access to encrypted storage devices like usb sticks. The approach is based on 3 layers, separating device access, decryption and working with decrypted filesystem:
  1. Storage device qubes, either usb qube for external devices or disposable network-connected qube fo online storage.
@@ -232,6 +261,13 @@ Since some mail readers (e.g. Thunderbird) cannot use command line to receive an
 To automatically check mail every 30 minutes (configurable), a systemd user service can be created in dom0.
 
 Liteqube mail support also includes a replacement for split-gpg pre-configured to work with core-keys.
+
+### Widgets
+Tray icons for WiFi, Tor, VPN and sound, in dom0's panel. An icon is grey until its qube has answered, and has a line across when it is not connected or switched off. The WiFi icon shows the signal strength, Tor's fills up while it connects.
+
+Rest the pointer on an icon to see the state. Click it for what can be done: switch WiFi off, connect the WireGuard unikernel, set the volume. The mouse wheel over the sound icon changes the volume, the middle button mutes. Escape, a second click or a click elsewhere closes the menu. The menus have the font of dom0's desktop; if you change that one, run `install.sh` in `10.Widgets` again. The colours in `lq-tray.conf` are for a light panel.
+
+The program is `lq-tray`. It gets the same liteqube.Signal* calls that the dom0 notifications come from. Its source is in `10.Widgets/lq-tray`, and `src/main.rs` begins with a guide to it. It depends on two libraries: x11rb for the X server and ab_glyph for the letters. `install.sh` downloads the program and checks that it is the file that `lq-tray.sha256` names; `lq-tray/build.sh` builds the same file on any computer. The settings are in `/etc/liteqube/lq-tray.conf` in dom0.
 
 ### Templating mechanism
 This is the key service allowing Liteqube to run different disposable qubes off the same template. It runs very early on boot and checks private partition to ensure it contains only the files needed. Any file not fitting the configuration is put into quarantine or deleted. If a file can't be quarantined, or the check fails in another way, you will see a 'Boot check had errors' notification. If the private disk is damaged, full or can't be cleaned, the qube starts without it, with only Liteqube's own files in `/rw`. The disk is then `/dev/xvdb.unsafe` in the qube: repair it with `fsck.ext4 /dev/xvdb.unsafe` or mount it to make room, then restart the qube.
@@ -275,6 +311,8 @@ Here are some details on the underlying setup in case you want to do some custom
 - liteqube.SplitSSH: this is based on ability of ssh to use ssh-agent over a socket that can be passed from a different qube. You store your ssh keys in core-keys in `/home/user/.ssh` as you would do normally. In a qube that needs to use these keys you should start `liteqube-split-ssh.socket` and you should *not* start local ssh-agent.
 
 **xorg**
+
+liteqube.Shell is the inner end of a terminal and liteqube.Terminal its window. dom0 calls both (`lq-xterm`); no policy rule allows them to another qube.
 
 liteqube.SplitXorg simply exposes xorg socket on the traget qube (core-xorg) via qubes rpc connection.
 
@@ -326,6 +364,8 @@ No special handling on dom0 side exists.
 
 **VPN**
 liteqube.SignalVPN is another generic dom0 notifier service (status: connecting/connected/disconnected)
+
+core-vpn-u answers three services, to dom0 only: liteqube.VpnConnect+<name>, liteqube.VpnDisconnect and liteqube.VpnStatus. They are what lq-vpn calls. It makes two calls itself: liteqube.SplitFile+<name>.conf to core-keys and liteqube.SignalVPN to dom0.
 
 **RDP**
 

@@ -1,0 +1,14 @@
+#!/bin/sh
+
+# Used by lq-tray for its calls to other qubes: lq-tray-call QUBE SERVICE[+ARGUMENT]
+# Its twin in core-control uses qrexec-client-vm instead. From dom0 no policy is asked.
+
+QUBE="${1}"
+SERVICE="${2}"
+
+# liteqube.Message is dom0's own service
+[ x"${QUBE}" != x"dom0" ] || exec "/etc/qubes-rpc/${SERVICE%%+*}" "${SERVICE#*+}"
+
+# Don't start a qube only to ask how it is
+qvm-check --quiet --running "${QUBE}" 2>/dev/null || exit 1
+exec /usr/bin/qrexec-client -d "${QUBE}" "DEFAULT:QUBESRPC ${SERVICE} dom0"

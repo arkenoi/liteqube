@@ -1,0 +1,4 @@
+[Desktop Entry]
+Type=Application
+Name=Liteqube tray icons
+Exec=/usr/local/bin/lq-tray /etc/liteqube/lq-tray.conf
