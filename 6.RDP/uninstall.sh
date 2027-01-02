@@ -3,7 +3,7 @@
 chmod +x ../.lib/lib.sh
 . ../.lib/lib.sh
 # The remote desktop apps install.sh installs, as set there
-REMOTE_APPS="$(sed -n 's/^REMOTE_APPS="\(.*\)"$/\1/p' ./install.sh | head -n 1)"
+REMOTE_APPS="$(setting REMOTE_APPS ./install.sh)"
 
 message "DELETE ${YELLOW}${VM_RDP}"
 qvm-shutdown --quiet --wait --force "${VM_RDP}" 2>/dev/null

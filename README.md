@@ -71,7 +71,7 @@ Here is how this level of efficiency is achieved:
 ### How to install:
  1. Download liteqube-0.98.tar.gz [here:](https://github.com/arkenoi/liteqube/releases/tag/0.98).
  2. Transfer it to dom0 and unpack to a folder of your choice.
- 3. Review the settings of the components you want and change them as needed. They are at the top of `install.sh` in the folder of the component, or in its `settings-installer.sh`.
+ 3. To change settings, copy `liteqube.conf.example` to `~/.config/liteqube.conf` in dom0 and edit it. It lists the usual ones. Any other setting at the top of an `install.sh`, or in a `settings-installer.sh`, can go there too. The file is yours: a new release does not touch it, and `upgrade.sh` and the uninstallers read it as well.
  4. Run `./install.sh`. It asks which components you want, adds the ones they need, and checks all of them before it changes anything. `./install.sh --check` only checks. You can run it again later to add components. The `install.sh` scripts in the folders still work on their own, if you prefer to go step by step.
  5. All components have `uninstall.sh` script to remove all the qubes created. The uninstall scripts are to be run in the reverse order with base uninstall to be run last, it will remove any remmants of Liteqube.
  6. All components have `custom` folder that allows you to automate installation customisation. There is a `README.md` file is these folders helping you to create a custom install overlay.
@@ -129,7 +129,7 @@ The foundation of Liteqube is debian-core qube. All service qubes are based on t
 
 Liteqube uses custom qube templating service called 'liteqube-vm-template', it is heavily inspired by [vm-boot-protect](https://github.com/tasket/Qubes-VM-hardening). This service recreates specified qube configuration early at boot stage, as described in `/etc/protect` folder, and also quarantines (to `/rw/QUARANTINE`) or deletes any files not fitting the described configuration. In case of quarantine you will see a 'Files quarantined' notification during qube start. A file that only `upgrade.sh` has replaced is not reported: the qube gets the new version without a quarantine.
 
-Most qubes based on debian-core run headless. `lq-xterm` in dom0 opens a root terminal in any of them: the shell runs in that qube (liteqube.Shell), the window in a disposable qube based on gui-core (liteqube.Terminal), and dom0 connects the two. When one ends, so does the other. Each terminal has a disposable of its own, so it takes some seconds to open; `TERMINALS_READY` in `install-gui.sh` keeps one started for the next terminal. After you change the size of the window, the shell uses it from its next prompt on. Text that you select can be copied to other qubes with Ctrl+Shift+C. core-xorg and split-xorg, which did this before, are still installed.
+Most qubes based on debian-core run headless. `lq-xterm` in dom0 opens a root terminal in any of them: the shell runs in that qube (liteqube.Shell), the window in a disposable qube based on gui-core (liteqube.Terminal), and dom0 connects the two. When one ends, so does the other. Each terminal has a disposable of its own, so it takes some seconds to open; `TERMINALS_READY="1"` in `~/.config/liteqube.conf` keeps one started for the next terminal. After you change the size of the window, the shell uses it from its next prompt on. Text that you select can be copied to other qubes with Ctrl+Shift+C. core-xorg and split-xorg, which did this before, are still installed.
 
 An installation from before gui-core gets it with `./install-gui.sh` in 1.Base, after `upgrade.sh`. Until then `lq-xterm` works as before.
 
@@ -208,7 +208,7 @@ Traffic of connected qubes leaves core-vpn through the VPN only; while it is dow
 You can initiate a connection on qube start (look at settings-qube.sh) and switch to another connection on the fly (look at lq-vpn command installed to dom0). Have a look at 'lq-addkey' command if you need to add keys to keys qube (core-keys) after installation. 
 
 #### WireGuard unikernel
-WireGuard is the fourth way, in a qube of its own, and off by default. With `VPN_WG` set in `4.VPN/settings-installer.sh`, the installer creates `core-vpn-u`, which runs qubes-mirage-vpn: qubes-mirage-firewall with a WireGuard tunnel as its only way out. It has 64 MB of memory, no Linux and no disk. It is experimental: its WireGuard is a new implementation that nobody else has reviewed.
+WireGuard is the fourth way, in a qube of its own, and off by default. With `VPN_WG="True"` in `~/.config/liteqube.conf`, the installer creates `core-vpn-u`, which runs qubes-mirage-vpn: qubes-mirage-firewall with a WireGuard tunnel as its only way out. It has 64 MB of memory, no Linux and no disk. It is experimental: its WireGuard is a new implementation that nobody else has reviewed.
 
 To install it, put `qubes-vpn.xen` of [qubes-mirage-vpn](https://github.com/arkenoi/qubes-mirage-vpn/releases)'s release v0.1.0 into `4.VPN/files.wg` (it must have the sha256 in `VPN_WG_SHA256`) and your WireGuard configuration files at `4.VPN/files.wg/<name>.conf`, and install the VPN part with `./install.sh vpn`. If `core-vpn` is installed already, run `./install.sh` in `4.VPN` instead: it adds `core-vpn-u` beside it. The files go to `core-keys`, which gives them to `core-vpn-u` when it connects, and are recorded in `debian-core` by their checksums as other keys are. Then attach a qube with `qvm-prefs <qube> netvm core-vpn-u`.
 
@@ -251,7 +251,7 @@ RDP servers are checked in the same way, by their certificate. On Windows, this 
 
 ### Audio
 This creates audio qube called core-sound, that can then be set as audiovm for other qubes.  It generally follows Qubes approach to audio service provisioning, except using tiny custom shell script to run `pacat-simple-vchan` for each qube requiring sound service instead of default monstrous python script with runtime x.org dependency. `lq-volume` script is provided in dom0 to fine-tune the volume.
-core-sound runs PipeWire (with WirePlumber and pipewire-pulse) inside the systemd user instance of `user`, kept alive by the `liteqube-pipewire` system service; `pacat-simple-vchan` connects through pipewire-pulse and the volume scripts use `wpctl`. If your sound hardware needs firmware (Intel SOF on recent laptops, for example), list the package in `AUDIO_FIRMWARE_PACKAGES` in `7.Audio/settings-installer.sh`.
+core-sound runs PipeWire (with WirePlumber and pipewire-pulse) inside the systemd user instance of `user`, kept alive by the `liteqube-pipewire` system service; `pacat-simple-vchan` connects through pipewire-pulse and the volume scripts use `wpctl`. If your sound hardware needs firmware (Intel SOF on recent laptops, for example), list the package in `AUDIO_FIRMWARE_PACKAGES` in `~/.config/liteqube.conf`.
 
 ### Print
 Creates printing qube called core-print. This qube has two modes of operation, with and without preview of file to be printed:

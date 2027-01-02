@@ -2,7 +2,7 @@
 
 chmod +x ../.lib/lib.sh
 . ../.lib/lib.sh
-SYS_USB="sys-usb"
+SYS_USB="$(setting SYS_USB ./install.sh)"
 
 qvm-shutdown --quiet --wait --force "${VM_USB}"
 push_command "${VM_CORE}" "rm -rf /opt/liteqube/p11-kit-*"
