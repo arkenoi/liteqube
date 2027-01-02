@@ -37,6 +37,10 @@ made_by_installer()
 
 for LIST in */*/permissions ; do
     DIR="$(dirname "${LIST}")"
+    # .lib/make-packages.py goes by these files
+    if [[ "${DIR}" = */default* ]] && grep -q "$(printf '\t')\./debian-core/" "${LIST}" && [ ! -e "${DIR}/package" ] ; then
+        fail "${DIR} has files for debian-core, but no file named package"
+    fi
     LISTED="$(cut -f 4 "${LIST}" | sed "s|^\./|${DIR}/|")"
 
     while IFS="$(printf '\t')" read -r MODE _ _ NAME ; do
