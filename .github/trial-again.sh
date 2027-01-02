@@ -1,5 +1,6 @@
 set -e
 test/install/run.sh base
+docker exec lq-dom0 dnf -q -y install diffutils
 docker exec --user user --workdir /home/user/liteqube/1.Base -i lq-dom0 bash -c '
   g() { qrexec-client -d gui-core root:"$1" ; }
   qvm-start gui-core; L="find /etc /usr/lib/qubes /root /lib/systemd/system -type f -o -type l | sort | xargs -d \"\\n\" stat -c \"%n %U %G %a %s\""

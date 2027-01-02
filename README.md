@@ -130,7 +130,11 @@ Liteqube uses custom qube templating service called 'liteqube-vm-template', it i
 
 Most qubes based on debian-core run headless. `lq-xterm` in dom0 opens a root terminal in any of them: the shell runs in that qube (liteqube.Shell), the window in a disposable qube based on gui-core (liteqube.Terminal), and dom0 connects the two. When one ends, so does the other. Each terminal has a disposable of its own, so it takes some seconds to open; `TERMINALS_READY` in `install-gui.sh` keeps one started for the next terminal. After you change the size of the window, the shell uses it from its next prompt on. Text that you select can be copied to other qubes with Ctrl+Shift+C. core-xorg and split-xorg, which did this before, are still installed.
 
+<<<<<<< HEAD
 `upgrade.sh` doesn't touch gui-core. Run `./install-gui.sh` in 1.Base after it: this brings the files in gui-core up to date, or makes gui-core if the installation is from before it. Until then `lq-xterm` works as before.
+=======
+`upgrade.sh` doesn't touch gui-core. Run `./install-gui.sh` in 1.Base after it: this brings the files in gui-core up to date, or makes gui-core if the installation is from before it. Until then `lq-xterm` works as before. The same goes for the tray icons: `install.sh` in 10.Widgets may be run again, and keeps your settings.
+>>>>>>> claude/gui-core-upgrade
 
 To support creation of disposable qubes, a template qube called core-dvm is created. It has no function and if run it will remove any files from its private storage (therefore ensuring a blank starting point) and then immediately shut down.
 
