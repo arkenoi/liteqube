@@ -27,7 +27,7 @@ cat > "${DIR}/Dockerfile" <<'END'
 FROM fedora:41 AS base
 COPY key /etc/pki/rpm-gpg/qubes
 COPY qubes.repo /etc/yum.repos.d/
-RUN rpm --import /etc/pki/rpm-gpg/qubes && mkdir /rpms
+RUN rpm --import /etc/pki/rpm-gpg/qubes && mkdir /rpms && dnf -q -y --disable-repo='qubes-*' install dnf5-plugins
 
 FROM base AS dom0
 RUN dnf -q -y --disable-repo=qubes-vm install salt salt-minion sudo
@@ -40,5 +40,5 @@ RUN dnf -q -y --disable-repo=qubes-host install salt salt-ssh
 RUN cd /rpms && dnf -q --disable-repo=qubes-host download qubes-mgmt-salt-vm-connector \
     && rpm -K *.rpm && rpm -i --nodeps --noscripts *.rpm && useradd --create-home user
 END
-docker build --quiet --target dom0 --tag lq-salt-dom0 "${DIR}"
-docker build --quiet --target mgmt --tag lq-salt-mgmt "${DIR}"
+docker build --progress plain --target dom0 --tag lq-salt-dom0 "${DIR}"
+docker build --progress plain --target mgmt --tag lq-salt-mgmt "${DIR}"

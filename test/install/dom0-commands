@@ -132,6 +132,7 @@ qvm-run)            # [--user=USER] QUBE COMMAND
     while [[ "$1" = --* ]] ; do
         case "$1" in
             --user=*) LOGIN="${1#*=}" ;;
+            --user) LOGIN="$2" ; shift ;;
             --quiet | --no-gui) ;;
             *) die "unexpected: $*" ;;
         esac
