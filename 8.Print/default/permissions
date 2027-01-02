@@ -16,4 +16,6 @@ drwxr-x---	user	user	./debian-core/etc/protect/template.core-print/home/user/Qub
 drwxrwsr-x	root	root	./debian-core/etc/protect/template.core-print/usrlocal
 drwxrwsr-x	root	root	./debian-core/etc/protect/template.core-print/usrlocal/bin
 -rwxr-xr-x	root	root	./debian-core/etc/protect/template.core-print/usrlocal/bin/liteqube-print-monitor
+drwxr-xr-x	root	root	./debian-core/lib/systemd/system/cups.service.d
+-rw-r--r--	root	root	./debian-core/lib/systemd/system/cups.service.d/30-liteqube.conf
 -rw-r--r--	root	root	./debian-core/lib/systemd/system/liteqube-print-monitor.service
