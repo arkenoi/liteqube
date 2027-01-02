@@ -1,5 +1,5 @@
 drwxr-xr-x	root	root	./debian-core/etc
-drwxr-xr-x	root	root	./debian-core/etc/protect
+drwxr-x---	root	root	./debian-core/etc/protect
 drwxr-xr-x	root	root	./debian-core/etc/protect/template.core-usb
 drwxr-xr-x	root	root	./debian-core/etc/protect/template.core-usb/config
 -rwxr-xr-x	root	root	./debian-core/etc/protect/template.core-usb/config/rc.local

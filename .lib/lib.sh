@@ -229,6 +229,8 @@ push_files_to_domain()
     P_OTHER="${2:7:3}"
     P_USER="${P_USER//-/}"
     P_GROUP="${P_GROUP//-/}"
+    # "rws" in a list means x and s. chmod needs both
+    P_GROUP="${P_GROUP//s/xs}"
     P_OTHER="${P_OTHER//-/}"
     if [ -L "${SOURCE}" ] ; then
         SOURCE="$(readlink ${SOURCE})"

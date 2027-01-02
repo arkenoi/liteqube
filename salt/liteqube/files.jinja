@@ -1,0 +1,59 @@
+{# States for the files that come with a part of Liteqube. They go by the lists named "permissions" in the part's
+   folders, as the shell installers do, so a new file needs no change here. #}
+
+{% set DIGITS = {'---': '0', '--x': '1', '-w-': '2', '-wx': '3', 'r--': '4', 'r-x': '5', 'rw-': '6', 'rwx': '7', 'rws': '7'} %}
+
+{# mode("-rwxr-x---") is 0750 #}
+{% macro mode(text) -%}
+'{{ '2' if text[6] == 's' else '0' }}{{ DIGITS[text[1:4]] }}{{ DIGITS[text[4:7]] }}{{ DIGITS[text[7:10]] }}'
+{%- endmacro %}
+
+{# files("1.Base", "debian-core"): what 1.Base/default has for debian-core. A file that you put into 1.Base/custom comes
+   after them, and instead of one with the same name.
+   folder: another folder of the part. once: files that are only created, and never changed afterwards #}
+{% macro files(part, qube, folder='default', once=[]) %}
+{% set entries = {} %}
+{% for name in [folder, 'custom'] %}
+{% set source = 'liteqube/release/' ~ part ~ '/' ~ name %}
+{% import_text source ~ '/permissions' as list %}
+{% import_text source ~ '/links' as links %}
+{% for line in list.splitlines() if line.split('\t')[3].startswith('./' ~ qube ~ '/') %}
+{% set rights, user, group, file = line.split('\t') %}
+{% do entries.update({file[qube|length + 2:]: {
+    'kind': rights[0], 'mode': mode(rights), 'user': user, 'group': group, 'source': 'salt://' ~ source ~ file[1:]}}) %}
+{% endfor %}
+{% for line in links.splitlines() if line.startswith('./' ~ qube ~ '/') %}
+{% set file, target = line.split('\t') %}
+{% do entries[file[qube|length + 2:]].update({'target': target}) %}
+{% endfor %}
+{% endfor %}
+{% for path, entry in entries.items() %}
+{% if entry.kind == 'l' %}
+{# file.symlink can replace a file, but not a directory #}
+no directory {{ path }}:
+  file.absent:
+    - name: {{ path }}
+    - onlyif: test -d {{ path }} -a ! -L {{ path }}
+{% endif %}
+
+{{ path }}:
+{% if entry.kind == 'd' %}
+  file.directory:
+    - mode: {{ entry.mode }}
+{% elif entry.kind == 'l' %}
+  file.symlink:
+    - target: {{ entry.target }}
+    - force: True
+{% else %}
+  file.managed:
+    - source: {{ entry.source }}
+    - mode: {{ entry.mode }}
+    - replace: {{ path not in once }}
+    - follow_symlinks: False
+{% endif %}
+{% if entry.kind != 'l' %}{# links belong to root, as with install.sh #}
+    - user: {{ entry.user }}
+    - group: {{ entry.group }}
+{% endif %}
+{% endfor %}
+{% endmacro %}
