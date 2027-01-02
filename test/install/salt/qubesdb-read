@@ -1,0 +1,3 @@
+#!/bin/sh
+# In the container lq-mgmt: the only key that qubes.SaltLinuxVM asks for
+[ "$1" = /default-user ] && echo user

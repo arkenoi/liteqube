@@ -9,9 +9,6 @@ ROOT_DISK_MB=4096
 # Private partition size of template and dvm template vms, unset for no resize
 PRIVATE_DISK_MB=1024
 
-# Name os the LVM volume group that holds vm data
-VM_GROUP="qubes_dom0-vm"
-
 # Location for Liteqube policies. Default priority is 40 which means it overrides most settings
 LQ_POLICYFILE="/etc/qubes/policy.d/40-config-liteqube.policy"
 LQ_BEFORE="${HOME}/.liteqube-before"
@@ -151,6 +148,22 @@ vm_shutdown()
     return 1
 }
 
+# Where volume $2 of qube $1 is if it's in LVM. Qubes knows the name: a second Qubes on the same disk may have
+# volumes that are called the same. For a qube that isn't in LVM there is no such device, so test it with -b
+vm_lvm_path()
+{
+    echo "/dev/mapper/$(qvm-volume info "${1}:${2}" vid | sed 's/-/--/g ; s|/|-|')"
+}
+
+# A unikernel needs no disk, so its volumes become as small as LVM makes them
+vm_shrink_volumes()
+{
+    for _VSV_VOLUME in root private ; do
+        _VSV_PATH="$(vm_lvm_path "${1}" "${_VSV_VOLUME}")"
+        [ ! -b "${_VSV_PATH}" ] || sudo lvresize -fn "${_VSV_PATH}" -L 4M || true
+    done
+}
+
 vm_resize_private()
 {
     _VRP_VM="${1}"
@@ -164,13 +177,12 @@ vm_resize_private()
 
     if [ x"${_VRP_DRIVER}" = x"lvm_thin" ] ; then
         message "RESIZING PRIVATE FILESYSTEM OF ${YELLOW}${_VRP_VM}"
-        _VRP_PREFIX="$(qvm-volume info ${_VRP_VM}:private | grep ^vid | cut -c20- | cut -d/ -f1)"
-        _VM_LVM="${_VRP_VM//-/--}"
-        if [[ -e "/dev/mapper/${VM_GROUP}--${_VM_LVM}--private" ]] ; then
+        _VRP_PATH="$(vm_lvm_path "${_VRP_VM}" private)"
+        if [[ -b "${_VRP_PATH}" ]] ; then
             qvm-shutdown --quiet --wait --force "${_VRP_VM}"
-            sudo e2fsck -fy "/dev/mapper/${VM_GROUP}--${_VM_LVM}--private"
-            sudo resize2fs "/dev/mapper/${VM_GROUP}--${_VM_LVM}--private" $(( ${_VRP_SIZE}-200 ))M
-            sudo lvresize -y -f "/dev/mapper/${VM_GROUP}--${_VM_LVM}--private" -L ${_VRP_SIZE}M || true
+            sudo e2fsck -fy "${_VRP_PATH}"
+            sudo resize2fs "${_VRP_PATH}" $(( ${_VRP_SIZE}-200 ))M
+            sudo lvresize -y -f "${_VRP_PATH}" -L ${_VRP_SIZE}M || true
         else
             message "VOLUME NOT FOUND"
         fi
@@ -178,6 +190,27 @@ vm_resize_private()
         message "RESIZE SKIPPED, UNKNOWN DRIVER ${_VRP_DRIVER}"
         return
     fi
+}
+
+vm_resize_root()
+{
+    _VRR_VM="${1}"
+    _VRR_SIZE="${2:-0}"
+    _VRR_PATH="$(vm_lvm_path "${_VRR_VM}" root)"
+    [ "${_VRR_SIZE}" -ne 0 ] && [ -b "${_VRR_PATH}" ] || return 0
+    message "RESIZING ROOT FILESYSTEM OF ${YELLOW}${_VRR_VM}"
+    sudo kpartx -a "${_VRR_PATH}"
+    sudo e2fsck -fy "${_VRR_PATH}3"
+    sudo resize2fs "${_VRR_PATH}3" $(( ${_VRR_SIZE}-700 ))M
+    sudo kpartx -d "${_VRR_PATH}"
+    _VRR_SECTORS=$(( ((_VRR_SIZE - 300) * 1024 * 1024) / 512))
+    _VRR_START=$(sudo sfdisk -d "${_VRR_PATH}"|tail -1|grep -oP 'start=\s*\K[0-9]+')
+    echo "${_VRR_START},${_VRR_SECTORS}"|sudo sfdisk --no-reread -N 3 "${_VRR_PATH}"
+    echo "y" | sudo lvresize -y -f "${_VRR_PATH}" -L ${_VRR_SIZE}M || true
+    sudo sgdisk -e "${_VRR_PATH}"
+    sudo kpartx -a "${_VRR_PATH}"
+    sudo e2fsck -fy "${_VRR_PATH}3"
+    sudo kpartx -d "${_VRR_PATH}"
 }
 
 vm_fail_if_missing()
@@ -211,6 +244,8 @@ push_files_to_domain()
     P_OTHER="${2:7:3}"
     P_USER="${P_USER//-/}"
     P_GROUP="${P_GROUP//-/}"
+    # "rws" in a list means x and s. chmod needs both
+    P_GROUP="${P_GROUP//s/xs}"
     P_OTHER="${P_OTHER//-/}"
     if [ -L "${SOURCE}" ] ; then
         SOURCE="$(readlink ${SOURCE})"
@@ -417,6 +452,14 @@ add_permission()
     _ADP_VM_TO="${3}"
     _ADP_PERMISSION="${4}"
     add_line dom0 "${LQ_POLICYFILE}" "liteqube.${_ADP_PERMISSION_NAME}	*	${_ADP_VM_FROM}	${_ADP_VM_TO}	${_ADP_PERMISSION}"
+}
+
+# The rules in file $1: one in a line, with what add_permission takes
+add_rules()
+{
+    while read -r _ADR_RULE <&3 ; do
+        [ -z "${_ADR_RULE%%#*}" ] || eval "add_permission ${_ADR_RULE}"
+    done 3< "${1}"
 }
 
 setup_permissions()
