@@ -19,7 +19,8 @@ all packages are up to date:
     - failhard: True
 {% endif %}
 
-{{ files('1.Base', 'debian-core') }}
+# The list for apt is only set once, because 2.Network replaces it by one with onion addresses
+{{ files('1.Base', 'debian-core', once=[] if lq.new else ['/etc/apt/sources.list']) }}
 
 {% for name in [lq.VM_CORE, lq.VM_DVM, lq.VM_XORG, lq.VM_KEYS] %}
 name {{ name }}:
@@ -28,11 +29,13 @@ name {{ name }}:
     - text: "127.0.1.1       {{ name }}"
 {% endfor %}
 
+{% if lq.new %}
 # Qubes' own list of its repositories stays, with those for testing switched on
 /etc/apt/sources.list.d/qubes-r4.list:
   file.uncomment:
     - regex: deb .*https:.*testing main
     - backup: False
+{% endif %}
 
 qubes:
   group.present:
