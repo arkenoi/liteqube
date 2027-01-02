@@ -1,7 +1,7 @@
 name: Rehearse an upgrade
 on:
   push:
-    branches: [claude/trial-upgrade-rehearsal]
+    branches: [claude/trial-upgrade-098]
 permissions:
   contents: read
 jobs:
@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [d18, "098"]
+        what: ["098", "098-kept"]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:

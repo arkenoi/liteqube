@@ -4,7 +4,8 @@
 #   bash from-098.sh back     only the way back, if the script died in between
 # Next to it: put-old.py, liteqube-main.tar.gz and liteqube-0.98.tar.gz (README.md says from where).
 #
-# It runs by itself, detached, because it restarts EVERY qube several times and so cuts the network.
+# It runs by itself, detached, because it restarts EVERY qube several times and so cuts the network. Only on an
+# installation from "whole44.sh start keep" it leaves all qubes alone that were there before that.
 # The log is ~/from-098.log and ends with "ALL PASSED" or "SOMETHING FAILED".
 # Way back, at the end and after any failure: debian-core and the private disks of the qubes made from it are
 # copied back from halted copies (lq-old-*), dom0's files from a tar, and the qubes that ran before are started.
@@ -14,6 +15,8 @@ OLD_SHA=e116c759b45adaae2c6240f82d1e1272db3030715859328cff165eac5c9fa5a2    # 5d
 HERE="$(dirname "$(realpath "$0")")"
 DIR="${HOME}/lq-from-098"
 MAIN="${DIR}/main" ; OLD="${DIR}/old"
+# On an installation that whole44.sh made: the names of the qubes that were there before it. They stay as they are
+NOT_OURS="${HOME}/lq-whole/foreign"
 POLICY=/etc/qubes/policy.d/40-config-liteqube.policy
 ONION="http://qubesosfasa4zl44o4tws22di6kepyzfeqv3tg4e3ztknltfxqrymdad.onion/"
 export TERM="${TERM:-xterm}"
@@ -42,10 +45,19 @@ made_from_core()
         END { for (q in tpl) if (tpl[q] == "debian-core" || tpl[tpl[q]] == "debian-core") print q "|" class[q] }' |
         grep -v -e '^lq-' -e '^disp[0-9]' | sort
 }
+running() { qvm-ls --raw-data --fields NAME,STATE </dev/null | grep -v '^dom0|' | sed -n 's/|Running$//p' ; }
+stop_all()
+{
+    if ! [ -s "${NOT_OURS}" ] ; then qvm-shutdown --all --wait --force ; return ; fi
+    local OURS
+    OURS="$(running | grep -vxFf "${NOT_OURS}")"
+    # shellcheck disable=SC2086
+    [ -z "${OURS}" ] || qvm-shutdown --wait --force ${OURS} </dev/null
+}
 restart_all()
 {
     step "Restarting all qubes"
-    qvm-shutdown --all --wait --force
+    stop_all
     for Q in $(cat "${DIR}/running") ; do qvm-start -q --skip-if-running "${Q}" </dev/null || bad "${Q} does not start" ; done
 }
 
@@ -97,7 +109,9 @@ look()
         # what did not run before goes off again, because the memory is needed
         grep -qx "${Q}" "${DIR}/running" || [ "$(pref "${Q}" provides_network)" = True ] || qvm-shutdown --wait "${Q}" </dev/null
     done
-    if exists core-net && in_qube core-net 'command -v nmcli' | grep -q nmcli ; then check "WiFi is connected" until_ok 120 wifi ; else echo "note    WiFi not tried, no core-net with NetworkManager" ; fi
+    if exists core-net && in_qube core-net 'nmcli -t -f TYPE device' | grep -q '^wifi$' ; then check "WiFi is connected" until_ok 120 wifi
+    elif [ -s "${NOT_OURS}" ] ; then echo "note    WiFi not tried, core-net has no WiFi card"
+    else bad "core-net has no WiFi card" ; fi
     if exists core-tor ; then qvm-start -q --skip-if-running core-tor </dev/null ; check "Tor reaches Qubes' onion site" until_ok 300 tor ; fi
     if exists lq-old-client ; then
         check "sound from another qube arrives in core-sound" sound
@@ -128,7 +142,7 @@ way_back()
     if [ -e ~/.liteqube-upgrade/current ] ; then
         ( cd "${MAIN}" && { ./upgrade.sh --rollback --yes ; echo y | ./upgrade.sh --finalize ; } )
     fi
-    qvm-shutdown --all --wait --force
+    stop_all
     if [ -e "${DIR}/sound" ] ; then for Q in lq-old-client core-sound ; do ! exists "${Q}" || qvm-remove -f "${Q}" </dev/null ; done ; rm -rf /tmp/liteqube-rollback.7 ; fi
     local Q V LEFT=0
     while read -r Q V ; do
@@ -176,11 +190,15 @@ exists debian-core || stop "no debian-core"
 mkdir -p "${MAIN}" "${OLD}"
 trap 'rm -rf "${DIR}"' EXIT
 tar -C "${MAIN}" --strip-components=1 -xzf liteqube-main.tar.gz && tar -C "${OLD}" --strip-components=1 -xzf liteqube-0.98.tar.gz || stop "could not unpack"
-qvm-ls --raw-data --fields NAME,STATE | grep -v '^dom0|' | sed -n 's/|Running$//p' | grep -v -e '^disp[0-9]' -e '^debian-core$' > "${DIR}/running"
+running | grep -v -e '^disp[0-9]' -e '^debian-core$' > "${DIR}/running"
+if [ -s "${NOT_OURS}" ] ; then
+    echo "Liteqube is from whole44.sh: the qubes from before it aren't touched, WiFi is only tried if core-net has a card"
+    grep -vxFf "${NOT_OURS}" "${DIR}/running" > "${DIR}/ours" ; mv "${DIR}/ours" "${DIR}/running"
+fi
 echo "running now, and again at the end:" $(cat "${DIR}/running")
 
 step "Copies of debian-core and of the private disks"
-qvm-shutdown --all --wait --force
+stop_all
 echo "debian-core root
 debian-core private" > "${DIR}/volumes"
 made_from_core | sed -n 's/|AppVM$/ private/p' >> "${DIR}/volumes"

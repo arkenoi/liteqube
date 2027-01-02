@@ -58,7 +58,7 @@ qvm-run)            # the qube that d18.sh downloads through; and from-098.sh, w
     case " $* " in *" work "*) bash -c "${last}" ; exit ;; esac
     case "$*" in "-q -p --no-gui -u root "*) ;; *) echo "qvm-run: unexpected: $*" >&2 ; exit 1 ;; esac
     case "${last}" in
-        "command -v nmcli") echo /usr/bin/nmcli ;;
+        "nmcli -t -f TYPE device") [ -e /home/user/lq-whole/foreign ] && echo ethernet || echo wifi ;;
         nmcli*) echo wifi:connected ;;
         curl*onion*) echo yes ;;
         *tone.py*|*in.wav*|*SoundVolume*) echo "(sound is not simulated)" ;;
