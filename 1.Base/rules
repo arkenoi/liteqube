@@ -1,0 +1,13 @@
+# Rules in dom0 for 1.Base's qubes: SERVICE FROM TO PERMISSION, as for add_permission in .lib/lib.sh
+Message $VM_CORE dom0 allow
+Error $VM_CORE dom0 allow
+Message $VM_XORG dom0 allow
+Error $VM_XORG dom0 allow
+Message $VM_KEYS dom0 allow
+Error $VM_KEYS dom0 allow
+ConfirmServer $VM_KEYS dom0 allow
+Message $VM_DVM dom0 allow
+Error $VM_DVM dom0 allow
+SplitXorg $VM_DVM $VM_XORG allow
+Message $VM_GUI dom0 allow
+Error $VM_GUI dom0 allow

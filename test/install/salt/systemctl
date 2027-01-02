@@ -1,0 +1,11 @@
+#!/bin/sh
+# In a container that Salt sets up: systemd does not run there, and Salt needs to know which services exist.
+# Everything else, such as switching a service on, is done by the real systemctl, which needs no running systemd for it
+case "$1" in
+    status)
+        for D in /etc/systemd/system /usr/lib/systemd/system ; do [ ! -e "$D/$2" ] || exit 3 ; done
+        exit 4 ;;
+    daemon-reload | reset-failed) exit 0 ;;
+    is-system-running) echo running ; exit 0 ;;
+esac
+exec /usr/bin/systemctl "$@"

@@ -1,0 +1,4 @@
+Package: liteqube-gui
+Template: gui-core
+Depends: liteqube-base, xterm
+Description: the template gui-core for disposables with windows

@@ -145,9 +145,7 @@ if [ -n "${VPN_WG}" ] ; then
     if ! vm_exists "${VM_VPN_U}" ; then
         message "CREATING ${YELLOW}${VM_VPN_U}"
         qvm-create --quiet --class StandaloneVM --label "${COLOR_WORKERS}" "${VM_VPN_U}"
-        VM_LVM="${VM_VPN_U//-/--}"
-        sudo lvresize -fn "/dev/mapper/qubes_dom0-vm--${VM_LVM}--root" -L 4M || true
-        sudo lvresize -fn "/dev/mapper/qubes_dom0-vm--${VM_LVM}--private" -L 4M || true
+        vm_shrink_volumes "${VM_VPN_U}"
     fi
     vm_configure "${VM_VPN_U}" "pvh" "${VPN_WG_MEM}" "${VM_FW_NET}" ''
     qvm-prefs --quiet --set "${VM_VPN_U}" kernel mirage-vpn
