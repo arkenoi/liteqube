@@ -83,11 +83,12 @@ Your installed system is the only reference: the upgrade detects what is install
 
  1. Unpack the new release in dom0.
  2. Make a backup of the qubes you care about. `upgrade.sh` has its own rollback, but a backup does not depend on it.
- 3. Run `./upgrade.sh --check`. It prints what it detected (components, firewall type, WiFi or wired, VPN type, iSCSI, smartcard, torified apt sources) and every file, package, policy rule and feature it would change. It saves every file it would replace, and every configuration file it keeps, as a diff in `~/.liteqube-upgrade/check.diff`. It starts `debian-core` to read it, then shuts it down, and writes nothing. If the detection is wrong, or a replacement in the diff would lose a change you want to keep, stop here.
- 4. Run `./upgrade.sh`. It saves the rollback point, shows the same list again and asks before changing anything.
- 5. Before you reboot, run `./upgrade.sh --try-usb` in a terminal. It restarts `core-usb` from the upgraded template. If `core-usb` does not start, or you do not press Enter within 90 seconds (because your USB keyboard stopped working), it rolls the upgrade back by itself and restarts `core-usb` again. Restarting `core-usb` drops every USB device, so it refuses to run while other qubes use one: unmount and detach them first.
- 6. Restart the other Liteqube qubes one by one (network qubes last), or reboot, and check that everything works.
- 7. Run `./upgrade.sh --finalize` to keep the upgrade, or `./upgrade.sh --rollback` to undo it.
+ 3. If you have core-rdp from before gui-core, move it first: run `./install-gui.sh` in 1.Base, then `./install.sh` in 6.RDP. `upgrade.sh` stops and says so until this is done.
+ 4. Run `./upgrade.sh --check`. It prints what it detected (components, firewall type, WiFi or wired, VPN type, iSCSI, smartcard, torified apt sources) and every file, package, policy rule and feature it would change. It saves every file it would replace, and every configuration file it keeps, as a diff in `~/.liteqube-upgrade/check.diff`. It starts `debian-core` to read it, then shuts it down, and writes nothing. If the detection is wrong, or a replacement in the diff would lose a change you want to keep, stop here.
+ 5. Run `./upgrade.sh`. It saves the rollback point, shows the same list again and asks before changing anything.
+ 6. Before you reboot, run `./upgrade.sh --try-usb` in a terminal. It restarts `core-usb` from the upgraded template. If `core-usb` does not start, or you do not press Enter within 90 seconds (because your USB keyboard stopped working), it rolls the upgrade back by itself and restarts `core-usb` again. Restarting `core-usb` drops every USB device, so it refuses to run while other qubes use one: unmount and detach them first.
+ 7. Restart the other Liteqube qubes one by one (network qubes last), or reboot, and check that everything works.
+ 8. Run `./upgrade.sh --finalize` to keep the upgrade, or `./upgrade.sh --rollback` to undo it.
 
 How files are chosen. The upgrade compares what is installed now with the new release, for every file an installed component's `permissions` files list for `debian-core`, for its dom0 RPC handlers (`/etc/qubes-rpc/liteqube.*`), and for its `~/bin` scripts. In dom0 it writes nothing else, apart from the Tor unikernel image described below.
  - A file that is missing, or differs in content, owner or mode, gets the release's version. That includes changes you made by hand or deployed from a branch: merge them into the release first, or check the diff.
@@ -242,7 +243,7 @@ This creates a set of qubes that provide secure and transparent access to encryp
 In addition, core-iscsi qube can be created, allowing to use NAS for data storage in a secure fashion, including support for secure online backups. Uninstalling doesn't delete your iSCSI settings, which may contain a password: they stay in `/home/user/core-iscsi` of `core-keys`.
 
 ### RDP
-Disposable VM to run remote desktop sessions. RDP (full support, including sound) and VNC (experimental) are currently supported. Passwords are obtained from core-keys.
+Disposable VM to run remote desktop sessions, based on gui-core. RDP (full support, including sound) and VNC (experimental) are currently supported. Passwords are obtained from core-keys.
 
 With `vnc-ssh` and `rdp-ssh`, the first connection to an SSH server opens a window in dom0. It shows the fingerprint of the server's key and asks whether it is the right server. On the server, `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` prints the fingerprint for comparison (or `ecdsa` or `rsa`, if it has no such key). core-keys remembers a yes in `/home/user/known-servers`, one server in a line. The qube that connects can't change this list. A server whose key has changed is not connected until you remove its line, for example with `qvm-run --no-gui core-keys 'sed -i "/^ssh example.org:22 /d" known-servers'` in dom0; the window about the changed key shows this command for the server.
 
@@ -382,7 +383,7 @@ core-vpn-u answers three services, to dom0 only: liteqube.VpnConnect+<name>, lit
 
 **RDP**
 
-liteqube.RDP is called on RDP qube to run a gui remote destkop client (rdp or vnc, split xorg is not used), optionally using split-ssh as tunnel and core-keys to store the password.
+liteqube.RDP is called on RDP qube to run a gui remote destkop client (rdp or vnc), optionally using split-ssh as tunnel and core-keys to store the password.
 
 **Audio**
 

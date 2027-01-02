@@ -15,16 +15,11 @@ if vm_exists "${VM_RDP}" ; then
     exit 1
 fi
 
-message "CLEANUP ${YELLOW}${VM_CORE}"
-push_command "${VM_CORE}" "rm -rf /etc/protect/template.${VM_RDP} /etc/qubes-rpc/liteqube.RDP 2>/dev/null 1>&2"
-if vm_exists "${VM_AUDIO}" ; then
-    message "${VM_AUDIO} STILL USES PIPEWIRE, KEEPING ITS PACKAGES AND liteqube-pipewire.service"
-    purge_packages "${VM_CORE}" ${REMOTE_APPS} pipewire-qubes
-else
-    push_command "${VM_CORE}" "rm -f /lib/systemd/system/liteqube-pipewire.service 2>/dev/null 1>&2"
-    purge_packages "${VM_CORE}" ${REMOTE_APPS} pipewire pipewire-pulse wireplumber pipewire-qubes
-fi
-qvm-shutdown --quiet --wait --force "${VM_CORE}" 2>/dev/null
+message "CLEANUP ${YELLOW}${VM_GUI}"
+push_command "${VM_GUI}" "rm -rf /etc/protect/template.${VM_RDP} /etc/qubes-rpc/liteqube.RDP /lib/systemd/system/liteqube-pipewire.service 2>/dev/null 1>&2"
+# qubes-core-agent-networking stays: other qubes based on gui-core may use it
+purge_packages "${VM_GUI}" ${REMOTE_APPS} pipewire pipewire-pulse wireplumber pipewire-qubes
+qvm-shutdown --quiet --wait --force "${VM_GUI}" 2>/dev/null
 
 message "CLEANUP ${YELLOW}dom0"
 rm -f ~/bin/lq-remote 2>/dev/null
