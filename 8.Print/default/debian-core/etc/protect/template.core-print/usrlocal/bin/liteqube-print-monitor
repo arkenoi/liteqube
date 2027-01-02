@@ -4,7 +4,10 @@ export QT_SCALE_FACTOR=2
 export GDK_SCALE=2
 export DISPLAY=":0"
 
+COUNT=0
 while true ; do
+    # Switch off when there was nothing to print for five minutes
+    [ -z "$(find /home/user/QubesIncoming/ -type f)" ] || COUNT=0
     find /home/user/QubesIncoming/ -type f | while read FILENAME ; do
         case "${FILENAME}" in
             *.[Pp][Dd][Ff])
@@ -14,7 +17,6 @@ while true ; do
                 else
                     lp -s "${FILENAME}"
                 fi
-                sleep
                 while ! [ -z "$(lpstat -o)" ] ; do
                     sleep 3
                 done
@@ -24,7 +26,6 @@ while true ; do
                 qrexec-client-vm dom0 "liteqube.Error+Skipping $(basename $FILENAME)"
                 ;;
         esac
-        COUNT=0
         rm "$FILENAME" >/dev/null 2>&1
     done
     COUNT=$((COUNT + 1))
