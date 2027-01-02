@@ -23,7 +23,7 @@ USE_FW_TOR="False"
 # the Tor qube of torified qubes, core-update and fw-tor instead of the Debian
 # core-tor. core-tor is still created (clockvm, Whonix workstations, Tor Browser
 # control port, obfs4 bridges).
-USE_MIRAGE_TOR="False"
+USE_MIRAGE_TOR="True"
 # The image: your own at MIRAGE_TOR_IMAGE when it is there, else qubes-tor.xen
 # of the qubes-mirage-tor release MIRAGE_TOR_RELEASE, kept in
 # files/qubes-tor-<release>.xen (downloaded unless it is there already; without

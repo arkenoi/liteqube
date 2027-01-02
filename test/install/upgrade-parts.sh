@@ -63,6 +63,7 @@ SUM="$(sed -n 's/^MIRAGE_SHA256="\(.*\)"/\1/p' 2.Network/install.sh)"
 firewall() { sha256sum < "${FIREWALL}" | cut -d ' ' -f 1 ; }
 result "install.sh installed the pinned firewall image" "$([ "$(firewall)" = "${SUM}" ] || firewall)"
 echo old | sudo tee "${FIREWALL}" >/dev/null
+sha256sum /var/lib/qubes/vm-kernels/*/vmlinuz
 files > /tmp/files.before
 
 upgrade '' --check

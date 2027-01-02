@@ -31,6 +31,7 @@ jobs:
           sudo apt-get -q -y install libarchive-tools tinyproxy
           printf 'Port 8082\nListen 127.0.0.1\nMaxClients 100\n' | sudo tee /etc/tinyproxy/tinyproxy.conf
           sudo systemctl restart tinyproxy
+      - run: curl -fsSL -o 4.VPN/files.wg/qubes-vpn.xen https://github.com/arkenoi/qubes-mirage-vpn/releases/download/v0.1.0/qubes-vpn.xen
       - run: test/install/run.sh
 
   packages:
