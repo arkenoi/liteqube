@@ -12,6 +12,12 @@
 # A disposable core-net forgets the network when it restarts. If you want to keep it, core-keys gets the
 # file with the password, and debian-core its checksums and a link for core-net.
 
+# dom0 services run as the desktop user, but without its session environment. On Wayland a window needs more of it than
+# the display's number, so take it from the user's systemd, where the session puts it
+export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+for LINE in $(systemctl --user show-environment 2>/dev/null | grep -E '^(DISPLAY|WAYLAND_DISPLAY|XAUTHORITY)=') ; do
+    export "${LINE}"
+done
 export DISPLAY="${DISPLAY:-:0}"
 export LC_ALL="C.UTF-8"
 CORE_NET="core-net"
@@ -21,7 +27,7 @@ CORE="debian-core"
 qvm-check --quiet --running "${CORE_NET}" 2>/dev/null || exit 1
 
 # One window at a time
-exec 9>"/run/user/$(id -u)/liteqube-wifi-new"
+exec 9>"${XDG_RUNTIME_DIR}/liteqube-wifi-new"
 flock --nonblock 9 || exit 1
 
 read -r -t 10 -n 100 NAME
