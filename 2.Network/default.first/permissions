@@ -32,6 +32,8 @@ drwxrwsr-x	root	root	./debian-core/etc/protect/template.core-update/usrlocal/etc
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.TorMonitor
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.TorRestart
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.TorSetAP
+-rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.WifiConnect
+-rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.WifiList
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.WifiMonitor
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.WifiRequestAP
 -rwxr-xr-x	root	root	./debian-core/etc/qubes-rpc/liteqube.WifiSetState
