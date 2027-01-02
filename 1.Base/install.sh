@@ -45,6 +45,7 @@ push_files "dom0"
 setup_permissions "${VM_CORE}"
 setup_permissions "${VM_XORG}"
 setup_permissions "${VM_KEYS}"
+add_permission "ConfirmServer" "${VM_KEYS}" "dom0" "allow"
 setup_permissions "${VM_DVM}" "xorg"
 
 [ -x /bin/zenity ] || sudo qubes-dom0-update -y --console --show-output zenity
@@ -64,6 +65,8 @@ push_command "${VM_CORE}" "sh -c \"rm -rf /root/*\""
 push_command "${VM_CORE}" "apt update && apt -y upgrade"
 
 push_files "${VM_CORE}"
+# Qubes' own list of its repositories stays, with those for testing switched on
+push_command "${VM_CORE}" "sed -i '/https:.*testing main/s/^#deb /deb /' /etc/apt/sources.list.d/qubes-r4.list"
 push_command "${VM_CORE}" "usermod -a -G qubes user"
 push_command "${VM_CORE}" "rm -rf /home.orig"
 push_command "${VM_CORE}" "rm -rf /usr/local.orig"

@@ -5,8 +5,10 @@ NETVM_WIFI="True"
 
 # Set to "True" to use mirage-firewall for firewall vms
 USE_MIRAGE="True"
-MIRAGE_RELEASE="v0.9.5"
-MIRAGE_URL="https://github.com/mirage/qubes-mirage-firewall/releases/download/"
+# Our build of mirage-firewall: the official one stops at once on Qubes 4.4
+MIRAGE_RELEASE="v0.9.5-arkenoi.1"
+MIRAGE_URL="https://github.com/arkenoi/qubes-mirage-firewall/releases/download"
+MIRAGE_SHA256="fc99b69351bef998ed6f7beccf459959cf56519104d9072d1669a56fed0d45b7"
 MIRAGE_MEM=64
 
 # Set to "True" to also create fw-tor, a firewall between the Tor qube and the qubes behind it. Off by default:
@@ -30,9 +32,9 @@ USE_MIRAGE_TOR="False"
 # image against it too. For a build of your own, put it at MIRAGE_TOR_IMAGE and
 # set MIRAGE_TOR_SHA256 to its sha256.
 MIRAGE_TOR_URL="https://github.com/arkenoi/qubes-mirage-tor/releases/download"
-MIRAGE_TOR_RELEASE="v0.3.0"
+MIRAGE_TOR_RELEASE="v0.3.1"
 MIRAGE_TOR_IMAGE="./files/qubes-tor.xen"
-MIRAGE_TOR_SHA256="8393d65bc0ca15f015a738b7ebfe0024cf458db221b5d7957fc0baafaf0d67f8"
+MIRAGE_TOR_SHA256="0994e7fda176297a2da4074913154fdd343b19d7f80016880afde9c0fab46048"
 MIRAGE_TOR_MEM=96
 VM_TOR_U="core-tor-u"
 
@@ -168,7 +170,6 @@ message "MAKING ${YELLOW}dom0 ${PREFIX}CONFIG BACKUPS"
 qubes-prefs --quiet --get updatevm >/tmp/liteqube-rollback.2/updatevm
 cp ${LQ_POLICYFILE} /tmp/liteqube-rollback.2/
 [ ! -e /etc/qubes/policy.d/50-config-updates.policy ] || cp /etc/qubes/policy.d/50-config-updates.policy /tmp/liteqube-rollback.2/
-cp /etc/yum.repos.d/qubes-dom0.repo /tmp/liteqube-rollback.2
 cp /etc/dnf/dnf.conf /tmp/liteqube-rollback.2
 
 message "CONFIGURING ${YELLOW}dom0"
@@ -187,9 +188,13 @@ if [ x"${USE_MIRAGE}" = x"True" ] ; then  # Mirage firewall
         message "MIRAGE-FIREWALL ALREADY INSTALLED IN dom0"
     else
         message "DOWNLOADING MIRAGE-FIREWALL"
-        dom0_download "${MIRAGE_URL}/${MIRAGE_RELEASE}/qubes-firewall.xen" \
-                      "./default.fw-mirage/dom0/var/lib/qubes/vm-kernels/mirage-firewall/vmlinuz" \
-                      "${MIRAGE_URL}/${MIRAGE_RELEASE}/qubes-firewall-release.sha256"
+        MIRAGE_IMAGE="./default.fw-mirage/dom0/var/lib/qubes/vm-kernels/mirage-firewall/vmlinuz"
+        dom0_download "${MIRAGE_URL}/${MIRAGE_RELEASE}/qubes-firewall.xen" "${MIRAGE_IMAGE}"
+        if ! echo "${MIRAGE_SHA256}  ${MIRAGE_IMAGE}" | sha256sum --check --status ; then
+            rm -f "${MIRAGE_IMAGE}"
+            message "ERROR: THE DOWNLOADED MIRAGE-FIREWALL IS NOT THE ONE THAT MIRAGE_SHA256 NAMES, EXITING"
+            exit 1
+        fi
         message "INSTALLING MIRAGE-FIREWALL TO ${YELLOW}dom0"
         push_from_dir "./default.fw-mirage" "dom0"
     fi
@@ -608,13 +613,16 @@ dom0_command lq-update
 
 
 message "TORIFYING ${YELLOW}dom0${PREFIX} UPDATES"
-push_from_dir "./default.torify" "dom0"
+# Qubes' file has the onion address of each repository too, as a comment: that one counts from now on
+sudo sed -i -e 's|^metalink = https://yum.qubes-os.org/|#&|' \
+            -e 's|^#\(baseurl = http://yum\.[a-z0-9]*\.onion/\)|\1|' /etc/yum.repos.d/qubes-dom0.repo
 
 
 message "TORIFYING ${YELLOW}${VM_CORE}${PREFIX} UPDATES"
 qvm-start --quiet --skip-if-running "${VM_CORE}"
 sleep 3
-push_command "${VM_CORE}" "rm -f /etc/apt/sources.list.d/qubes-r4.list"
+# Qubes' own lists stay, with the same repositories at Qubes' onion address
+push_command "${VM_CORE}" "sed -i 's|https://deb.qubes-os.org/|tor+http://deb.qubesosfasa4zl44o4tws22di6kepyzfeqv3tg4e3ztknltfxqrymdad.onion/|' /etc/apt/sources.list.d/qubes-*"
 push_from_dir "./default.torify" "${VM_CORE}"
 IP="$(qvm-prefs ${VM_TOR} | grep '^ip ' | cut -c26-)"
 #add_line ${VM_CORE} "/etc/tinyproxy/tinyproxy-updates.conf" "Upstream socks5 ${IP}:9050"
