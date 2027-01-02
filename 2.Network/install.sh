@@ -172,7 +172,7 @@ push_from_dir "./default.first" "dom0"
 message "CONFIGURING ${YELLOW}${VM_CORE}"
 qvm-start --quiet --skip-if-running "${VM_CORE}"
 sleep 3
-push_from_dir "./default.first" "${VM_CORE}"
+install_from_dir "./default.first" "${VM_CORE}"
 
 
 if [ x"${USE_MIRAGE}" = x"True" ] ; then  # Mirage firewall
@@ -273,7 +273,7 @@ else  # Plain linux firewall
     [ x"${WITH_FW_TOR}" != x"True" ] || setup_permissions "${VM_FW_TOR}" xorg
 
     message "CONFIGURING ${YELLOW}${VM_CORE}"
-    push_from_dir "./default.fw-linux" "${VM_CORE}"
+    install_from_dir "./default.fw-linux" "${VM_CORE}"
 
 fi
 
@@ -347,7 +347,7 @@ if [ x"${NETVM_WIFI}" = x"True" ] ; then
     fi
     if [ x"${NETVM_DISPOSABLE}" = x"True" ] ; then
         checksum_to_vm "./files/RandomSeed" "${VM_KEYS}" "/home/user/${VM_NET}/secret_key"
-        push_from_dir "./default.net-dispvm" "${VM_CORE}"
+        install_from_dir "./default.net-dispvm" "${VM_CORE}"
         push_from_dir "./default.net-dispvm" "dom0"
         push_command "${VM_CORE}" "/usr/lib/qubes/qubes-fix-nm-conf.sh"
         for AP in ./files/AccessPoints/* ; do
@@ -376,7 +376,7 @@ if [ x"${NETVM_WIFI}" = x"True" ] ; then
         cat ./files/RandomSeed > "default.net-appvm/core-net/rw/bind-dirs/var/lib/NetworkManager/secret_key"
         sha256sum -b ./files/RandomSeed | cut -d' ' -f1 > "default.net-appvm/debian-core/etc/protect/checksum.core-net/bind-dirs/var/lib/NetworkManager/secret_key"
         sha512sum -b ./files/RandomSeed | cut -d' ' -f1 >> "default.net-appvm/debian-core/etc/protect/checksum.core-net/bind-dirs/var/lib/NetworkManager/secret_key"
-        push_from_dir "./default.net-appvm" "${VM_CORE}"
+        install_from_dir "./default.net-appvm" "${VM_CORE}"
         push_command "${VM_CORE}" "/usr/lib/qubes/qubes-fix-nm-conf.sh"
         qvm-start --quiet --skip-if-running "${VM_NET}"
         push_from_dir "./default.net-appvm" "${VM_NET}"
@@ -400,9 +400,9 @@ if [ x"${NETVM_WIFI}" = x"True" ] ; then
     push_command "${VM_CORE}" "systemctl enable NetworkManager-dispatcher" >/dev/null 2>&1 || true
 else
     if [ x"${NETVM_DISPOSABLE}" = x"True" ] ; then
-        push_from_dir "./default.wired-dispvm" "${VM_CORE}"
+        install_from_dir "./default.wired-dispvm" "${VM_CORE}"
     else
-        push_from_dir "./default.wired-appvm" "${VM_CORE}"
+        install_from_dir "./default.wired-appvm" "${VM_CORE}"
         qvm-start --quiet --skip-if-running "${VM_NET}"
         push_command "${VM_NET}" "rm -rf /rw/QUARANTINE"
     fi
@@ -612,9 +612,9 @@ sudo sed -i -e 's|^metalink = https://yum.qubes-os.org/|#&|' \
 message "TORIFYING ${YELLOW}${VM_CORE}${PREFIX} UPDATES"
 qvm-start --quiet --skip-if-running "${VM_CORE}"
 sleep 3
+install_from_dir "./default.torify" "${VM_CORE}"
 # Qubes' own lists stay, with the same repositories at Qubes' onion address
 push_command "${VM_CORE}" "sed -i 's|https://deb.qubes-os.org/|tor+http://deb.qubesosfasa4zl44o4tws22di6kepyzfeqv3tg4e3ztknltfxqrymdad.onion/|' /etc/apt/sources.list.d/qubes-*"
-push_from_dir "./default.torify" "${VM_CORE}"
 IP="$(qvm-prefs ${VM_TOR} | grep '^ip ' | cut -c26-)"
 #add_line ${VM_CORE} "/etc/tinyproxy/tinyproxy-updates.conf" "Upstream socks5 ${IP}:9050"
 # one Tor proxy line, for the qube that serves SOCKS now (a re-run may switch between core-tor and core-tor-u)

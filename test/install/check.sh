@@ -22,6 +22,10 @@ qvm-start debian-core
 check "debian-core: no package is broken or half installed" \
     in_core 'dpkg --audit && [ -z "$(dpkg --audit)" ] && apt-get check'
 
+# apt removes it without a word if an installer purges something that it depends on
+check "debian-core: the package liteqube-base is still installed" \
+    in_core 'dpkg-query -W -f="\${db:Status-Status}" liteqube-base | grep -qx installed'
+
 # What an installer downloads and puts in place file by file
 case "$1" in
     1.Base)

@@ -75,7 +75,7 @@ vm_exists "${VM_FW_NET}"|| qvm-prefs --quiet --default "${VM_VPN}" netvm
 
 message "CONFIGURING ${YELLOW}${VM_CORE}"
 qvm-start --quiet --skip-if-running "${VM_CORE}"
-push_files "${VM_CORE}"
+install_from_dir "./default" "${VM_CORE}"
 add_line "${VM_CORE}" "/etc/hosts" "127.0.0.1 ${VM_VPN}"
 install_settings "${VM_VPN}"
 
@@ -95,7 +95,7 @@ dom0_install_command lq-vpn
 if [ -n "${VPN_SSH}" ] ; then
     message "CONFIGURING ${YELLOW}${VM_CORE}${PREFIX} FOR SSH VPN"
     push_command "${VM_CORE}" "apt-get -q -y install redsocks dnscrypt-proxy"
-    push_from_dir "./default.ssh" "${VM_CORE}"
+    install_from_dir "./default.ssh" "${VM_CORE}"
 
     message "PUSHING SSH FILES TO ${YELLOW}${VM_KEYS}"
     message "PUT ${YELLOW}id_rsa, id_rsa.pub, known_hosts${PREFIX} INTO ${YELLOW}./files.ssh${PREFIX} AND PRESS ENTER"

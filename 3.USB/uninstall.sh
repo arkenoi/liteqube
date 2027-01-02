@@ -9,7 +9,7 @@ message "CLEANUP ${YELLOW}${VM_CORE}"
 push_command "${VM_CORE}" "rm -rf /opt/liteqube/p11-kit-* /etc/protect/template.${VM_USB}"
 push_command "${VM_CORE}" "rm -rf /etc/qubes-rpc/liteqube.pkcs11 /lib/systemd/system/pcscd.service.d"
 # The other packages of 3.USB stay: other qubes based on debian-core may use them
-purge_packages "${VM_CORE}" usbguard pcscd opensc-pkcs11 opensc gnutls-bin
+purge_packages "${VM_CORE}" liteqube-usb usbguard pcscd opensc-pkcs11 opensc gnutls-bin
 qvm-shutdown --quiet --wait --force "${VM_CORE}"
 
 qvm-start --quiet --skip-if-running "${SYS_USB}"

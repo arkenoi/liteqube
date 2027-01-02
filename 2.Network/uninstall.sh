@@ -93,7 +93,9 @@ push_command "${VM_CORE}" "rm -f /etc/qubes-rpc/liteqube.Tor* /etc/qubes-rpc/lit
 push_command "${VM_CORE}" "rm -rf /usr/lib/onion-grater /etc/onion-grater.d /lib/systemd/system/onion-grater.service /lib/systemd/system/onion-grater.service.d"
 push_command "${VM_CORE}" "rm -f /usr/lib/NetworkManager/dispatcher.d/30-liteqube /usr/lib/NetworkManager/conf.d/30-liteqube.conf"
 # The other packages of 2.Network stay: other qubes based on debian-core may use them
-purge_packages "${VM_CORE}" apt-transport-tor tor htpdate network-manager
+purge_packages "${VM_CORE}" liteqube-torify liteqube-firewall liteqube-core-net-wifi-appvm liteqube-core-net-wifi-dispvm \
+    liteqube-core-net-wired-appvm liteqube-core-net-wired-dispvm liteqube-network \
+    apt-transport-tor tor htpdate network-manager
 push_command "${VM_CORE}" "rm -rf /etc/tor /var/lib/NetworkManager"
 # Without Tor, apt needs the ordinary addresses again. Older releases of Liteqube had Qubes' repositories in
 # sources.list, and no qubes-r4.list

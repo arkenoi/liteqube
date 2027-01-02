@@ -19,9 +19,9 @@ message "CLEANUP ${YELLOW}${VM_CORE}"
 push_command "${VM_CORE}" "rm -rf /etc/protect/template.${VM_RDP} /etc/qubes-rpc/liteqube.RDP 2>/dev/null 1>&2"
 if vm_exists "${VM_AUDIO}" ; then
     message "${VM_AUDIO} STILL USES PIPEWIRE, KEEPING ITS PACKAGES"
-    purge_packages "${VM_CORE}" ${REMOTE_APPS} pipewire-qubes
+    purge_packages "${VM_CORE}" liteqube-rdp ${REMOTE_APPS} pipewire-qubes
 else
-    purge_packages "${VM_CORE}" ${REMOTE_APPS} pipewire pipewire-pulse wireplumber pipewire-qubes
+    purge_packages "${VM_CORE}" liteqube-rdp ${REMOTE_APPS} pipewire pipewire-pulse wireplumber pipewire-qubes
 fi
 qvm-shutdown --quiet --wait --force "${VM_CORE}" 2>/dev/null
 

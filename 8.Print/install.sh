@@ -29,7 +29,7 @@ qvm-shutdown --force --wait ${VM_CORE}
 
 message "CONFIGURING ${YELLOW}${VM_CORE}"
 install_packages "${VM_CORE}" cups qubes-usb-proxy whiptail "${PDF_PREVIEW}" ${PRINTER_DRIVERS}
-push_files "${VM_CORE}"
+install_from_dir "./default" "${VM_CORE}"
 
 
 message "CONFIGURING ${YELLOW}cups"

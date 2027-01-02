@@ -285,13 +285,33 @@ push_files_to_domain()
     exit 1
 }
 
+# Install the files of folder $1 in template $2 as a Debian package, which is made here and now from these files. The
+# files under Left-Out in the folder's "package" are not in it: they are copied afterwards, one by one
+install_from_dir()
+{
+    _IFD_NAME="$(sed -n 's/^Package: //p' "${1}/package")"
+    _IFD_LEFT_OUT="$(sed -n -e 's/^Left-Out: //p' -e 's/^ //p' "${1}/package" | xargs)"
+    _IFD_DIR="$(mktemp -d)"
+    ../.lib/make-packages.py "$(cat ../VERSION)" "${_IFD_DIR}" "$(basename "${PWD}")/$(basename "${1}")"
+    message "INSTALLING ${YELLOW}${_IFD_NAME}${PREFIX} IN ${YELLOW}${2}"
+    qvm-start --quiet --skip-if-running "${2}"
+    push_command "${2}" "cat > /tmp/${_IFD_NAME}.deb" < "${_IFD_DIR}/${_IFD_NAME}_$(cat ../VERSION)_all.deb"
+    push_command "${2}" "apt-get -q -y -o Dpkg::Options::=--force-confnew install --reinstall /tmp/${_IFD_NAME}.deb" </dev/null
+    push_command "${2}" "rm /tmp/${_IFD_NAME}.deb" </dev/null
+    rm -r "${_IFD_DIR}"
+    [ -z "${_IFD_LEFT_OUT}" ] || push_from_dir "${1}" "${2}" "${_IFD_LEFT_OUT}"
+}
+
+# Copy the files that folder $1 has for qube $2, one by one. With $3, only the files named there
 push_from_dir()
 {
     cd "${1}"
     _VM="${2}"
+    _ONLY="${3-}"
     [ x"${_VM}" = x"dom0" ] || qvm-start --quiet --skip-if-running "${_VM}"
     if [ -e "./permissions" ] ; then
         cat "./permissions" | grep "${TAB}./${_VM}" | while IFS= read -r LINE ; do
+            [[ -z "${_ONLY}" || " ${_ONLY} " = *" ${LINE##*"${TAB}./${_VM}"} "* ]] || continue
             push_files_to_domain "${_VM}" $LINE
         done
     else

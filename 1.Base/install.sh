@@ -72,7 +72,7 @@ push_command "${VM_CORE}" "sh -c \"rm -rf /root/*\""
 # These to are needed to fix strange glitch of 4.3
 push_command "${VM_CORE}" "apt update && apt -y upgrade"
 
-push_files "${VM_CORE}"
+install_from_dir "./default" "${VM_CORE}"
 # Qubes' own list of its repositories stays, with those for testing switched on
 push_command "${VM_CORE}" "sed -i '/https:.*testing main/s/^#deb /deb /' /etc/apt/sources.list.d/qubes-r4.list"
 push_command "${VM_CORE}" "usermod -a -G qubes user"

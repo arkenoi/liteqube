@@ -18,8 +18,8 @@ qvm-shutdown --force --wait ${VM_CORE}
 
 message "CONFIGURING ${YELLOW}${VM_CORE}"
 qvm-start --quiet --skip-if-running "${VM_CORE}"
-push_files "${VM_CORE}"
 install_packages "${VM_CORE}" getmail6 msmtp
+install_from_dir "./default" "${VM_CORE}"
 add_line "${VM_CORE}" "/etc/hosts" "127.0.0.1 ${VM_GETMAIL}"
 add_line "${VM_CORE}" "/etc/hosts" "127.0.0.1 ${VM_SENDMAIL}"
 qvm-shutdown --quiet --wait --force "${VM_CORE}"
