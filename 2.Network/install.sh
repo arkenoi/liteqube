@@ -204,9 +204,7 @@ if [ x"${USE_MIRAGE}" = x"True" ] ; then  # Mirage firewall
     qvm-features "${VM_FW_BASE}" no-default-kernelopts 1
     qvm-features "${VM_FW_BASE}" qubes-firewall 1
     qvm-features "${VM_FW_BASE}" skip-update 1
-    VM_LVM="${VM_FW_BASE//-/--}"
-    sudo lvresize -fn "/dev/mapper/qubes_dom0-vm--${VM_LVM}--root" -L 4M || true
-    sudo lvresize -fn "/dev/mapper/qubes_dom0-vm--${VM_LVM}--private" -L 4M || true
+    vm_shrink_volumes "${VM_FW_BASE}"
 
 
     if ! vm_exists "${VM_FW_DVM}" ; then
@@ -220,8 +218,7 @@ if [ x"${USE_MIRAGE}" = x"True" ] ; then  # Mirage firewall
     vm_configure ${VM_FW_DVM} pvh ${MIRAGE_MEM} "" ""
     qvm-prefs --quiet --set "${VM_FW_DVM}" label "${COLOR_WORKERS}"
     qvm-prefs --quiet --set "${VM_FW_DVM}" template_for_dispvms True
-    VM_LVM="${VM_FW_DVM//-/--}"
-    sudo lvresize -f "/dev/mapper/qubes_dom0-vm--${VM_LVM}--private" -L 4M || true
+    vm_shrink_volumes "${VM_FW_DVM}"
 
 
     if ! vm_exists "${VM_FW_NET}" ; then
@@ -537,9 +534,7 @@ if [ x"${USE_MIRAGE_TOR}" = x"True" ] ; then  # Tor unikernel instead of core-to
         # Only for a new qube: on an existing one, kernelopts may hold the
         # guard that lq-mirage-tor.sh pin-guard stored there.
         qvm-prefs --quiet --set "${VM_TOR_U}" kernelopts ""
-        VM_LVM="${VM_TOR_U//-/--}"
-        sudo lvresize -fn "/dev/mapper/qubes_dom0-vm--${VM_LVM}--root" -L 4M || true
-        sudo lvresize -fn "/dev/mapper/qubes_dom0-vm--${VM_LVM}--private" -L 4M || true
+        vm_shrink_volumes "${VM_TOR_U}"
     else
         message "VM ${YELLOW}${VM_TOR_U}${PREFIX} ALREADY EXISTS, ITS KERNELOPTS (PINNED GUARD) ARE KEPT"
     fi
@@ -552,7 +547,8 @@ if [ x"${USE_MIRAGE_TOR}" = x"True" ] ; then  # Tor unikernel instead of core-to
         vm_shutdown "${VM_FW_TOR}" 2>/dev/null || true
         qvm-prefs --quiet --set "${VM_FW_TOR}" netvm "${VM_TOR_U}"
     fi
-    # The unikernel sends dom0 the Tor status notices core-tor sends
+    # The unikernel sends dom0 the Tor status notices core-tor sends, and messages when it runs low on memory
+    setup_permissions "${VM_TOR_U}"
     add_permission "SignalTor" "${VM_TOR_U}" "dom0" "allow"
     # The unikernel serves SOCKS5 on its own IP:9050, so point the SOCKS users there
     VM_TOR_SOCKS="${VM_TOR_U}"

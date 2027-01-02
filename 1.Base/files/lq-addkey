@@ -210,21 +210,18 @@ add_ssh_key()
 
     FILE="/home/user/.ssh/${NAME}"
     run_in "${KEYS_QUBE}" "chattr -i ${FILE}" || fail "ERROR: Cannot remove immutable property of '${FILE}' in '${KEYS_QUBE}'"
-    # Add the keys that are not there yet. A public key is one line, a private key several
-    ENTRY=""
+    # Add the keys that are not there yet. A public key is one line, a private key ends with its END line
+    KEY=""
     read_source | while read -r LINE ; do
-        ENTRY="${ENTRY}${LINE}"
-        if [ x"${NAME}" = x"id_rsa" ] && [ x"${LINE}" != x"-----END RSA PRIVATE KEY-----" ] ; then
-            ENTRY="${ENTRY}
-"
-            continue
-        fi
-        if [ x"${NAME}" = x"id_rsa" ] ; then
-            ! echo "${ENTRY}" | run_in "${KEYS_QUBE}" "diff - ${FILE} | grep -q '^>'"
-        else
-            echo "${ENTRY}" | run_in "${KEYS_QUBE}" "grep -qF -f - ${FILE}"
-        fi || echo "${ENTRY}" | run_in "${KEYS_QUBE}" "cat >> ${FILE}"
-        ENTRY=""
+        KEY="${KEY}${LINE}"
+        case "${NAME}:${LINE}" in
+            id_rsa.pub:*|id_rsa:"-----END "*"PRIVATE KEY-----")
+                echo "${KEY}" | run_in "${KEYS_QUBE}" "KEY=\"\$(cat)\" ; case \"\$(cat ${FILE})\" in *\"\${KEY}\"*) ;; *) echo \"\${KEY}\" >> ${FILE} ;; esac"
+                KEY="" ;;
+            *)
+                KEY="${KEY}
+" ;;
+        esac
     done
     save_checksums ".ssh" "${NAME}"
     check_policy "SplitSSH" "SSH keys"
