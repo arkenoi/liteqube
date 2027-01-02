@@ -9,9 +9,6 @@ ROOT_DISK_MB=4096
 # Private partition size of template and dvm template vms, unset for no resize
 PRIVATE_DISK_MB=1024
 
-# Name os the LVM volume group that holds vm data
-VM_GROUP="qubes_dom0-vm"
-
 # Location for Liteqube policies. Default priority is 40 which means it overrides most settings
 LQ_POLICYFILE="/etc/qubes/policy.d/40-config-liteqube.policy"
 LQ_BEFORE="${HOME}/.liteqube-before"
@@ -151,6 +148,22 @@ vm_shutdown()
     return 1
 }
 
+# Where volume $2 of qube $1 is if it's in LVM. Qubes knows the name: a second Qubes on the same disk may have
+# volumes that are called the same. For a qube that isn't in LVM there is no such device, so test it with -b
+vm_lvm_path()
+{
+    echo "/dev/mapper/$(qvm-volume info "${1}:${2}" vid | sed 's/-/--/g ; s|/|-|')"
+}
+
+# A unikernel needs no disk, so its volumes become as small as LVM makes them
+vm_shrink_volumes()
+{
+    for _VSV_VOLUME in root private ; do
+        _VSV_PATH="$(vm_lvm_path "${1}" "${_VSV_VOLUME}")"
+        [ ! -b "${_VSV_PATH}" ] || sudo lvresize -fn "${_VSV_PATH}" -L 4M || true
+    done
+}
+
 vm_resize_private()
 {
     _VRP_VM="${1}"
@@ -164,13 +177,12 @@ vm_resize_private()
 
     if [ x"${_VRP_DRIVER}" = x"lvm_thin" ] ; then
         message "RESIZING PRIVATE FILESYSTEM OF ${YELLOW}${_VRP_VM}"
-        _VRP_PREFIX="$(qvm-volume info ${_VRP_VM}:private | grep ^vid | cut -c20- | cut -d/ -f1)"
-        _VM_LVM="${_VRP_VM//-/--}"
-        if [[ -e "/dev/mapper/${VM_GROUP}--${_VM_LVM}--private" ]] ; then
+        _VRP_PATH="$(vm_lvm_path "${_VRP_VM}" private)"
+        if [[ -b "${_VRP_PATH}" ]] ; then
             qvm-shutdown --quiet --wait --force "${_VRP_VM}"
-            sudo e2fsck -fy "/dev/mapper/${VM_GROUP}--${_VM_LVM}--private"
-            sudo resize2fs "/dev/mapper/${VM_GROUP}--${_VM_LVM}--private" $(( ${_VRP_SIZE}-200 ))M
-            sudo lvresize -y -f "/dev/mapper/${VM_GROUP}--${_VM_LVM}--private" -L ${_VRP_SIZE}M || true
+            sudo e2fsck -fy "${_VRP_PATH}"
+            sudo resize2fs "${_VRP_PATH}" $(( ${_VRP_SIZE}-200 ))M
+            sudo lvresize -y -f "${_VRP_PATH}" -L ${_VRP_SIZE}M || true
         else
             message "VOLUME NOT FOUND"
         fi
