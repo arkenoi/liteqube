@@ -56,13 +56,10 @@ vm_fail_if_missing "${VM_CORE}"
 vm_fail_if_missing "${VM_DVM}"
 vm_fail_if_missing "${VM_XORG}"
 
-mkdir -p /tmp/liteqube-rollback.3
 qvm-shutdown --force --wait "${VM_CORE}"
 qvm-volume config "${VM_CORE}:root" revisions_to_keep 10
 qvm-volume config "${VM_CORE}:private" revisions_to_keep 10
-message "MAKING ${YELLOW}dom0${PREFIX} CONFIG BACKUPS"
-[ ! -e /etc/qubes/policy.d/50-config-input.policy ] || cp /etc/qubes/policy.d/50-config-input.policy /tmp/liteqube-rollback.3/
-[ ! -e /etc/qubes/policy.d/50-config-u2f.policy ] || cp /etc/qubes/policy.d/50-config-u2f.policy /tmp/liteqube-rollback.3/
+save_dom0 3.USB /etc/qubes/policy.d/50-config-input.policy
 
 vm_create "${VM_USB}" dispvm
 vm_configure ${VM_USB} hvm ${USB_VM_MEMORY} '' '' ''

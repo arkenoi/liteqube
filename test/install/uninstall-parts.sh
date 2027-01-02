@@ -1,5 +1,5 @@
 #!/bin/bash
-# Uninstalls parts 3 to 9 one after the other, in the container that stands for dom0. After each one: its own files and
+# Uninstalls parts 3 to 9 and then 2.Network, one after the other, in the container that stands for dom0. After each one: its own files and
 # policy rules are gone, and everything that the other parts need is still there. 6.RDP and 7.Audio share PipeWire,
 # 3.USB and 5.Storage share three files: of each pair, the one that is uninstalled first has to leave them.
 
@@ -43,7 +43,7 @@ named_by() { cat $(printf '%s/install*.sh ' "$@") | grep -E 'install_packages|^[
 qubes_of() { ( cd "$1" && note() { : ; } && setting() { echo True ; } && . ./component && echo ${QUBES} ) ; }
 
 INSTALLED="1.Base 2.Network 3.USB 4.VPN 5.Storage 6.RDP 7.Audio 8.Print 9.Mail"
-for PART in 3.USB 6.RDP 4.VPN 9.Mail 7.Audio 5.Storage 8.Print ; do
+for PART in 3.USB 6.RDP 4.VPN 9.Mail 7.Audio 5.Storage 8.Print 2.Network ; do
     OTHERS="$(echo "${INSTALLED}" | tr ' ' '\n' | grep -vx "${PART}" | xargs)"
     files_of ${OTHERS} | present > /tmp/files.before
     packages > /tmp/packages.before
@@ -58,6 +58,8 @@ for PART in 3.USB 6.RDP 4.VPN 9.Mail 7.Audio 5.Storage 8.Print ; do
         "$(files_of ${OTHERS} | present | comm -23 /tmp/files.before -)"
     # 5.Storage needs three files of 3.USB, so they stay as long as it is installed
     KEPT="$([ "${PART}" != 3.USB ] || echo 'liteqube.StorageConfig|liteqube-amount')"
+    # This one belongs to a package of Qubes that stays
+    [ "${PART}" != 2.Network ] || KEPT="qubes-fix-nm-conf.sh"
     result "${PART} uninstalled: its own files are gone" \
         "$(files_of "${PART}" | comm -23 - <(files_of ${OTHERS}) | present | grep -vE "/(99-)?(${KEPT:-nothing})")"
     result "${PART} uninstalled: the rules of other parts are as before, its own are gone" \
@@ -70,9 +72,14 @@ for PART in 3.USB 6.RDP 4.VPN 9.Mail 7.Audio 5.Storage 8.Print ; do
 done
 
 result "all uninstalled: what 3.USB left for 5.Storage is gone" \
-    "$(files_of 3.USB | comm -23 - <(files_of 1.Base 2.Network) | present)"
-result "all uninstalled: only the commands of the first two parts are left in ~/bin" \
-    "$(ls ~/bin | grep -vxFf <(ls 1.Base/files 2.Network/files 2.Network/dom0-scripts 2>/dev/null))"
+    "$(files_of 3.USB | comm -23 - <(files_of 1.Base) | present)"
+result "all uninstalled: only the commands of 1.Base are left in ~/bin" "$(ls ~/bin | grep -vxFf <(ls 1.Base/files))"
+for LIST in sources.list sources.list.d/qubes-r4.list ; do
+    result "all uninstalled: apt has the ${LIST} of 1.Base again" \
+        "$(in_core "cat /etc/apt/${LIST}" | diff - "1.Base/default/debian-core/etc/apt/${LIST}")"
+done
+result "all uninstalled: dom0 has its settings from before, and no copies of them are left" \
+    "$(sudo grep -l core-update /etc/qubes/policy.d/* ; grep 9050 /etc/dnf/dnf.conf ; ls -d ~/.liteqube-before 2>&1 | grep -v 'No such')"
 qvm-shutdown debian-core
 test/install/check.sh "the other parts" || FAILED=1
 exit "${FAILED}"
