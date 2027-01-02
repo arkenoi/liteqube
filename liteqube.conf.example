@@ -8,6 +8,10 @@
 #SYS_WHONIX="sys-whonix"
 #SYS_USB="sys-usb"
 
+### 1.Base ###
+# Keep this many terminals ready, so that lq-xterm opens at once. Each takes 300 MB of memory
+#TERMINALS_READY="0"
+
 ### 2.Network ###
 # WiFi, and the packages with firmware for your network card
 #NETVM_WIFI="True"
@@ -32,6 +36,10 @@
 # Empty: leave out this kind of VPN
 #VPN_SSH="True"
 #VPN_OVPN="True"
+# "True": also the WireGuard unikernel, experimental. The README says where its image and your profiles go
+#VPN_WG=""
+# The WireGuard profile to connect to at every start, NAME for NAME.conf
+#VPN_WG_PROFILE=""
 
 ### 5.Storage ###
 # Empty: no network disks

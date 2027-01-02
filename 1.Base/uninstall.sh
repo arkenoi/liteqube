@@ -3,6 +3,8 @@
 chmod +x ../.lib/lib.sh
 . ../.lib/lib.sh
 
+qvm-shutdown --quiet --wait --force "${VM_GUI_DVM}"
+qvm-shutdown --quiet --wait --force "${VM_GUI}"
 qvm-shutdown --quiet --wait --force "${VM_XORG}"
 qvm-shutdown --quiet --wait --force "${VM_KEYS}"
 qvm-shutdown --quiet --wait --force "${VM_DVM}"
@@ -14,6 +16,8 @@ sudo rm -rf ~/bin/lq-*
 sudo rm -f "${LQ_POLICYFILE}"
 [ ! -d ~/bin ] || rmdir ~/bin 2>/dev/null || true
 
+qvm-remove --force "${VM_GUI_DVM}"
+qvm-remove --force "${VM_GUI}"
 qvm-remove --force "${VM_XORG}"
 qvm-remove --force "${VM_KEYS}"
 qvm-remove --force "${VM_DVM}"

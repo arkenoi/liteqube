@@ -63,7 +63,7 @@ done
 
 # liteqube.conf.example has to show the values that the installers really use
 while read -r LINE ; do
-    grep -qx -e "#\{0,1\}${LINE#\#}" [0-9]*/install.sh [0-9]*/settings-installer.sh ||
+    grep -qx -e "#\{0,1\}${LINE#\#}" [0-9]*/install*.sh [0-9]*/settings-installer.sh ||
         fail "liteqube.conf.example: ${LINE#\#} is not in any installer"
 done < <(grep '^#[A-Z0-9_]*=' liteqube.conf.example)
 

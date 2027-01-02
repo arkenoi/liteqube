@@ -112,8 +112,21 @@ check_settings()
     note "Your settings are in ${LQ_SETTINGS}"
     for NAME in $(sed -n 's/^[ \t]*\([A-Za-z0-9_]*\)=.*/\1/p' "${LQ_SETTINGS}") ; do
         # RECEIVER_3 is known because there is a RECEIVER_1
-        grep -q "^#\{0,1\}${NAME%_[0-9]*}\(_1\)\{0,1\}=" .lib/lib.sh [0-9]*/install.sh [0-9]*/settings-installer.sh ||
+        grep -q "^#\{0,1\}${NAME%_[0-9]*}\(_1\)\{0,1\}=" .lib/lib.sh [0-9]*/install*.sh [0-9]*/settings-installer.sh ||
             problem "There is no setting ${NAME}, see liteqube.conf.example"
+    done
+}
+
+# Templates have no network. They download through the qube that Qubes' policy names for them
+check_template_updates()
+{
+    for TEMPLATE in "${VM_CORE}" "${VM_BASE}" ; do
+        vm_exists "${TEMPLATE}" || continue
+        ALLOWED="$(qrexec-policy-graph --include-ask --source "${TEMPLATE}" --service qubes.UpdatesProxy 2>/dev/null)" || return
+        [[ "${ALLOWED}" = *"->"* ]] && return
+        problem "Templates cannot download: Qubes' policy names no qube for it, or one that is gone. Usual line in /etc/qubes/policy.d/50-config-updates.policy:"
+        note "qubes.UpdatesProxy * @type:TemplateVM @default allow target=sys-net"
+        return
     done
 }
 
@@ -123,6 +136,7 @@ check_system()
     check_settings
     grep -q 'R4\.3' /etc/qubes-release || problem "Qubes OS 4.3 is needed, this is $(cat /etc/qubes-release)"
     [ -n "$(qubes-prefs updatevm)" ] || problem "dom0 has no updates qube, set one in Qubes Global Config"
+    check_template_updates
     FREE="$(python3 -c 'import qubesadmin
 app = qubesadmin.Qubes()
 pool = app.pools[str(app.default_pool)]

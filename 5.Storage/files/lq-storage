@@ -15,6 +15,15 @@ NEWLINE="
 "
 
 
+# File system and size of device $2 in qube $1, like "ext4 29G". They become arguments of dialog, so only plain
+# characters may get through
+storage_config()
+{
+    qvm-run --quiet --no-gui --pass-io --filter-escape-chars --no-color-output --user root --service "${1}" \
+        "liteqube.StorageConfig+${2}" 2>/dev/null | tr -cd 'A-Za-z0-9_. -'
+}
+
+
 list_devices()
 {
     ATTACHMENTS="False"
@@ -26,16 +35,18 @@ list_devices()
         set -- "junk" $LINE
         VM="${2}"
         DEVICE="${3}"
-        STORAGE="${4}"
-        NAME="${5/(/}"
-        NAME="${NAME/)/}"
-        TARGET="${6}"
-        if ! [ -z ${NAME} ] ; then
-            STORAGE="${STORAGE}:${NAME}"
-        fi
-        [ -z "${TARGET}" ] || ATTACHMENTS="True"
-        [ -z "${TARGET}" ] || continue
-        CONFIG="$(qvm-run --quiet --no-gui --pass-io --filter-escape-chars --no-color-output --user root --service ${VM} liteqube.StorageConfig+${DEVICE} 2>/dev/null)"
+        # The end of the line says which qube uses the disk: "NAME (attached: read-only=no, ...)" in Qubes 4.3,
+        # "NAME (read-only=no, ...)" before
+        case "${LINE}" in
+            *"(attached)"*|*"(attached:"*|*"(read-only="*|*"(frontend-dev="*)
+                ATTACHMENTS="True"
+                continue ;;
+        esac
+        # dom0 lists its own disks, too
+        [ x"${VM}" != x"dom0" ] || continue
+        # The description comes from the other qube. It must not start with "-", or dialog takes it as an option
+        STORAGE="$(echo "${LINE#* }" | tr -s " " | sed "s/^[ -]*//" | cut -c1-60)"
+        CONFIG="$(storage_config "${VM}" "${DEVICE}")"
         IFS=" "
         set -- "junk" $CONFIG
         FS="${2}"
@@ -68,7 +79,7 @@ device_action()
     set -- "junk" ${1}
     VM="${2}"
     DEVICE="${3}"
-    CONFIG="$(qvm-run --quiet --no-gui --pass-io --filter-escape-chars --no-color-output --user root --service ${VM} liteqube.StorageConfig+${DEVICE} 2>/dev/null)"
+    CONFIG="$(storage_config "${VM}" "${DEVICE}")"
     IFS=" "
     set -- "junk" $CONFIG
     FS="${2}"

@@ -1,5 +1,8 @@
 #!/bin/sh
 
+# These settings are core-vpn's. The WireGuard unikernel, core-vpn-u, gets its
+# own from settings-installer.sh.
+
 # Can be one of 'ssh', 'ssh-dns' or 'ovpn'. Leave empty to not initialise vpn
 # connection on qube start.
 VPN_TYPE=""

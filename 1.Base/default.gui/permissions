@@ -1,0 +1,5 @@
+drwxr-x---	root	root	./gui-core/etc/protect/template.gui-dvm
+drwxr-xr-x	root	root	./gui-core/etc/protect/template.gui-dvm/config
+-rwxr-xr-x	root	root	./gui-core/etc/protect/template.gui-dvm/config/rc.local
+-rwxr-xr-x	root	root	./gui-core/etc/qubes-rpc/liteqube.Terminal
+-rw-r--r--	root	root	./gui-core/etc/qubes/rpc-config/liteqube.Terminal

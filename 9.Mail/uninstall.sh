@@ -13,6 +13,7 @@ vm_exists "${VM_SENDMAIL}" && qvm-remove --force "${VM_SENDMAIL}" 2>/dev/null
 message "CLEANUP ${YELLOW}${VM_CORE}"
 push_command "${VM_CORE}" "rm -rf /etc/protect/template.${VM_GETMAIL} 2>/dev/null 1>&2"
 push_command "${VM_CORE}" "rm -rf /etc/protect/template.${VM_SENDMAIL} 2>/dev/null 1>&2"
+push_command "${VM_CORE}" "rm -rf /etc/protect/checksum.${VM_GETMAIL} 2>/dev/null 1>&2"
 push_command "${VM_CORE}" "rm -rf /etc/protect/whitelist.${VM_GETMAIL} 2>/dev/null 1>&2"
 push_command "${VM_CORE}" "rm -rf /etc/protect/whitelist.${VM_SENDMAIL} 2>/dev/null 1>&2"
 purge_packages "${VM_CORE}" getmail6 msmtp
@@ -28,9 +29,7 @@ push_command "${MAIL_QUBE}" "rm -f /home/user/.mail/lq-mailer ; rmdir /home/user
 message "MAIL RECEIVED IN ${YELLOW}${MAIL_QUBE}${PREFIX} STAYS IN /home/user/.mail THERE"
 
 message "CLEANUP ${YELLOW}dom0"
-rm -f ~/bin/lq-mail 2>/dev/null
-# lq-addkey is 4.VPN's too
-vm_exists "${VM_VPN}" || rm -f ~/bin/lq-addkey 2>/dev/null
+rm -f ~/bin/lq-mail ~/bin/lq-pin-getmailrc 2>/dev/null
 [ ! -d ~/bin ] || rmdir ~/bin 2>/dev/null || true
 systemctl --user stop liteqube-checkmail 2>/dev/null
 systemctl --user disable liteqube-checkmail 2>/dev/null

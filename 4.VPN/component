@@ -1,14 +1,15 @@
 # Read by ../install.sh, in this folder
-TITLE="VPN through OpenVPN or SSH"
+TITLE="VPN through OpenVPN, SSH or WireGuard"
 NEEDS="base network"
-QUBES="${VM_VPN}"
+QUBES="${VM_VPN} ${VM_VPN_U}"
 
 component_check()
 {
     WITH_SSH="$(setting VPN_SSH settings-installer.sh)"
     WITH_OVPN="$(setting VPN_OVPN settings-installer.sh)"
-    if [ -z "${WITH_SSH}" ] && [ -z "${WITH_OVPN}" ] ; then
-        problem "Set VPN_SSH or VPN_OVPN in ~/.config/liteqube.conf"
+    WITH_WG="$(setting VPN_WG settings-installer.sh)"
+    if [ -z "${WITH_SSH}" ] && [ -z "${WITH_OVPN}" ] && [ -z "${WITH_WG}" ] ; then
+        problem "Set VPN_SSH, VPN_OVPN or VPN_WG in ~/.config/liteqube.conf"
     fi
     # The release brings a key and a profile that only show where yours go
     if [ -n "${WITH_SSH}" ] && grep -qx 'A\{64\}' files.ssh/id_rsa ; then
@@ -16,6 +17,12 @@ component_check()
     fi
     if [ -n "${WITH_OVPN}" ] && sha256sum files.ovpn/server.zip 2>/dev/null | grep -q '^5201bdf9538a2dad' ; then
         problem "4.VPN/files.ovpn/server.zip is still the example. Put your profile there instead, or set VPN_OVPN=\"\" in ~/.config/liteqube.conf"
+    fi
+    if [ -n "${WITH_WG}" ] ; then
+        WG_IMAGE="$(setting VPN_WG_IMAGE settings-installer.sh)"
+        if ! echo "$(setting VPN_WG_SHA256 settings-installer.sh)  ${WG_IMAGE}" | sha256sum --check --status 2>/dev/null ; then
+            problem "4.VPN/${WG_IMAGE#./} is missing, or is not the image that the setting VPN_WG_SHA256 names"
+        fi
     fi
     note "It stops and waits for you, about these files"
 }

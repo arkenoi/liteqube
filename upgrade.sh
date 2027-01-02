@@ -43,7 +43,8 @@
 #   - installs packages the module needs that are missing in debian-core,
 #     only if apt can do so without removing anything;
 #   - adds Liteqube's policy rules for services no policy line anywhere can
-#     decide yet (includes followed; none if a rule covers every service),
+#     decide yet (includes followed; a rule for every service counts when it
+#     can be about the same qube) and lists those it left out at the end,
 #     drops known-bad and dead duplicate ones, and installs the policy file
 #     only after qubes-policy-lint accepts it;
 #   - updates ~/bin scripts the same way as files, and sets the servicevm and
@@ -89,7 +90,7 @@ MODULES="1.Base 2.Network 3.USB 4.VPN 5.Storage 6.RDP 7.Audio 8.Print 9.Mail"
 # shellcheck source=.lib/lib.sh
 . "${LQ_DIR}/.lib/lib.sh"
 # The engine takes qube names and the policy file from lib.sh.
-export LQ_POLICYFILE VM_CORE VM_DVM VM_XORG VM_KEYS VM_USB VM_NET VM_TOR VM_VPN VM_ISCSI \
+export LQ_POLICYFILE VM_CORE VM_DVM VM_XORG VM_KEYS VM_USB VM_NET VM_TOR VM_VPN VM_VPN_U VM_ISCSI \
        VM_DECRYPT VM_UPDATE VM_RDP VM_AUDIO VM_PRINT VM_GETMAIL VM_SENDMAIL VM_FW_BASE \
        VM_FW_DVM VM_FW_NET VM_FW_TOR
 
@@ -601,6 +602,18 @@ If you reboot and have no keyboard: in the GRUB menu press e, remove rd.qubes.hi
 from the dom0 kernel line and add qubes.skip_autostart, boot with Ctrl-X, log in, and run
 ./upgrade.sh --rollback --yes from this release folder.
 EOF
+
+    _UP_RULES="$(helper rules-left-out "${POINT}/state.json")" || _UP_RULES="(could not be read, see ${POINT}/plan.txt)"
+    if [ -n "${_UP_RULES}" ] ; then
+        echo
+        message "WARNING: THESE POLICY RULES OF THIS RELEASE WERE NOT ADDED"
+        cat <<EOF
+${_UP_RULES}
+Your own rules might already decide these calls, so the upgrade left them alone;
+${POINT}/plan.txt says why for each. If your rules don't allow them, what needs them
+does not work: add the lines above to ${LQ_POLICYFILE} then.
+EOF
+    fi
 }
 
 
