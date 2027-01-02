@@ -49,6 +49,7 @@ setup_permissions "${VM_DVM}" "xorg"
 
 [ -x /bin/zenity ] || sudo qubes-dom0-update -y --console --show-output zenity
 dom0_command lq-xterm
+dom0_command lq-addkey
 
 
 message "STARTING ${YELLOW}${VM_CORE}"

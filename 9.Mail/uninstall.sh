@@ -30,8 +30,6 @@ message "MAIL RECEIVED IN ${YELLOW}${MAIL_QUBE}${PREFIX} STAYS IN /home/user/.ma
 
 message "CLEANUP ${YELLOW}dom0"
 rm -f ~/bin/lq-mail ~/bin/lq-pin-getmailrc 2>/dev/null
-# lq-addkey is 4.VPN's too
-vm_exists "${VM_VPN}" || rm -f ~/bin/lq-addkey 2>/dev/null
 [ ! -d ~/bin ] || rmdir ~/bin 2>/dev/null || true
 systemctl --user stop liteqube-checkmail 2>/dev/null
 systemctl --user disable liteqube-checkmail 2>/dev/null

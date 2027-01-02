@@ -54,8 +54,6 @@ if [ -d /var/lib/qubes/vm-kernels/mirage-vpn ] ; then
 fi
 sudo rm -f /etc/qubes-rpc/liteqube.SignalVPN 2>/dev/null
 rm -f ~/bin/lq-vpn 2>/dev/null
-# lq-addkey is 9.Mail's too
-vm_exists "${VM_GETMAIL}" || vm_exists "${VM_SENDMAIL}" || rm -f ~/bin/lq-addkey 2>/dev/null
 [ ! -d ~/bin ] || rmdir ~/bin 2>/dev/null || true
 
 # Redundant

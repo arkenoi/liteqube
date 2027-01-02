@@ -39,7 +39,6 @@ add_permission "MailDownload" "${MAIL_QUBE}" "${VM_GETMAIL}" "allow"
 setup_permissions "${VM_SENDMAIL}" xorg password gpg
 add_permission "MailSend" "${MAIL_QUBE}" "${VM_SENDMAIL}" "ask default_target=${VM_SENDMAIL}"
 dom0_install_command lq-mail
-dom0_install_command lq-addkey
 dom0_install_command lq-pin-getmailrc
 if [ -n "$MAIL_CHECK_INTERVAL" ] ; then
     cat "./dom0-scripts/liteqube-checkmail.service" | sed "s/XXX/$MAIL_CHECK_INTERVAL/g" | sudo tee /lib/systemd/user/liteqube-checkmail.service >/dev/null
