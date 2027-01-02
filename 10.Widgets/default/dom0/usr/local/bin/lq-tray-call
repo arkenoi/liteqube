@@ -9,6 +9,6 @@ SERVICE="${2}"
 # liteqube.Message is dom0's own service
 [ x"${QUBE}" != x"dom0" ] || exec "/etc/qubes-rpc/${SERVICE%%+*}" "${SERVICE#*+}"
 
-# Don't start a qube only to ask how it is
-qvm-check --quiet --running "${QUBE}" 2>/dev/null || exit 1
+# Don't start a qube only to ask how it is. 126 says that it isn't running
+qvm-check --quiet --running "${QUBE}" 2>/dev/null || exit 126
 exec /usr/bin/qrexec-client -d "${QUBE}" "DEFAULT:QUBESRPC ${SERVICE} dom0"

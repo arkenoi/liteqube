@@ -29,7 +29,7 @@ mod x11;
 use draw::{Canvas, Letters};
 use panel::{Action, Look, Panel};
 use settings::Settings;
-use status::{Status, Widget};
+use status::{Link, Status, Widget};
 use std::io::{Read, Write};
 use std::os::unix::net::UnixDatagram;
 use std::path::PathBuf;
@@ -45,19 +45,29 @@ use x11rb::protocol::Event as XEvent;
 
 enum Event {
     X(XEvent),
-    Status { service: String, argument: String },
-    /// A call to a widget's qube has ended, with this output if all went well
-    Answer { widget: Widget, service: String, output: Option<String> },
+    Status { qube: String, service: String, argument: String },
+    /// A call to a widget's qube has ended
+    Answer { widget: Widget, qube: String, service: String, output: Answer },
     /// The pointer has come to an icon a moment ago
     Resting { widget: Widget, visit: u32 },
     /// It is time to look if the states are still true
     AskAgain,
 }
 
+/// What a call has brought: the output, or the exit code of lq-tray-call if it failed
+type Answer = std::result::Result<String, i32>;
+
+/// lq-tray-call's exit code when the qube isn't running. It is qrexec's own for "refused", which is
+/// all that core-control learns: dom0's policy doesn't let it start a qube.
+const NOT_RUNNING: i32 = 126;
+const FAILED: i32 = 1;
+
 struct App {
     settings: Settings,
     status: Status,
     display: Arc<Display>,
+    /// Is this KDE's desktop? Its panel is dark, and it reads half-transparent pixels in its own way
+    kde: bool,
     icons: Vec<(Widget, Icon)>,
     /// The window of the tray that has our icons
     tray: Option<u32>,
@@ -83,8 +93,8 @@ struct Volume {
 /// The state of an icon is shown when the pointer has been on it for so long
 const REST: Duration = Duration::from_millis(300);
 
-/// A qube that was killed doesn't tell us: ask it this often
-const ASK_AGAIN: Duration = Duration::from_secs(300);
+/// A qube that is shut down doesn't tell us: ask it this often. So long can an icon be wrong
+const ASK_AGAIN: Duration = Duration::from_secs(60);
 
 /// In pixels, unless the settings say something else: 10 points, as in most desktops
 const FONT_SIZE: f32 = 13.3;
@@ -123,7 +133,9 @@ fn socket_path() -> Result<PathBuf> {
 }
 
 fn send_signal(service: &str, argument: &str) -> Result<()> {
-    UnixDatagram::unbound()?.send_to(format!("{service} {argument}").as_bytes(), socket_path()?)?;
+    // qrexec tells each service which qube has called it
+    let qube = env::var("QREXEC_REMOTE_DOMAIN").unwrap_or_default();
+    UnixDatagram::unbound()?.send_to(format!("{qube} {service} {argument}").as_bytes(), socket_path()?)?;
     Ok(())
 }
 
@@ -144,8 +156,8 @@ fn run(settings: &str) -> Result<()> {
         let mut buffer = [0; 256];
         while let Ok(length) = socket.recv(&mut buffer) {
             let text = String::from_utf8_lossy(&buffer[..length]);
-            if let Some((service, argument)) = text.split_once(' ') {
-                let _ = statuses.send(Event::Status { service: service.into(), argument: argument.into() });
+            if let [qube, service, argument] = text.splitn(3, ' ').collect::<Vec<_>>()[..] {
+                let _ = statuses.send(Event::Status { qube: qube.into(), service: service.into(), argument: argument.into() });
             }
         }
     });
@@ -170,6 +182,7 @@ fn run(settings: &str) -> Result<()> {
         settings,
         status: Status::default(),
         display,
+        kde: env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktop| desktop == "KDE"),
         icons: Vec::new(),
         tray: None,
         queue,
@@ -191,14 +204,21 @@ fn run(settings: &str) -> Result<()> {
 impl App {
     fn handle(&mut self, event: Event) -> Result<()> {
         match event {
-            Event::Status { service, argument } => {
-                let news = self.status.apply(&service, &argument);
+            // a Tor qube that we don't ask could go away unnoticed
+            Event::Status { qube, service, .. } if service == "SignalTor" && !self.settings.qube(Widget::Tor).split_whitespace().any(|name| name == qube) => {}
+            Event::Status { qube, service, argument } => {
+                let before = self.status.wifi.link;
+                let news = self.status.apply(&qube, &service, &argument);
+                // core-net measures only once a minute, but it can be asked
+                if before != Link::Up && self.status.wifi.link == Link::Up && self.status.wifi.signal.is_none() {
+                    self.ask(Widget::Wifi);
+                }
                 if let Some(news) = news.filter(|_| self.settings.yes("notify")) {
                     self.notify(&news);
                 }
                 self.redraw()?;
             }
-            Event::Answer { widget, service, output } => self.answered(widget, &service, output)?,
+            Event::Answer { widget, qube, service, output } => self.answered(widget, &qube, &service, output)?,
             Event::Resting { widget, visit } if visit == self.visit && self.panel.is_none() => self.open_panel(widget, false)?,
             Event::Resting { .. } => {}
             Event::AskAgain => self.settings.widgets().into_iter().filter(|widget| self.status.knows(*widget)).for_each(|widget| self.ask(widget)),
@@ -208,23 +228,35 @@ impl App {
     }
 
     /// A call to a qube has ended
-    fn answered(&mut self, widget: Widget, service: &str, output: Option<String>) -> Result<()> {
+    fn answered(&mut self, widget: Widget, qube: &str, service: &str, output: Answer) -> Result<()> {
         // of the service, what is before the argument
         let name = service.split('+').next().unwrap_or("");
         let problem = match (name, output) {
-            ("liteqube.VpnStatus", Some(output)) => {
+            ("liteqube.VpnStatus", Ok(output)) => {
                 // "connected: ...": the first word is what SignalVPN would send
                 let state = output.split(|c: char| !c.is_ascii_alphabetic()).next().unwrap_or("");
-                self.status.apply("SignalVPN", state);
+                self.status.apply(qube, "SignalVPN", state);
+                None
+            }
+            ("liteqube.VpnStatus", Err(NOT_RUNNING)) => {
+                self.status.forget(widget, qube);
                 None
             }
             // only the unikernel has this call; the other VPN qube tells us each change by itself
-            ("liteqube.VpnStatus", None) => None,
-            ("liteqube.WifiMonitor" | "liteqube.TorMonitor", None) => {
-                self.status.forget(widget);
+            ("liteqube.VpnStatus", Err(_)) => None,
+            ("liteqube.TorMonitor", Ok(_)) => {
+                self.status.tor_has_answered(qube);
                 None
             }
-            ("liteqube.WifiList", Some(output)) => {
+            ("liteqube.TorMonitor", Err(NOT_RUNNING)) => {
+                self.status.tor_is_off(qube);
+                None
+            }
+            ("liteqube.WifiMonitor" | "liteqube.TorMonitor", Err(_)) => {
+                self.status.forget(widget, qube);
+                None
+            }
+            ("liteqube.WifiList", Ok(output)) => {
                 if let Some((_, panel)) = &mut self.panel {
                     panel.networks = Some(networks::parse(&output, self.settings.yes("ascii")));
                     panel.first = 0;
@@ -233,22 +265,22 @@ impl App {
             }
             ("liteqube.SoundVolume", output) => {
                 self.volume.calling = false;
-                if output.is_none() {
-                    self.status.forget(widget);
+                if output.is_err() {
+                    self.status.forget(widget, qube);
                 }
                 self.send_volume();
                 None
             }
             // a new connection changes the list
-            ("liteqube.WifiConnect" | "liteqube.WifiNew", Some(_)) => {
+            ("liteqube.WifiConnect" | "liteqube.WifiNew", Ok(_)) => {
                 self.call(widget, "liteqube.WifiList");
                 None
             }
-            (_, Some(_)) => None,
-            ("liteqube.WifiConnect", None) => Some("It did not connect"),
+            (_, Ok(_)) => None,
+            ("liteqube.WifiConnect", Err(_)) => Some("It did not connect"),
             // dom0 has said why in its own window
-            ("liteqube.WifiNew", None) => None,
-            (_, None) => Some("That did not work"),
+            ("liteqube.WifiNew", Err(_)) => None,
+            (_, Err(_)) => Some("That did not work"),
         };
         if let Some((_, panel)) = self.panel.as_mut().filter(|(_, panel)| panel.widget == widget) {
             panel.problem = problem;
@@ -458,8 +490,11 @@ impl App {
             let mut canvas = Canvas::new(width, height, background);
             // a tray may give more room than the icon needs
             let size = width.min(height).min(64);
-            let color = self.color("foreground", 0x404040);
+            let color = if self.kde { self.color("foreground-kde", 0xfcfcfc) } else { self.color("foreground", 0x404040) };
             canvas.icon((width - size) / 2, (height - size) / 2, size, color, |x, y| icons::ink(*widget, &self.status, x, y));
+            if self.kde {
+                canvas.brighten_edges();
+            }
             self.display.set_title(icon.window, &self.status.describe(*widget))?;
             self.display.show(icon, &canvas)?;
         }
@@ -479,12 +514,16 @@ impl App {
 
     /// Ask a widget's qube for its state. It comes as a status call; only the VPN's is the answer itself.
     fn ask(&self, widget: Widget) {
-        self.call(widget, match widget {
+        let service = match widget {
             Widget::Wifi => "liteqube.WifiMonitor",
             Widget::Tor => "liteqube.TorMonitor",
             Widget::Vpn => "liteqube.VpnStatus",
             Widget::Sound => "liteqube.SoundVolume+NOOP",
-        });
+        };
+        // there can be two Tor qubes
+        for qube in self.settings.qube(widget).split_whitespace() {
+            self.call_qube(widget, qube, service, String::new());
+        }
     }
 
     /// Make a qrexec call to a widget's qube, without waiting for it
@@ -497,8 +536,8 @@ impl App {
         let (qube, service) = (qube.to_string(), service.to_string());
         let queue = self.queue.clone();
         thread::spawn(move || {
-            let output = call_and_wait(&qube, &service, &input).ok();
-            let _ = queue.send(Event::Answer { widget, service, output });
+            let output = call_and_wait(&qube, &service, &input).unwrap_or(Err(FAILED));
+            let _ = queue.send(Event::Answer { widget, qube, service, output });
         });
     }
 
@@ -513,7 +552,7 @@ impl App {
 
 /// Run the script that makes qrexec calls: lq-tray-call QUBE SERVICE[+ARGUMENT]. Of what the qube
 /// answers we take 16 KiB at most.
-fn call_and_wait(qube: &str, service: &str, input: &str) -> Result<String> {
+fn call_and_wait(qube: &str, service: &str, input: &str) -> Result<Answer> {
     let script = env::current_exe()?.with_file_name("lq-tray-call");
     let mut call = Command::new(script).args([qube, service]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
     // a call that ends without reading it is no error of ours
@@ -521,8 +560,6 @@ fn call_and_wait(qube: &str, service: &str, input: &str) -> Result<String> {
     let mut output = Vec::new();
     // reading ends here, so a qube that sends more is cut off
     call.stdout.take().unwrap().take(16 * 1024).read_to_end(&mut output)?;
-    if !call.wait()?.success() {
-        return Err("the call failed".into());
-    }
-    Ok(String::from_utf8_lossy(&output).into_owned())
+    let end = call.wait()?;
+    Ok(if end.success() { Ok(String::from_utf8_lossy(&output).into_owned()) } else { Err(end.code().unwrap_or(FAILED)) })
 }

@@ -265,7 +265,7 @@ To automatically check mail every 30 minutes (configurable), a systemd user serv
 Liteqube mail support also includes a replacement for split-gpg pre-configured to work with core-keys.
 
 ### Widgets
-Tray icons for WiFi, Tor, VPN and sound, in dom0's panel. An icon is grey until its qube has answered, and has a line across when it is not connected or switched off. The WiFi icon shows the signal strength, Tor's fills up while it connects.
+Tray icons for WiFi, Tor, VPN and sound, in dom0's panel. An icon is grey until its qube has answered, and has a line across when it is not connected or switched off. Where both core-tor and core-tor-u exist, Tor's icon shows the one with the better connection. The WiFi icon shows the signal strength, Tor's fills up while it connects.
 
 Rest the pointer on an icon to see the state. Click it for what can be done: switch WiFi off, connect the WireGuard unikernel, set the volume. The mouse wheel over the sound icon changes the volume, the middle button mutes. Escape, a second click or a click elsewhere closes the menu. The menus have the font of dom0's desktop; if you change that one, run `install.sh` in `10.Widgets` again. The colours in `lq-tray.conf` are for a light panel.
 

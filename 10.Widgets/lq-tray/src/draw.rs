@@ -78,6 +78,18 @@ impl Canvas {
         }
     }
 
+    /// For KDE: it takes the colours of half-transparent pixels as if they were not multiplied with the
+    /// opacity, so it would show them too dark. Undo the multiplication.
+    pub fn brighten_edges(&mut self) {
+        for pixel in &mut self.pixels {
+            let opacity = *pixel >> 24;
+            if opacity > 0 {
+                let full = |shift: u32| ((*pixel >> shift & 0xff) * 255 / opacity).min(255) << shift;
+                *pixel = opacity << 24 | full(16) | full(8) | full(0);
+            }
+        }
+    }
+
     pub fn rectangle(&mut self, left: usize, top: usize, width: usize, height: usize, color: u32) {
         for y in top..top + height {
             for x in left..left + width {
@@ -108,6 +120,13 @@ impl Canvas {
             });
         }
     }
+}
+
+#[test]
+fn edges_for_kde() {
+    let mut canvas = Canvas { width: 4, height: 1, pixels: vec![0, 0x8040_2000, 0xff40_4040, 0x0505_0505] };
+    canvas.brighten_edges();
+    assert_eq!(canvas.pixels, [0, 0x807f_3f00, 0xff40_4040, 0x05ff_ffff]);
 }
 
 #[test]
