@@ -1,5 +1,10 @@
 #!/bin/sh
 
+# An update of xen-utils-common sets the owner and mode of /var/log/xen. That is a link to /tmp here, and without
+# this no other user could write to /tmp until the next start, so that apt and other programs fail
+chown root:root /tmp
+chmod a=rwx,g-s,+t /tmp
+
 NEWLINE="
 "
 OLD_IFS="${IFS}"
