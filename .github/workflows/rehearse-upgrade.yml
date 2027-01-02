@@ -1,4 +1,4 @@
-name: Rehearse an upgrade
+name: Rehearse the drafts
 on:
   push:
     branches: [claude/trial-upgrade-rehearsal]
@@ -6,12 +6,8 @@ permissions:
   contents: read
 jobs:
   rehearse:
-    strategy:
-      fail-fast: false
-      matrix:
-        what: [d18, "098"]
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
       - name: Make room on the disk
@@ -24,4 +20,4 @@ jobs:
           sudo apt-get -q -y install libarchive-tools tinyproxy
           printf 'Port 8082\nListen 127.0.0.1\nMaxClients 100\n' | sudo tee /etc/tinyproxy/tinyproxy.conf
           sudo systemctl restart tinyproxy
-      - run: trial/liteqube-upgrade/rehearsal/run.sh ${{ matrix.what }}
+      - run: trial/drafts/rehearsal/run.sh "$PWD/trial/drafts/guard.py" "$PWD/trial/drafts/liteqube.tar.gz"

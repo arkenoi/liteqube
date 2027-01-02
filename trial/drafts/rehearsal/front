@@ -1,0 +1,28 @@
+#!/bin/bash
+# In front of the rehearsal's dom0-commands (/base): what drafts.sh needs besides
+NAME="${0##*/}"
+Q=/qubes
+last="${*: -1}"
+field() { for D in "${Q}"/* ; do echo "${D##*/}|$(cat "${D}/$1" 2>/dev/null)" ; done ; }
+case "${NAME}" in
+qvm-start) [ "$1" != -q ] || shift ;;
+qvm-kill) exec /base/qvm-shutdown "$@" ;;
+qvm-ls)
+    case "$*" in
+        *NAME,STATE) echo "dom0|Running" ; for D in "${Q}"/* ; do [ -e "${D}/running" ] && S=Running || S=Halted ; echo "${D##*/}|${S}" ; done ; exit ;;
+        *NAME,AUTOSTART) field autostart ; exit ;;
+        --raw-list) ls "${Q}" ; exit ;;
+    esac ;;
+qrexec-client)      # there is no systemd to ask
+    case "${last}" in *"systemctl --failed "*) exit 0 ;; esac ;;
+qvm-run)            # -p --no-gui -u root QUBE COMMAND, with the answers of a network that works
+    case "$*" in "-p --no-gui -u root "*) ;; *) exec /base/qvm-run "$@" ;; esac
+    /base/qvm-start "$5"
+    case "${last}" in
+        curl*check.torproject*) echo '{"IsTor":true}' ;;
+        curl*) ;;
+        *) exec /base/qrexec-client -d "$5" "root:${last}" ;;
+    esac
+    exit ;;
+esac
+exec "/base/${NAME}" "$@"
