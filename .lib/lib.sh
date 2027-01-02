@@ -177,6 +177,27 @@ vm_resize_private()
     fi
 }
 
+vm_resize_root()
+{
+    _VRR_VM="${1}"
+    _VRR_SIZE="${2:-0}"
+    _VRR_PATH="$(vm_lvm_path "${_VRR_VM}" root)"
+    [ "${_VRR_SIZE}" -ne 0 ] && [ -b "${_VRR_PATH}" ] || return 0
+    message "RESIZING ROOT FILESYSTEM OF ${YELLOW}${_VRR_VM}"
+    sudo kpartx -a "${_VRR_PATH}"
+    sudo e2fsck -fy "${_VRR_PATH}3"
+    sudo resize2fs "${_VRR_PATH}3" $(( ${_VRR_SIZE}-700 ))M
+    sudo kpartx -d "${_VRR_PATH}"
+    _VRR_SECTORS=$(( ((_VRR_SIZE - 300) * 1024 * 1024) / 512))
+    _VRR_START=$(sudo sfdisk -d "${_VRR_PATH}"|tail -1|grep -oP 'start=\s*\K[0-9]+')
+    echo "${_VRR_START},${_VRR_SECTORS}"|sudo sfdisk --no-reread -N 3 "${_VRR_PATH}"
+    echo "y" | sudo lvresize -y -f "${_VRR_PATH}" -L ${_VRR_SIZE}M || true
+    sudo sgdisk -e "${_VRR_PATH}"
+    sudo kpartx -a "${_VRR_PATH}"
+    sudo e2fsck -fy "${_VRR_PATH}3"
+    sudo kpartx -d "${_VRR_PATH}"
+}
+
 vm_fail_if_missing()
 {
     _VM="${1}"
@@ -394,6 +415,14 @@ add_permission()
     _ADP_VM_TO="${3}"
     _ADP_PERMISSION="${4}"
     add_line dom0 "${LQ_POLICYFILE}" "liteqube.${_ADP_PERMISSION_NAME}	*	${_ADP_VM_FROM}	${_ADP_VM_TO}	${_ADP_PERMISSION}"
+}
+
+# The rules in file $1: one in a line, with what add_permission takes
+add_rules()
+{
+    while read -r _ADR_RULE <&3 ; do
+        [ -z "${_ADR_RULE%%#*}" ] || eval "add_permission ${_ADR_RULE}"
+    done 3< "${1}"
 }
 
 setup_permissions()
