@@ -296,7 +296,13 @@ qubes-prefs)        # --quiet --set PROPERTY QUBE, --get, or updatevm
     [ "$1" != updatevm ] || echo sys-firewall
     ;;
 
-lvresize | qubes-dom0-update | sleep | systemctl | tput) ;;
+qubes-dom0-update)  # [OPTION...] PACKAGE...    Salt looks afterwards whether the packages are there
+    if [[ " $* " = *" --action=install "* ]] ; then
+        for WORD in "$@" ; do [[ "${WORD}" = -* ]] || echo "${WORD}" ; done | xargs sudo dnf -q -y install
+    fi
+    ;;
+
+lvresize | sleep | systemctl | tput) ;;
 
 *)  die "not known here" ;;
 esac
