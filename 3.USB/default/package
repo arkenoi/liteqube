@@ -1,0 +1,6 @@
+Package: liteqube-usb
+Depends: liteqube-base, usbguard, qubes-usb-proxy
+Description: USB devices, smartcards and security keys
+# Settings of yours
+Left-Out: /etc/usbguard/rules.conf
+ /etc/usbguard/usbguard-daemon.conf

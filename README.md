@@ -76,6 +76,8 @@ Here is how this level of efficiency is achieved:
  5. To remove components, run `./remove.sh`. It tells you which qubes will be deleted before it changes anything, and refuses to remove a component that another one still needs. `./remove.sh all` removes Liteqube. The `uninstall.sh` scripts in the folders still work on their own; run them in the reverse order, with base last.
  6. All components have `custom` folder that allows you to automate installation customisation. There is a `README.md` file is these folders helping you to create a custom install overlay.
 
+`1.Base` can also be installed with Salt, the configuration management of Qubes OS: see [salt/README.md](salt/README.md). The other parts follow.
+
 ### How to upgrade an existing install:
 Do not re-run the `install.sh` scripts over a working install: they reset policies and settings and overwrite keys with placeholders. Use `upgrade.sh` from the new release instead. It needs Qubes OS 4.3 or 4.4, a Debian 13 `debian-core` in an LVM thin or reflink pool, and `qubes-policy-lint` in dom0.
 
@@ -425,6 +427,18 @@ Since version 78, Thunderbird uses built-in PGP implementation that does not wor
 7. If you have additional identities and want to enable GPG encryption for those you can go to Account Settings->Main page->Manage Identities (at the bottom)->Add. Once identity is saved, edit it, go to the End-To-End Encryption Tab and set your key repeating steps 3-6 above.
 8. In Account Settings->End-To-End Encryption set your default encrypt/sign settings
 9. Restart Thunderbird and send a test email to check your new setup.
+
+### Where things are written down
+For those who change Liteqube. Each of these has one place, and the installers read it from there, so please don't write it into a script again:
+
+| What | Where |
+|---|---|
+| settings, memory of the qubes, packages to install | the top of the part's `install.sh`; what several parts need is in `.lib/lib.sh` |
+| a user's own settings | `~/.config/liteqube.conf` in dom0 |
+| files for dom0 and the qubes, with their owners and modes | the part's `default*` folders, and the list `permissions` in each |
+| packages that debian-core doesn't need | `1.Base/packages-removed` |
+| policy rules in dom0 | `1.Base/rules`; the other parts still have theirs in `install.sh` |
+| the qubes of a part, and the parts it needs | the part's `component` |
 
 ### Further development
 Before 1.0 release

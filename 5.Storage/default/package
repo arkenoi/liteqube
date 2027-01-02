@@ -1,0 +1,3 @@
+Package: liteqube-storage
+Depends: liteqube-base, lvm2, cryptsetup-bin
+Description: encrypted disks
