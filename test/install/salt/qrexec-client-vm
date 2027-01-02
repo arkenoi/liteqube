@@ -1,0 +1,20 @@
+#!/bin/bash
+# In the container lq-mgmt: qrexec-client-vm QUBE qubes.VMRootShell
+[ "$2" = qubes.VMRootShell ] || exit 126
+docker exec lq-dom0 qvm-start "$1"     # as dom0 does when something calls a qube that is off
+# Salt brings itself along, in /var/tmp. In Liteqube's templates that is in memory, a tenth of 1024 MB, without programs
+docker exec "lq-$1" sh -c 'grep -q "^tmpfs *//*var/tmp " /etc/fstab && ! findmnt /var/tmp >/dev/null &&
+    mount -t tmpfs -o nodev,nosuid,noexec,size=96m tmpfs /var/tmp'
+docker cp -q /usr/share/lq-salt/. "lq-$1:/usr/local/sbin/"
+docker exec "lq-$1" mkdir -p /run/systemd/system    # Salt takes this for a running systemd
+# So does logger, which dpkg runs, and then it wants a system log
+docker exec "lq-$1" test -S /dev/log || docker exec -d "lq-$1" python3 -c "
+import socket
+log = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+log.bind('/dev/log')
+while True: log.recv(65536)"
+docker exec -i lq-dom0 qrexec-client -d "$1" root:/bin/bash
+RESULT=$?
+docker exec "lq-$1" rm -f /usr/local/sbin/systemctl /usr/local/sbin/systemd-run
+docker exec "lq-$1" rmdir /usr/local/sbin /run/systemd/system /run/systemd 2>/dev/null
+exit "${RESULT}"
