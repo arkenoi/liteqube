@@ -136,6 +136,16 @@ vm_shutdown()
     return 1
 }
 
+# A unikernel needs no disk, so its volumes become as small as LVM makes them. The path comes from Qubes:
+# a second Qubes on the same disk may have volumes of the same name. Not in LVM: nothing to do
+vm_shrink_volumes()
+{
+    for _VSV_VOLUME in root private ; do
+        _VSV_PATH="/dev/$(qvm-volume info "${1}:${_VSV_VOLUME}" vid)"
+        [ ! -e "${_VSV_PATH}" ] || sudo lvresize -fn "${_VSV_PATH}" -L 4M || true
+    done
+}
+
 vm_resize_private()
 {
     _VRP_VM="${1}"
