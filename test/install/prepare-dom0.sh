@@ -19,7 +19,7 @@ for COMMAND in qvm-check qvm-clone qvm-create qvm-features qvm-ls qvm-pci qvm-po
 done
 PATH=/usr/bin
 
-echo "Qubes release 4.4.1 (R4.4)" > /etc/qubes-release
+echo "Qubes release 4.4.1 (Rdevel)" > /etc/qubes-release
 mkdir -p /qubes /etc/qubes/policy.d /etc/qubes-rpc/policy /var/lib/qubes/{appvms,vm-templates,vm-kernels} \
          /lib/systemd/user /etc/systemd/system /etc/xdg/autostart
 touch /qubes.calls /etc/qubes/policy.d/50-config-{updates,input,u2f}.policy
