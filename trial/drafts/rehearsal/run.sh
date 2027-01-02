@@ -19,8 +19,10 @@ printf '[Interface]\nPrivateKey = %s\nAddress = 10.99.0.2/32\n[Peer]\nPublicKey 
     "$(head -c 32 /dev/urandom | base64)" "$(head -c 32 /dev/urandom | base64)" > 4.VPN/files.wg/try.conf
 test/install/run.sh base network usb storage rdp print vpn mail
 
-cp "${HERE}/../drafts.sh" "$2" "$1" "${HERE}/machine.sh" "${HERE}/front" "${WORK}/drafts/"
-( cd "${WORK}/drafts" && mv "$(basename "$2")" liteqube.tar.gz 2>/dev/null ; sha256sum drafts.sh liteqube.tar.gz > SHA256SUMS )
+cp "${HERE}/../drafts.sh" "${HERE}/machine.sh" "${HERE}/front" "${WORK}/drafts/"
+cp "$1" "${WORK}/drafts/guard.py"
+cp "$2" "${WORK}/drafts/liteqube.tar.gz"
+( cd "${WORK}/drafts" && sha256sum drafts.sh liteqube.tar.gz > SHA256SUMS )
 chmod -R a+rX "${WORK}/drafts"
 docker cp --quiet "${WORK}/drafts" lq-dom0:/drafts
 docker exec lq-dom0 bash /drafts/machine.sh
