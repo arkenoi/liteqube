@@ -1,0 +1,24 @@
+#!/bin/sh
+
+# Runs in debian-core, called by dom0 after liteqube.WifiSave in core-keys. NAME and the two checksums
+# come on stdin. core-keys keeps the file at its next start only if the checksums are here, and core-net
+# fetches a file from core-keys for each link that it finds here.
+
+read -r NAME
+read -r SHA256
+read -r SHA512
+case "${NAME}${SHA256}${SHA512}" in
+    *[!0-9a-f]*) exit 1 ;;
+esac
+[ -n "${NAME}" ] && [ "${#SHA256}" -eq 64 ] && [ "${#SHA512}" -eq 128 ] || exit 1
+
+mount / -o rw,remount || exit 1
+umask 077
+SUMS="/etc/protect/checksum.core-keys/home/user/core-net"
+mkdir -p "${SUMS}"
+printf '%s\n' "${SHA256}" "${SHA512}" > "${SUMS}/wifi-${NAME}_nmconnection" || exit 1
+# core-keys gives its own files the owner and mode that these have
+chown user:user "${SUMS}" "${SUMS}/wifi-${NAME}_nmconnection"
+
+FILE="wifi-${NAME}.nmconnection"
+ln -sf "/run/liteqube/${FILE}" "/etc/protect/template.core-net/bind-dirs/etc/NetworkManager/system-connections/${FILE}"
