@@ -1,5 +1,3 @@
 Package: liteqube-rdp
 Depends: liteqube-base, pipewire, pipewire-pulse, wireplumber, pipewire-qubes
 Description: remote desktops
-# 7.Audio has the same file, but dpkg allows a file in one package only
-Left-Out: /lib/systemd/system/liteqube-pipewire.service
