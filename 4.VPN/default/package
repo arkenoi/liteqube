@@ -1,0 +1,3 @@
+Package: liteqube-vpn
+Depends: liteqube-base
+Description: VPN through OpenVPN or SSH

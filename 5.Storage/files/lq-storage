@@ -128,8 +128,8 @@ while true ; do
     fi
     case "$SELECTION" in
         Unmount*)
+            USB_DEVICES="$(qvm-block | grep "${USB}")"
             (
-                USB_DEVICES="$(qvm-block | grep "${USB}")"
                 echo "10"
                 qvm-shutdown --quiet --wait --timeout 30 --force "${VIEWER}" >/dev/null 2>&1
                 echo "40"
@@ -144,6 +144,9 @@ while true ; do
                 fi
                 echo "100"
             ) | dialog  --keep-tite --title "Storage Devices" --gauge "Terminating storage VMs..." 7 30
+            if [ -n "${USB_DEVICES}" ] && ! qvm-check --quiet --running "${USB}" 2>/dev/null ; then
+                dialog --keep-tite --title "Storage Devices" --msgbox "Error: ${USB} did not start again, so no USB device works. To start it, run this in dom0: qvm-start ${USB}\n\nIf you have only a USB keyboard, restart the computer with its power button." 11 60
+            fi
             sleep 10
             ;;
         Start*)
