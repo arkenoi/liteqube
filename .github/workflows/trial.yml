@@ -1,0 +1,22 @@
+# Only for the branch claude/trial-widgets, never for main
+name: Trial
+on:
+  push:
+    branches: [claude/trial-widgets]
+permissions:
+  contents: read
+jobs:
+  trial:
+    name: trial (widgets)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          (cd 10.Widgets/lq-tray && rustup toolchain install && ./build.sh && mkdir -p ../files && mv lq-tray ../files/lq-tray && rm -rf target) &
+          sudo apt-get -q update
+          sudo apt-get -q -y install libarchive-tools tinyproxy
+          printf 'Port 8082\nListen 127.0.0.1\nMaxClients 100\n' | sudo tee /etc/tinyproxy/tinyproxy.conf
+          sudo systemctl restart tinyproxy
+          wait; ls -l 10.Widgets/files/lq-tray
+      - run: bash .github/trial-widgets.sh
