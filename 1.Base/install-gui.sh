@@ -11,6 +11,7 @@ TERMINALS_READY="0"
 # creates the template $VM_GUI, a clone of $VM_CORE in which the GUI agent runs
 # creates $VM_GUI_DVM, the template of its disposables
 # removes $VM_XORG, which had the windows of terminals before
+# removes the X server from $VM_CORE, now that $VM_GUI has it
 
 . ../.lib/lib.sh
 set -e
@@ -58,7 +59,7 @@ done
 EOF
 push_from_dir "./default.gui" "${VM_GUI}"
 push_command "${VM_GUI}" "apt-get -q update"
-install_packages "${VM_GUI}" xterm
+install_packages "${VM_GUI}" qubes-gui-agent x11-utils xterm
 add_line "${VM_GUI}" "/etc/hosts" "127.0.1.1       ${VM_GUI}"
 add_line "${VM_GUI}" "/etc/hosts" "127.0.1.1       ${VM_GUI_DVM}"
 # In debian-core the GUI agent is off. This script, which runs after each update, keeps it on here.
@@ -105,6 +106,21 @@ if vm_exists "${VM_XORG}" ; then
         purge_packages "${VM}" stterm fonts-terminus-otb
         vm_shutdown "${VM}"
     done
+fi
+
+# On an older installation core-rdp and core-print still need debian-core's X server, until their install.sh has moved them
+if vm_before_gui "${VM_RDP}" || vm_before_gui "${VM_PRINT}" ; then
+    message "${YELLOW}${VM_CORE}${PREFIX} KEEPS ITS X SERVER FOR NOW. RUN ${YELLOW}install.sh${PREFIX} IN 6.RDP AND 8.Print IF YOU USE THEM, THEN THIS AGAIN"
+else
+    message "REMOVING THE X SERVER FROM ${YELLOW}${VM_CORE}"
+    qvm-start --quiet --skip-if-running "${VM_CORE}"
+    push_command "${VM_CORE}" "mount / -o rw,remount"
+    # qubes-vm-dependencies only names packages that a qube should have, the GUI agent among them. Keep the others.
+    # x11-common goes with the last library that needs it
+    push_command "${VM_CORE}" "apt-mark manual qubes-core-agent systemd sudo >/dev/null ; apt-mark auto x11-common >/dev/null"
+    purge_packages "${VM_CORE}" qubes-vm-dependencies qubes-gui-agent xserver-xorg-video-dummyqbs xserver-xorg-input-qubes \
+        xserver-xorg-core xserver-common xcvt xinit xauth x11-utils x11-xserver-utils x11-xkb-utils liteqube-no-cpp
+    vm_shutdown "${VM_CORE}"
 fi
 
 message "DONE!"

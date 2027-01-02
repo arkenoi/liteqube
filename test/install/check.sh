@@ -28,7 +28,12 @@ case "$1" in
         qvm-start gui-core
         check "gui-core: what a terminal needs is installed" \
             qrexec-client -d gui-core root:'command -v xterm && command -v socat'
+        check "gui-core has the X server, debian-core has none" \
+            qrexec-client -d gui-core root:'ls /usr/bin/qubes-gui /usr/lib/xorg/Xorg && command -v xwininfo'
         qvm-shutdown gui-core
+        check "debian-core has no X server, and what its qubes need is still there" in_core \
+            '! ls /usr/bin/qubes-gui /usr/lib/xorg/Xorg 2>/dev/null && ls /usr/lib/qubes/qrexec-agent &&
+                command -v sudo && command -v socat && systemctl --version'
         ;;
     2.Network)
         check "onion-grater: program, service and profile are there" in_core \
