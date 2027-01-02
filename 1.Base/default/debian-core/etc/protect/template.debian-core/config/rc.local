@@ -1,7 +1,14 @@
 #!/bin/sh
 
-if -x /lib/systemd/systemd-fsck ; then
-    /lib/systemd/systemd-fsck
+# Check the disk while it is read-only. From 2 on it must not be written to now: 2 and 3 mean that fsck repaired it, so
+# the qube goes off and the next start is normal. From 4 on there is damage left, for "e2fsck -f" by hand.
+/sbin/fsck.ext4 -p "$(findmnt -n -o SOURCE /)"
+FSCK="${?}"
+if [ "${FSCK}" -ge 2 ] ; then
+    # Without the timeout this waits forever if dom0 refuses the message
+    timeout 10 /usr/bin/qrexec-client-vm dom0 "liteqube.Error+Disk had errors"
+    [ "${FSCK}" -ge 4 ] || /bin/systemctl --no-block poweroff
+    exit 1
 fi
 
 /bin/mount / -o rw,remount

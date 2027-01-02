@@ -134,7 +134,7 @@ check_system()
 {
     message "CHECKING ${YELLOW}Qubes OS"
     check_settings
-    grep -q 'R4\.3' /etc/qubes-release || problem "Qubes OS 4.3 is needed, this is $(cat /etc/qubes-release)"
+    grep -q 'release 4\.[34]' /etc/qubes-release || problem "Qubes OS 4.3 or 4.4 is needed, this is $(cat /etc/qubes-release)"
     [ -n "$(qubes-prefs updatevm)" ] || problem "dom0 has no updates qube, set one in Qubes Global Config"
     check_template_updates
     FREE="$(python3 -c 'import qubesadmin
