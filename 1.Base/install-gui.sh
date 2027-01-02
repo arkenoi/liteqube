@@ -7,6 +7,10 @@
 # 300 MB of memory are taken all the time. Change it later: qvm-features gui-dvm preload-dispvm-max 1
 TERMINALS_READY="0"
 
+# Memory of the new qubes in MB
+VM_GUI_MEMORY=1024
+VM_GUI_DVM_MEMORY=300
+
 # dom0 changes:
 # creates the template $VM_GUI, a clone of $VM_CORE in which the GUI agent runs
 # creates $VM_GUI_DVM, the template of its disposables
@@ -25,24 +29,13 @@ if ! vm_exists "${VM_GUI}" ; then
 else
     message "VM ${YELLOW}${VM_GUI}${PREFIX} ALREADY EXISTS"
 fi
-vm_configure "${VM_GUI}" 'pvh' 1024 '' ''
-setup_permissions "${VM_GUI}"
+vm_configure "${VM_GUI}" 'pvh' "${VM_GUI_MEMORY}" '' ''
+add_rules rules
 
 message "CONFIGURING ${YELLOW}${VM_GUI}"
 qvm-start --quiet --skip-if-running "${VM_GUI}"
 push_command "${VM_GUI}" "mount / -o rw,remount"
-# On an existing installation /etc/protect came with the files of the other qubes, WiFi passwords among
-# them. They have no place in qubes with windows. A deleted file can still be read from the disk, so
-# overwrite them first. core-control is the qube of the tray icons, it is based on gui-core.
-push_command "${VM_GUI}" "/bin/sh -e" <<'EOF'
-cd /etc/protect
-for F in template.* checksum.* whitelist.* settings.* ; do
-    case "${F#*.}" in
-        ALL|debian-core*|gui-*|core-control|"*") ;;
-        *) find "${F}" -type f -exec shred {} + ; rm -rf "${F}" ;;
-    esac
-done
-EOF
+push_command "${VM_GUI}" "/bin/sh -e" < forget-qubes.sh
 push_from_dir "./default.gui" "${VM_GUI}"
 push_command "${VM_GUI}" "apt-get -q update"
 install_packages "${VM_GUI}" xterm
@@ -59,7 +52,7 @@ if ! vm_exists "${VM_GUI_DVM}" ; then
 else
     message "VM ${YELLOW}${VM_GUI_DVM}${PREFIX} ALREADY EXISTS"
 fi
-vm_configure "${VM_GUI_DVM}" 'pvh' 300 '' ''
+vm_configure "${VM_GUI_DVM}" 'pvh' "${VM_GUI_DVM_MEMORY}" '' ''
 qvm-prefs --quiet "${VM_GUI_DVM}" template_for_dispvms True
 
 # Its disposables need a private disk with a file system. The first start makes it and puts

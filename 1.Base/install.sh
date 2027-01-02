@@ -4,10 +4,20 @@
 # Package to install in template vm for text editing (full vim pulls ~40Mb of runtime files)
 DEFAULT_EDITOR_PKG="vim-tiny"
 
+# Memory of the new qubes in MB
+VM_CORE_MEMORY=1024
+VM_DVM_MEMORY=512
+VM_XORG_MEMORY=512
+VM_KEYS_MEMORY=160
+
 
 #########################################################################
 #       Do not edit code below unless you know what you are doing       #
 #########################################################################
+
+# salt/ uses these two and the files packages-removed and rules as well
+DOM0_PACKAGES="zenity parted gdisk e2fsprogs"
+CORE_PACKAGES="socat stterm fonts-terminus-otb kmod localepurge parted qubes-vm-dependencies netcat-openbsd openssh-client ca-certificates x11-utils dbus-user-session qubes-core-agent-passwordless-root"
 
 # dom0 changes:
 # installs $VN_BASE template if missing
@@ -38,17 +48,15 @@ else
 fi
 
 
-vm_configure ${VM_CORE} 'pvh' 1024 '' ''
+vm_configure ${VM_CORE} 'pvh' ${VM_CORE_MEMORY} '' ''
 
 message "CONFIGURING ${YELLOW}dom0"
 push_files "dom0"
-setup_permissions "${VM_CORE}"
-setup_permissions "${VM_XORG}"
-setup_permissions "${VM_KEYS}"
-add_permission "ConfirmServer" "${VM_KEYS}" "dom0" "allow"
-setup_permissions "${VM_DVM}" "xorg"
+add_rules rules
 
-[ -x /bin/zenity ] || sudo qubes-dom0-update -y --console --show-output zenity
+for PACKAGE in ${DOM0_PACKAGES} ; do
+    rpm --quiet -q "${PACKAGE}" || sudo qubes-dom0-update -y --console --show-output "${PACKAGE}"
+done
 dom0_command lq-xterm
 dom0_command lq-addkey
 
@@ -82,34 +90,12 @@ qvm-start --quiet --skip-if-running "${VM_CORE}"
 push_command "${VM_CORE}" "mount / -o rw,remount"
 
 message "FILTERING PACKAGES INSTALLED IN ${YELLOW}${VM_CORE}"
-install_packages ${VM_CORE} socat stterm fonts-terminus-otb kmod localepurge parted qubes-vm-dependencies \
-			     netcat-openbsd openssh-client ca-certificates x11-utils dbus-user-session \
-			     qubes-core-agent-passwordless-root
+install_packages ${VM_CORE} ${CORE_PACKAGES}
 
-push_command "${VM_CORE}" "apt-get -q -y remove apt-utils cpio cron haveged cron-daemon-common debconf-i18n dirmngr eatmydata gnupg gnupg-l10n gpg gpg-agent gpgconf gpgsm ifupdown iputils-ping less libassuan9:amd64 libbpf1:amd64 libcap2-bin libeatmydata1:amd64 libencode-locale-perl libfdisk1:amd64 libfile-basedir-perl libfile-desktopentry-perl libfile-mimeinfo-perl libgcrypt20:amd64 libgnutls30t64:amd64 libgpg-error0:amd64 libidn2-0:amd64 libipc-system-simple-perl libjansson4:amd64 libksba8:amd64 libldap2:amd64 libmnl0:amd64 libnftables1:amd64 libnftnl11:amd64 libnpth0t64:amd64 libp11-kit0:amd64 libsasl2-2:amd64 libsasl2-modules-db:amd64 libtasn1-6:amd64 libtext-iconv-perl:amd64 libtirpc-common libtirpc3t64:amd64 liburi-perl libutempter0:amd64 libxtables12:amd64 logrotate nano pinentry-curses tasksel tasksel-data vim-tiny xbitmaps"
+push_command "${VM_CORE}" "apt-get -q -y remove $(xargs < packages-removed)"
 
 install_packages ${VM_CORE} ${DEFAULT_EDITOR_PKG}
-# x11-xserver-utils depends on cpp, for xrdb only, and works without it. apt does nothing at all while a
-# dependency is missing, so an empty package that provides cpp takes its place.
-push_command "${VM_CORE}" "/bin/sh -e" <<'LQ_CPP'
-D="$(mktemp -d /root/liteqube-no-cpp.XXXXXX)"
-mkdir "${D}/DEBIAN"
-cat >"${D}/DEBIAN/control" <<'EOF'
-Package: liteqube-no-cpp
-Version: 1
-Architecture: all
-Maintainer: Liteqube <liteqube@localhost>
-Provides: cpp
-Conflicts: cpp
-Description: empty stand-in for the C preprocessor
- Satisfies the dependency of x11-xserver-utils without installing cpp.
-EOF
-chmod 0755 "${D}" "${D}/DEBIAN"
-dpkg-deb --root-owner-group --build "${D}" "${D}.deb" </dev/null
-apt-mark unhold cpp cpp-14 cpp-x86-64-linux-gnu cpp-14-x86-64-linux-gnu </dev/null || true
-apt-get -q -y install "${D}.deb" cpp- cpp-14- cpp-x86-64-linux-gnu- cpp-14-x86-64-linux-gnu- </dev/null
-rm -rf "${D}" "${D}.deb"
-LQ_CPP
+push_command "${VM_CORE}" "/bin/sh -e" < no-cpp.sh
 push_command "${VM_CORE}" "apt-get -q -y purge --autoremove dbus-x11"
 push_command "${VM_CORE}" "apt-get -q -y dist-upgrade"
 push_command "${VM_CORE}" "apt-get -q -y autoremove --purge"
@@ -126,32 +112,9 @@ message "STOPPING ${YELLOW}${VM_CORE}"
 qvm-shutdown --quiet --wait --force "${VM_CORE}"
 
 
-message "INSTALLING PARTED AND GDISK TOOLS IN ${YELLOW}dom0"
-[ -x /usr/sbin/parted ] || sudo qubes-dom0-update -y --console --show-output parted
-[ -x /usr/sbin/gdisk ] || sudo qubes-dom0-update -y --console --show-output gdisk
-[ -x /usr/sbin/e2fsck ] || sudo qubes-dom0-update -y --console --show-output e2fsprogs
-
-
-ROOT_PATH="$(vm_lvm_path "${VM_CORE}" root)"
-
-if [ x"${VM_CORE_CREATED}" = x"true" ] && [ -b "${ROOT_PATH}" ] ; then
+if [ x"${VM_CORE_CREATED}" = x"true" ] ; then
     vm_resize_private ${VM_CORE} ${PRIVATE_DISK_MB}
-    if [ x"${ROOT_DISK_MB}" != x"" ] && [ x"${ROOT_DISK_MB}" != x"0" ] ; then
-        message "RESIZING ROOT FILESYSTEM OF ${YELLOW}${VM_CORE}"
-        sudo kpartx -a "${ROOT_PATH}"
-        sudo e2fsck -fy "${ROOT_PATH}3"
-        sudo resize2fs "${ROOT_PATH}3" $(( ${ROOT_DISK_MB}-700 ))M
-        sudo kpartx -d "${ROOT_PATH}"
-        size_sect=$(( ((ROOT_DISK_MB - 300) * 1024 * 1024) / 512))
-        start=$(sudo sfdisk -d "${ROOT_PATH}"|tail -1|grep -oP 'start=\s*\K[0-9]+')
-        echo "$start,$size_sect"|sudo sfdisk --no-reread -N 3 "${ROOT_PATH}"
-        echo "y" | sudo lvresize -y -f "${ROOT_PATH}" -L ${ROOT_DISK_MB}M || true
-        sudo sgdisk -e "${ROOT_PATH}"
-        sudo kpartx -a "${ROOT_PATH}"
-        sudo e2fsck -fy "${ROOT_PATH}3"
-        sudo kpartx -d "${ROOT_PATH}"
-    fi
-
+    vm_resize_root ${VM_CORE} ${ROOT_DISK_MB}
 fi
 
 
@@ -173,7 +136,7 @@ else
     VM_DVM_CREATED="false"
 fi
 
-vm_configure ${VM_DVM} 'pvh' 512 '' ''
+vm_configure ${VM_DVM} 'pvh' ${VM_DVM_MEMORY} '' ''
 qvm-prefs --quiet "${VM_DVM}" template_for_dispvms True
 qvm-start --quiet --skip-if-running "${VM_DVM}" || true
 
@@ -193,7 +156,7 @@ else
     message "VM ${YELLOW}${VM_XORG}${PREFIX} ALREADY EXISTS"
 fi
 
-vm_configure ${VM_XORG} 'pvh' 512 '' ''
+vm_configure ${VM_XORG} 'pvh' ${VM_XORG_MEMORY} '' ''
 
 if ! vm_exists "${VM_KEYS}" ; then
     message "CREATING ${YELLOW}${VM_KEYS}"
@@ -205,7 +168,7 @@ else
 fi
 
 
-vm_configure ${VM_KEYS} 'pvh' 160 '' ''
+vm_configure ${VM_KEYS} 'pvh' ${VM_KEYS_MEMORY} '' ''
 qvm-start --quiet --skip-if-running "${VM_KEYS}"
 sleep 3
 push_command "${VM_KEYS}" "rm -rf /rw/QUARANTINE"
