@@ -6,7 +6,7 @@ QUBES="${VM_PRINT}"
 component_check()
 {
     for QUBE in $(setting QUBES_ALLOWED_TO_PRINT install.sh) ; do
-        vm_exists "${QUBE}" || note "There is no ${QUBE}, it is left out. See QUBES_ALLOWED_TO_PRINT in 8.Print/install.sh"
+        vm_exists "${QUBE}" || note "There is no ${QUBE}, it is left out. See QUBES_ALLOWED_TO_PRINT in ~/.config/liteqube.conf"
     done
     note "It stops once and waits for you, about printers.conf"
 }
