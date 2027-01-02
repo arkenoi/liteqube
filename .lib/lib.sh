@@ -410,6 +410,14 @@ install_packages()
     [ -z "${_PACKAGES_TO_INSTALL}" ] || qrexec-client -d "${_VM}" root:"apt -q -y install ${_PACKAGES_TO_INSTALL}"
 }
 
+# The packages that the files of folders $1... need: the line Depends in their "package", without packages of our own
+packages_of()
+{
+    for _PKO_FOLDER in "$@" ; do
+        sed -n 's/^Depends: //p' "${_PKO_FOLDER}/package" | tr -d ' ' | tr ',' '\n'
+    done | grep -v '^liteqube-'
+}
+
 add_permission()
 {
     _ADP_PERMISSION_NAME="${1}"

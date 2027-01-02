@@ -8,6 +8,17 @@
 '{{ '2' if text[6] == 's' else '0' }}{{ DIGITS[text[1:4]] }}{{ DIGITS[text[4:7]] }}{{ DIGITS[text[7:10]] }}'
 {%- endmacro %}
 
+{# packages("1.Base", ["default"]): the names of the packages that the files of these folders need, from the line
+   Depends in their "package", without packages of our own #}
+{% macro packages(part, folders) %}
+{% for folder in folders %}
+{% import_text 'liteqube/release/' ~ part ~ '/' ~ folder ~ '/package' as text %}
+{% for line in text.splitlines() if line.startswith('Depends: ') %}
+{{ line[9:].replace(',', ' ').split() | reject('match', 'liteqube-') | join(' ') }}
+{% endfor %}
+{% endfor %}
+{% endmacro %}
+
 {# files("1.Base", "debian-core"): what 1.Base/default has for debian-core. A file that you put into 1.Base/custom comes
    after them, and instead of one with the same name.
    folder: another folder of the part. once: files that are only created, and never changed afterwards #}

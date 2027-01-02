@@ -1,0 +1,4 @@
+# Rules in dom0 for fw-net, if it runs Linux. See the file "rules"
+Message $VM_FW_NET dom0 allow
+Error $VM_FW_NET dom0 allow
+SplitXorg $VM_FW_NET $VM_XORG allow
