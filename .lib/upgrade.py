@@ -463,11 +463,8 @@ def cmd_detect(state_path):
             det['modules'].append(module)
     det['notes'].append('%s is not upgraded here: run install-gui.sh in 1.Base afterwards, it also makes %s if '
                         'there is none' % (VM['GUI'], VM['GUI']))
-<<<<<<< HEAD
-=======
     if os.path.exists('/usr/local/bin/lq-tray'):
         det['notes'].append('The tray icons are not upgraded here: run install.sh in 10.Widgets afterwards')
->>>>>>> claude/gui-core-upgrade
 
     det['firewall'] = None
     for key in ('FW_NET', 'FW_TOR'):
