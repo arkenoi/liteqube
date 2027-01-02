@@ -22,7 +22,7 @@ jobs:
   install:
     name: All nine installers
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - name: Get bsdtar, and a proxy where a template expects Qubes' updates proxy

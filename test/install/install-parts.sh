@@ -73,6 +73,9 @@ RULES="$(grep PrintFile /etc/qubes/policy.d/40-config-liteqube.policy)"
 [[ "${RULES}" = *personal* && "${RULES}" != *work* ]] || stop "QUBES_ALLOWED_TO_PRINT was ignored: ${RULES}"
 echo "ok      only personal may print"
 
+echo "--- Upgrading an old installation"
+test/install/upgrade-parts.sh || FAILED=1
+
 echo "--- Uninstalling one part leaves the others complete"
 test/install/uninstall-parts.sh || FAILED=1
 exit "${FAILED:-0}"

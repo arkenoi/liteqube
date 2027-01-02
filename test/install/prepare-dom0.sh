@@ -21,6 +21,14 @@ for COMMAND in qvm-check qvm-clone qvm-create qvm-features qvm-ls qvm-pci qvm-po
 done
 PATH=/usr/bin
 
+# What upgrade.sh uses in dom0: a stand-in for the module qubesadmin, and the real qubes-policy-lint
+PYTHON="$(python3 -I -c 'import site; print(site.getsitepackages()[-1])')"
+mkdir -p "${PYTHON}"
+cp "/home/user/liteqube/${HERE#/liteqube/}/qubesadmin.py" "${PYTHON}/"
+mv /qrexec "${PYTHON}/qrexec"
+printf '#!/bin/sh\nexec python3 -I -m qrexec.tools.qubes_policy_lint "$@"\n' > /usr/bin/qubes-policy-lint
+chmod +x /usr/bin/qubes-policy-lint
+
 echo "Qubes release 4.3 (R4.3)" > /etc/qubes-release
 mkdir -p /qubes /etc/qubes/policy.d /etc/qubes-rpc/policy /var/lib/qubes/{appvms,vm-templates,vm-kernels} \
          /lib/systemd/user /etc/systemd/system /etc/xdg/autostart

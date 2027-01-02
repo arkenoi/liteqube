@@ -251,6 +251,11 @@ def read_bytes(path):
         return proc.stdout if proc.returncode == 0 else None
 
 
+def read_text(path):
+    data = read_bytes(path)
+    return None if data is None else data.decode(errors='replace')
+
+
 def file_sha(path):
     try:
         with open(path, 'rb') as handle:
@@ -1705,6 +1710,52 @@ fi
     return missing, notes
 
 
+def release_folders(entries):
+    """{folder: its Debian package} for the folders of this release that ENTRIES come from"""
+    folders = {}
+    for folder in sorted({'%s/%s' % (e['module'], e['payload']) for e in entries if e['target'] == 'debian-core'}):
+        about = read_text(os.path.join(RELEASE, folder, 'package'))
+        if about:
+            folders[folder] = re.search('^Package: (.*)$', about, re.M).group(1)
+    return folders
+
+
+def _debs_script(folders):
+    """Commands that put the packages made from FOLDERS into /tmp/liteqube-packages in debian-core"""
+    lines = ['rm -rf /tmp/liteqube-packages ; mkdir /tmp/liteqube-packages']
+    with tempfile.TemporaryDirectory() as directory:
+        subprocess.run([sys.executable, '-I', os.path.join(RELEASE, '.lib', 'make-packages.py'), release_version(),
+                        directory] + folders, stdout=subprocess.DEVNULL, check=True)
+        for name in sorted(os.listdir(directory)):
+            data = base64.b64encode(read_bytes(os.path.join(directory, name))).decode()
+            lines.append("base64 -d > /tmp/liteqube-packages/%s <<'LQ_DATA'\n%s\nLQ_DATA" % (shlex.quote(name), data))
+    return '\n'.join(lines) + '\n'
+
+
+def release_version():
+    return read_text(os.path.join(RELEASE, 'VERSION')).strip()
+
+
+def plan_liteqube_packages(entries, actions):
+    """The folders whose Debian packages are to be installed: those whose files the plan writes, and those whose
+    package isn't there in this version. Returns (folders, names to print, notes)."""
+    folders = release_folders(entries)
+    out = run_in_core("dpkg-query -W -f='${Package} ${Version} ${db:Status-Status}\\n' 'liteqube-*' 2>/dev/null || true\n")
+    installed = [line.split()[0] for line in out.splitlines() if line.endswith(' %s installed' % release_version())]
+    changed = release_folders(actions)
+    wanted = [folder for folder, package in folders.items() if folder in changed or package not in installed]
+    if not wanted:
+        return [], [], []
+    out = run_in_core(_debs_script(wanted) + """
+apt-get -s -q --no-remove --reinstall install /tmp/liteqube-packages/*.deb 2>&1 && echo sim=ok || true
+rm -r /tmp/liteqube-packages
+""")
+    if 'sim=ok' not in out.splitlines():
+        return [], [], ['Liteqube\'s files are written, but not as Debian packages, because apt refuses: '
+                        + ' / '.join(clean(line) for line in out.splitlines()[-3:])]
+    return wanted, re.findall('^Inst ([a-z0-9.+-]+)', out, re.M), []
+
+
 def cmd_plan(state_path, fetch=False):
     import qubesadmin
     state = load_state(state_path)
@@ -1812,6 +1863,7 @@ def cmd_plan(state_path, fetch=False):
         extras['og_user'] = False
         extra_notes = extras['notes'] + ['onion-grater is left as it is: its packages %s would not be installed '
                                          '(see the note on packages)' % ' '.join(extras['og_missing'])]
+    lq_folders, lq_packages, lq_notes = plan_liteqube_packages(entries, actions)
     policy = plan_policy(mods, {name: set(vm.tags) for name, vm in qubes.items()})
     post = [step for module in MODULES for step in mods.get(module, {}).get('post', [])]
     if policy['note']:
@@ -1829,9 +1881,10 @@ def cmd_plan(state_path, fetch=False):
         firewall_plan = {key: firewall[key] for key in ('installed_sha256', 'sha256', 'url')}
     state['plan'] = {
         'files': actions, 'skipped': skipped, 'kept': kept,
-        'notes': notes + extra_notes + pkg_notes + det['notes'],
+        'notes': notes + extra_notes + pkg_notes + lq_notes + det['notes'],
         'bins': bins, 'policy': policy, 'features': features, 'prefs': prefs,
-        'packages': packages, 'post': post, 'diff': diff_path, 'tor_kernel': tor_kernel,
+        'packages': packages, 'lq_folders': lq_folders, 'lq_packages': lq_packages, 'post': post,
+        'diff': diff_path, 'tor_kernel': tor_kernel,
         'tor_kernel_pending': kernel_pending, 'firewall_kernel': firewall_plan,
         'extras': {'p11kit': extras['p11kit'], 'og_user': extras['og_user'], 'pending': extras['pending']},
     }
@@ -1918,6 +1971,9 @@ def print_plan(plan):
             print('  ' + change)
     if plan['packages']:
         print('packages to install in debian-core: ' + ' '.join(plan['packages']))
+    if plan['lq_packages']:
+        print('then the same files as Debian packages, so that debian-core knows whose they are, with what they need: '
+              + ' '.join(plan['lq_packages']))
     extras = plan.get('extras') or {}
     if extras.get('p11kit'):
         build = extras['p11kit']
@@ -2100,6 +2156,15 @@ def cmd_apply(state_path):
         if extras.get('p11kit') or extras.get('og_user'):
             step = 'unpacking and adding what the installers download, in debian-core'
             run_in_core(_extras_script(extras), stream=True)
+        if plan['lq_folders']:
+            # The files are there already, so this makes them known to dpkg. Settings that the plan keeps stay (confold);
+            # dpkg puts the release's version beside them, which must not get into the qubes
+            step = "installing Liteqube's packages in debian-core"
+            run_in_core('export DEBIAN_FRONTEND=noninteractive\n' + _debs_script(plan['lq_folders']) +
+                        'apt-get -q -y --no-remove --reinstall -o Dpkg::Options::=--force-confdef '
+                        '-o Dpkg::Options::=--force-confold install /tmp/liteqube-packages/*.deb\n'
+                        'rm -r /tmp/liteqube-packages\n'
+                        "find /etc/protect -name '*.dpkg-dist' -delete\n", stream=True)
         step = 'post-install steps in debian-core'
         script = ''.join('if [ -x "$R%s" ] ; then "$R%s" ; fi\n' % (p, p) for p in plan['post'])
         script += 'if [ -x "$R/root/post-install.sh" ] ; then "$R/root/post-install.sh" ; fi\n'

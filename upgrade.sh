@@ -42,6 +42,8 @@
 #   - replaces the firewall unikernel's image (kernel mirage-firewall) in the
 #     same way, with the build MIRAGE_SHA256 in 2.Network/install.sh pins. It
 #     never restarts a firewall: you do, or you reboot;
+#   - installs the same files as Debian packages (liteqube-base and so on), so
+#     that debian-core knows which files are Liteqube's;
 #   - installs packages the module needs that are missing in debian-core,
 #     only if apt can do so without removing anything;
 #   - adds Liteqube's policy rules for services no policy line anywhere can

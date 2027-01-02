@@ -98,6 +98,7 @@ How files are chosen. The upgrade compares what is installed now with the new re
  - Installation data is never written: checksums of your secrets, mail accounts, the policy stub.
 
 What else the upgrade changes:
+ - **Liteqube's own packages:** the files in `debian-core` become Debian packages (`liteqube-base`, `liteqube-network` and so on, one for each component), so that Debian knows which files are Liteqube's. They hold the same files that the plan shows. The plan names them, with any package they need.
  - **Packages:** the ones a component needs that are missing in `debian-core`, installed only if apt can do it without removing any package. Changed configuration files keep your version.
  - **Policy:** only `/etc/qubes/policy.d/40-config-liteqube.policy`. A Liteqube rule is added only when no policy line anywhere can decide its service yet: rules in any policy file or in files they include, and `!include-service` lines, all count. A rule for every service (`*`) counts when it can be about the same qube, so Fata Morgana's rules for its own qubes don't. So nothing you restricted elsewhere is overridden, and the upgrade ends with a list of the rules it did not add, for you to add by hand. Known-bad rules from older releases and duplicates that can never match are removed. A rule whose action you changed is kept and listed. The file is replaced only if `qubes-policy-lint` accepts it.
  - **Features:** `servicevm` and `expert-mode` on Liteqube's qubes.
