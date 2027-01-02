@@ -1467,7 +1467,7 @@ def manifest(det):
         if det['vpn_ssh']:
             m['payload'].append('default.ssh')
             m['packages'] += ['redsocks', 'dnscrypt-proxy']
-            m['rules'] += _setup_permissions(VM['VPN'], 'xorg', 'ssh')
+            m['rules'] += _setup_permissions(VM['VPN'], 'xorg', 'ssh', 'serverkey')
         if det['vpn_ovpn']:
             m['payload'].append('default.ovpn')
             m['packages'] += ['openvpn']
