@@ -426,6 +426,18 @@ Since version 78, Thunderbird uses built-in PGP implementation that does not wor
 8. In Account Settings->End-To-End Encryption set your default encrypt/sign settings
 9. Restart Thunderbird and send a test email to check your new setup.
 
+### Where things are written down
+For those who change Liteqube. Each of these has one place, and the installers read it from there, so please don't write it into a script again:
+
+| What | Where |
+|---|---|
+| settings, memory of the qubes, packages to install | the top of the part's `install.sh`; what several parts need is in `.lib/lib.sh` |
+| a user's own settings | `~/.config/liteqube.conf` in dom0 |
+| files for dom0 and the qubes, with their owners and modes | the part's `default*` folders, and the list `permissions` in each |
+| packages that debian-core doesn't need | `1.Base/packages-removed` |
+| policy rules in dom0 | `1.Base/rules`; the other parts still have theirs in `install.sh` |
+| the qubes of a part, and the parts it needs | the part's `component` |
+
 ### Further development
 Before 1.0 release
  - tray applet providing user-friendly access to liteqube functionality (network status at least, probably sound)
