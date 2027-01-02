@@ -1,0 +1,25 @@
+# Only for the branch claude/trial-gui-upgrade, never for main
+name: Trial
+on:
+  push:
+    branches: [claude/trial-gui-upgrade]
+permissions:
+  contents: read
+jobs:
+  trial:
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [again]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - run: |
+          sudo apt-get -q update
+          sudo apt-get -q -y install libarchive-tools tinyproxy
+          printf 'Port 8082\nListen 127.0.0.1\nMaxClients 100\n' | sudo tee /etc/tinyproxy/tinyproxy.conf
+          sudo systemctl restart tinyproxy
+      - if: matrix.what == 'again'
+        run: bash .github/trial-again.sh
