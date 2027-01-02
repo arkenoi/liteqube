@@ -132,7 +132,7 @@ quarantine(){
     fi
 }
 
-# Is this file an old version of ours? When an update replaces a file in template.*, it adds the
+# Is this file an old version of ours? When an update replaces or deletes a file in template.*, it adds the
 # SHA256 of the version before to the file "replaced"
 replaced_by_update(){
     [ -f "${1}" ] && [ ! -L "${1}" ] && [ -f "${BASEDIR}/replaced" ] || return 1
@@ -361,7 +361,13 @@ for FILE in ${FILES} ; do
         done
 
         # Anything else
-        check "${ALLOW_ROGUE}" || quarantine "${MOUNTPOINT}/${FILE}"
+        check "${ALLOW_ROGUE}" && continue
+        # A file that an update took out of template.*
+        if replaced_by_update "${MOUNTPOINT}/${FILE}" && rm -f "${MOUNTPOINT}/${FILE}" ; then
+            echo "Deleted ${MOUNTPOINT}/${FILE}, which is from an older release"
+        else
+            quarantine "${MOUNTPOINT}/${FILE}"
+        fi
     fi
 
 done

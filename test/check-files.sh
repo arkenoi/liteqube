@@ -63,6 +63,11 @@ for LIST in */*/permissions ; do
     done
 done
 
+# The package of a folder deletes what its list "removed" names
+for FILE in $(cat */default*/removed) ; do
+    ! grep -q "$(printf '\t')\./debian-core${FILE}\$" */default*/permissions || fail "${FILE} is installed and in a list named removed"
+done
+
 # ---- 3. example settings -----------------------------------------------------
 
 # liteqube.conf.example has to show the values that the installers really use

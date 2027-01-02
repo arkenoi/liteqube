@@ -1,11 +1,13 @@
 #!/usr/bin/python3
 """Make Debian packages for debian-core: .lib/make-packages.py VERSION DIRECTORY [FOLDER...]
 
-Without a FOLDER: all of them. Each default* folder with a file named "package" becomes one package. That file says what the package is called and
-needs. The files, their owners and modes come from "permissions", the list that the installers use too.
+Without a FOLDER: all of them. Each default* folder with a file named "package" becomes one package. That file says
+what the package is called and needs. The files, their owners and modes come from "permissions", the list that the
+installers use too.
 
 A package replaces Liteqube's programs at each update. Your settings it leaves alone if you changed them (Debian calls
 such files conffiles). Files named under Left-Out are not in the package: only the installer writes them.
+The file "removed", if there is one, names files that older releases had: the package deletes them.
 
 The same files and the same version give the same package, byte for byte, on any computer.
 """
@@ -14,6 +16,17 @@ import io
 import os
 import sys
 import tarfile
+
+# dpkg runs this before it replaces the files. Qubes have copies of the files in template.*: by this list,
+# vm-boot-protect.sh tells an old version in a qube from a file that somebody changed there
+PREINST = """#!/bin/sh
+[ -d /etc/protect ] || exit 0
+for FILE in %s ; do
+    [ ! -f "$FILE" ] || sha256sum < "$FILE" | cut -d" " -f1 >> /etc/protect/replaced
+done
+[ ! -f /etc/protect/replaced ] || sort -u -o /etc/protect/replaced /etc/protect/replaced
+rm -f %s
+"""
 
 
 def read_package(path):
@@ -103,15 +116,19 @@ def make_tar(files):
     return data.getvalue()
 
 
-def make_deb(path, control, files):
+def make_deb(path, control, files, removed):
     """A .deb is an "ar" archive of three files: the format's version, the description, and the files to install"""
     texts = {'/control': control}
     settings = [name for name, (entry, _) in sorted(files.items()) if entry.isreg() and is_setting(name, entry.mode)]
     if settings:
         texts['/conffiles'] = '\n'.join(settings) + '\n'
+    copied = [name for name in sorted([*files, *removed]) if name.startswith('/etc/protect/template.')
+              and (name in removed or files[name][0].isreg())]
+    if copied or removed:
+        texts['/preinst'] = PREINST % (' '.join(copied), ' '.join(removed))
     about = {}
     for name, text in texts.items():
-        entry = tar_entry(name, tarfile.REGTYPE, 0o644)
+        entry = tar_entry(name, tarfile.REGTYPE, 0o755 if name == '/preinst' else 0o644)
         entry.size = len(text.encode())
         about[name] = (entry, text.encode())
     with open(path, 'wb') as deb:
@@ -131,11 +148,15 @@ def main():
     for folder in sys.argv[3:] or sorted(map(os.path.dirname, glob.glob('[0-9]*/default*/package'))):
         fields = read_package(folder + '/package')
         files = read_files(folder, fields.pop('Template', 'debian-core'), fields.pop('Left-Out', '').split())
+        removed = []
+        if os.path.exists(folder + '/removed'):
+            with open(folder + '/removed') as file:
+                removed = file.read().split()
         fields.update({'Version': version, 'Architecture': 'all', 'Section': 'admin', 'Priority': 'optional',
                        'Maintainer': 'Liteqube <https://github.com/arkenoi/liteqube>'})
         control = ''.join('%s: %s\n' % field for field in fields.items())
         name = '%s_%s_all.deb' % (fields['Package'], version)
-        make_deb(os.path.join(directory, name), control, files)
+        make_deb(os.path.join(directory, name), control, files, removed)
         print('%s  from %s' % (name, folder))
 
 

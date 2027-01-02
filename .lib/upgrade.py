@@ -1720,6 +1720,11 @@ def release_folders(entries):
     return folders
 
 
+def removed_files(folders):
+    """Files of older releases that the packages of FOLDERS delete: those in the files "removed" """
+    return [path for folder in folders for path in (read_text(os.path.join(RELEASE, folder, 'removed')) or '').split()]
+
+
 def _debs_script(folders):
     """Commands that put the packages made from FOLDERS into /tmp/liteqube-packages in debian-core"""
     lines = ['rm -rf /tmp/liteqube-packages ; mkdir /tmp/liteqube-packages']
@@ -1738,22 +1743,24 @@ def release_version():
 
 def plan_liteqube_packages(entries, actions):
     """The folders whose Debian packages are to be installed: those whose files the plan writes, and those whose
-    package isn't there in this version. Returns (folders, names to print, notes)."""
+    package isn't there in this version. Returns (folders, names to print, files they delete, notes)."""
     folders = release_folders(entries)
+    there = [path for path, state in core_states(removed_files(folders)).items() if state[0] != 'missing']
     out = run_in_core("dpkg-query -W -f='${Package} ${Version} ${db:Status-Status}\\n' 'liteqube-*' 2>/dev/null || true\n")
     installed = [line.split()[0] for line in out.splitlines() if line.endswith(' %s installed' % release_version())]
     changed = release_folders(actions)
-    wanted = [folder for folder, package in folders.items() if folder in changed or package not in installed]
+    wanted = [folder for folder, package in folders.items()
+              if folder in changed or package not in installed or set(removed_files([folder])) & set(there)]
     if not wanted:
-        return [], [], []
+        return [], [], [], []
     out = run_in_core(_debs_script(wanted) + """
 apt-get -s -q --no-remove --reinstall install /tmp/liteqube-packages/*.deb 2>&1 && echo sim=ok || true
 rm -r /tmp/liteqube-packages
 """)
     if 'sim=ok' not in out.splitlines():
-        return [], [], ['Liteqube\'s files are written, but not as Debian packages, because apt refuses: '
+        return [], [], [], ['Liteqube\'s files are written, but not as Debian packages, because apt refuses: '
                         + ' / '.join(clean(line) for line in out.splitlines()[-3:])]
-    return wanted, re.findall('^Inst ([a-z0-9.+-]+)', out, re.M), []
+    return wanted, re.findall('^Inst ([a-z0-9.+-]+)', out, re.M), there, []
 
 
 def cmd_plan(state_path, fetch=False):
@@ -1863,7 +1870,7 @@ def cmd_plan(state_path, fetch=False):
         extras['og_user'] = False
         extra_notes = extras['notes'] + ['onion-grater is left as it is: its packages %s would not be installed '
                                          '(see the note on packages)' % ' '.join(extras['og_missing'])]
-    lq_folders, lq_packages, lq_notes = plan_liteqube_packages(entries, actions)
+    lq_folders, lq_packages, lq_removed, lq_notes = plan_liteqube_packages(entries, actions)
     policy = plan_policy(mods, {name: set(vm.tags) for name, vm in qubes.items()})
     post = [step for module in MODULES for step in mods.get(module, {}).get('post', [])]
     if policy['note']:
@@ -1883,8 +1890,8 @@ def cmd_plan(state_path, fetch=False):
         'files': actions, 'skipped': skipped, 'kept': kept,
         'notes': notes + extra_notes + pkg_notes + lq_notes + det['notes'],
         'bins': bins, 'policy': policy, 'features': features, 'prefs': prefs,
-        'packages': packages, 'lq_folders': lq_folders, 'lq_packages': lq_packages, 'post': post,
-        'diff': diff_path, 'tor_kernel': tor_kernel,
+        'packages': packages, 'lq_folders': lq_folders, 'lq_packages': lq_packages, 'lq_removed': lq_removed,
+        'post': post, 'diff': diff_path, 'tor_kernel': tor_kernel,
         'tor_kernel_pending': kernel_pending, 'firewall_kernel': firewall_plan,
         'extras': {'p11kit': extras['p11kit'], 'og_user': extras['og_user'], 'pending': extras['pending']},
     }
@@ -1974,6 +1981,8 @@ def print_plan(plan):
     if plan['lq_packages']:
         print('then the same files as Debian packages, so that debian-core knows whose they are, with what they need: '
               + ' '.join(plan['lq_packages']))
+    for path in plan['lq_removed']:
+        print('  they delete %s, which is from an older release' % path)
     extras = plan.get('extras') or {}
     if extras.get('p11kit'):
         build = extras['p11kit']
