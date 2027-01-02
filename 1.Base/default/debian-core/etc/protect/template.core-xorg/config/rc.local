@@ -1,5 +1,0 @@
-#!/bin/sh
-
-/bin/systemctl start qubes-gui-agent
-
-/bin/systemctl start liteqube-shutdown-inactive

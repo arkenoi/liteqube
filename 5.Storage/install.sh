@@ -16,7 +16,6 @@ set -e
 
 vm_fail_if_missing "${VM_CORE}"
 vm_fail_if_missing "${VM_DVM}"
-vm_fail_if_missing "${VM_XORG}"
 vm_fail_if_missing "${VM_KEYS}"
 
 qvm-shutdown --force --wait ${VM_CORE}
@@ -34,7 +33,7 @@ done
 
 message "CONFIGURING ${YELLOW}dom0"
 [ -x /bin/dialog ] || sudo qubes-dom0-update --console --show-output -y dialog
-setup_permissions "${VM_DECRYPT}" xorg password
+setup_permissions "${VM_DECRYPT}" password
 add_permission "SignalStorage" "${VM_DECRYPT}" "dom0" "allow"
 dom0_command lq-storage
 
@@ -68,7 +67,7 @@ if [ x"${ISCSI_VM}" = x"True" ] ; then
 
 
     message "CONFIGURING ${YELLOW}dom0"
-    setup_permissions "${VM_ISCSI}" xorg file
+    setup_permissions "${VM_ISCSI}" file
     add_permission "SignalStorage" "${VM_ISCSI}" "dom0" "allow"
 
     message "CONFIGURING ISCSI SERVICE IN ${YELLOW}${VM_ISCSI}"

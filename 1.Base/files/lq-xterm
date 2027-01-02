@@ -11,7 +11,7 @@ fi
 VM="${1}"
 COMMAND="${2}"
 
-# An installation without gui-core (see install-gui.sh in 1.Base) still has the terminal in VM itself
+# An older installation, until install-gui.sh in 1.Base has run: the terminal is in VM itself
 if ! qvm-check --quiet gui-dvm 2>/dev/null ; then
     nohup qvm-run --quiet --autostart --no-gui --user root --no-shell "${VM}" /etc/qubes-rpc/liteqube.Xterm "${COMMAND}" >/dev/null 2>&1 &
     exit 0

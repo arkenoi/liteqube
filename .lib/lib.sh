@@ -413,8 +413,6 @@ setup_permissions()
     add_permission "Error" "${_SOURCE_VM}" "dom0" "allow"
     for _PERMISSION in $@; do
         case "${_PERMISSION}" in
-            xorg)
-                add_permission "SplitXorg" "${_SOURCE_VM}" "${VM_XORG}" "allow" ;;
             file)
                 add_permission "SplitFile" "${_SOURCE_VM}" "${VM_KEYS}" "allow" ;;
             password)

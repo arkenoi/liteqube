@@ -64,7 +64,7 @@ Here is how this level of efficiency is achieved:
  - Minimised Debian template is used to run the service qubes, spinned off from debian-13-minimal. It does not have a single package installed that's not required for the setup to work. Base system takes around 800Mb of disk space, it then goes up as additional services (e.g. tor, network-manager) are installed.
  - Most services run in disposable qubes ensuring these qubes are completely stateless. Notable exceptions are tor qube that needs to update guard nodes, and mail-receiving qube that needs to keep what's received in case power fails, Qubes OS crashes, or any other disaster occurs.
  - To initialise disposable qubes based on single template, a qube templating & boot-time check mechanism is used, inspired by vm-boot-protect project.
- - Qubes that don't need xorg for operation (most of them, really) run headless. A custom split-xorg setup is used in case you need an emergency shell.
+ - Qubes that don't need xorg for operation (most of them, really) run headless. Their terminals open in a disposable qube.
  - Valuable stuff (files, passwords, ssh and gpg keys) are stored in a separate offline qube that provides key material to qubes that need it.
  - Existing Qubes install (both dom0 and user qubes) remains untouched. Liteqube will install a few packages to dom0 (if not installed already): qubes-template-debian-13-minimal, parted and gdisk, zenity and dialog, . The first three can be removed after the installation completes. Some rpc scripts and policies will be installed into `/etc/qubes-rpc`, all named `liteqube.xxx` so auditing them is easy. Some optional but helpful scripts will be put into `~/bin` folder with `lq-xxx` naming pattern.
 
@@ -131,9 +131,9 @@ The foundation of Liteqube is debian-core qube. All service qubes are based on t
 
 Liteqube uses custom qube templating service called 'liteqube-vm-template', it is heavily inspired by [vm-boot-protect](https://github.com/tasket/Qubes-VM-hardening). This service recreates specified qube configuration early at boot stage, as described in `/etc/protect` folder, and also quarantines (to `/rw/QUARANTINE`) or deletes any files not fitting the described configuration. In case of quarantine you will see a 'Files quarantined' notification during qube start. A file that only `upgrade.sh` has replaced is not reported: the qube gets the new version without a quarantine.
 
-Most qubes based on debian-core run headless. `lq-xterm` in dom0 opens a root terminal in any of them: the shell runs in that qube (liteqube.Shell), the window in a disposable qube based on gui-core (liteqube.Terminal), and dom0 connects the two. When one ends, so does the other. Each terminal has a disposable of its own, so it takes some seconds to open; `TERMINALS_READY="1"` in `~/.config/liteqube.conf` keeps one started for the next terminal. After you change the size of the window, the shell uses it from its next prompt on. Text that you select can be copied to other qubes with Ctrl+Shift+C. core-xorg and split-xorg, which did this before, are still installed.
+Most qubes based on debian-core run headless. `lq-xterm` in dom0 opens a root terminal in any of them: the shell runs in that qube (liteqube.Shell), the window in a disposable qube based on gui-core (liteqube.Terminal), and dom0 connects the two. When one ends, so does the other. Each terminal has a disposable of its own, so it takes some seconds to open; `TERMINALS_READY="1"` in `~/.config/liteqube.conf` keeps one started for the next terminal. After you change the size of the window, the shell uses it from its next prompt on. Text that you select can be copied to other qubes with Ctrl+Shift+C.
 
-`upgrade.sh` doesn't touch gui-core. Run `./install-gui.sh` in 1.Base after it: this brings the files in gui-core up to date, or makes gui-core if the installation is from before it. Until then `lq-xterm` works as before. The same goes for the tray icons: `install.sh` in 10.Widgets may be run again, and keeps your settings.
+`upgrade.sh` doesn't touch gui-core. Run `./install-gui.sh` in 1.Base after it: this brings the files in gui-core up to date, or makes gui-core, and removes core-xorg, if the installation is from before it. Until then `lq-xterm` works as before. The same goes for the tray icons: `install.sh` in 10.Widgets may be run again, and keeps your settings.
 
 To support creation of disposable qubes, a template qube called core-dvm is created. It has no function and if run it will remove any files from its private storage (therefore ensuring a blank starting point) and then immediately shut down.
 
@@ -323,8 +323,6 @@ Here are some details on the underlying setup in case you want to do some custom
 **xorg**
 
 liteqube.Shell is the inner end of a terminal and liteqube.Terminal its window. dom0 calls both (`lq-xterm`); no policy rule allows them to another qube.
-
-liteqube.SplitXorg simply exposes xorg socket on the traget qube (core-xorg) via qubes rpc connection.
 
 **Network**
 
