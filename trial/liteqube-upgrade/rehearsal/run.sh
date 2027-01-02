@@ -12,8 +12,8 @@ git -C "${WORK}/liteqube" checkout -q "${COMMIT}"
 git clone -q --depth 1 https://github.com/arkenoi/fata-morgana "${WORK}/fata-morgana"
 git clone -q --depth 1 -b release4.3 https://github.com/QubesOS/qubes-core-qrexec "${WORK}/qrexec"
 # not all parts: each one costs disk space and time
-PARTS="1.Base 2.Network 3.USB 4.VPN 7.Audio"
-[ "$1" != 098 ] || PARTS="1.Base 2.Network 3.USB"      # from-098.sh installs 0.98's 7.Audio
+PARTS="base network usb vpn audio"
+[ "$1" != 098 ] || PARTS="base network usb"      # from-098.sh installs 0.98's 7.Audio
 "${WORK}/liteqube/test/install/run.sh" ${PARTS}
 
 mkdir "${WORK}/rig"
