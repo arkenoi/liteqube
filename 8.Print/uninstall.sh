@@ -18,7 +18,11 @@ fi
 message "CLEANUP ${YELLOW}${VM_GUI}"
 push_command "${VM_GUI}" "rm -rf /etc/protect/template.${VM_PRINT} 2>/dev/null 1>&2"
 # whiptail, qubes-usb-proxy and qubes-core-agent-networking stay: other qubes based on gui-core may use them
+<<<<<<< HEAD
 purge_packages "${VM_GUI}" cups ${PDF_PREVIEW} ${PRINTER_DRIVERS}
+=======
+purge_packages "${VM_GUI}" cups zathura ${PDF_PREVIEW} ${PRINTER_DRIVERS}
+>>>>>>> claude/gui-core-print
 qvm-shutdown --quiet --wait --force "${VM_GUI}" 2>/dev/null
 
 message "CLEANUP ${YELLOW}dom0"

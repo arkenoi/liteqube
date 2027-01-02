@@ -47,7 +47,11 @@ if vm_before_gui "${VM_PRINT}" ; then
     push_command "${VM_CORE}" "cd /etc/cups && tar c ppd \$(ls printers.conf 2>/dev/null)" | push_command "${VM_GUI}" "tar x -C /etc/cups"
     qvm-prefs --quiet --set "${VM_PRINT}" template "${VM_GUI_DVM}"
     push_command "${VM_CORE}" "rm -rf /etc/protect/template.${VM_PRINT} /lib/systemd/system/liteqube-print-monitor.service"
+<<<<<<< HEAD
     purge_packages "${VM_CORE}" cups ${PDF_PREVIEW} ${PRINTER_DRIVERS}
+=======
+    purge_packages "${VM_CORE}" cups zathura ${PDF_PREVIEW} ${PRINTER_DRIVERS}
+>>>>>>> claude/gui-core-print
     vm_shutdown "${VM_CORE}"
 fi
 
