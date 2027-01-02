@@ -28,6 +28,14 @@
 {% endfor %}
 {% endfor %}
 {% for path, entry in entries.items() %}
+{% if entry.kind == 'l' %}
+{# file.symlink can replace a file, but not a directory #}
+no directory {{ path }}:
+  file.absent:
+    - name: {{ path }}
+    - onlyif: test -d {{ path }} -a ! -L {{ path }}
+{% endif %}
+
 {{ path }}:
 {% if entry.kind == 'd' %}
   file.directory:
@@ -41,6 +49,7 @@
     - source: {{ entry.source }}
     - mode: {{ entry.mode }}
     - replace: {{ path not in once }}
+    - follow_symlinks: False
 {% endif %}
     - user: {{ entry.user }}
     - group: {{ entry.group }}
