@@ -1,0 +1,58 @@
+#!/bin/sh
+
+# Connect to a WiFi network that is not saved here. It is forgotten when core-net restarts.
+# Three lines come on stdin, where other programs can't see them:
+#
+#   NAME       in hexadecimal digits, as liteqube.WifiList gives it
+#   SECURITY   open, wpa-psk (WPA2) or sae (WPA3)
+#   PASSWORD   empty for an open network
+
+[ "$(id -u)" -eq 0 ] || exec sudo "${0}" "${1}"
+
+read -r NAME
+read -r SECURITY
+IFS= read -r PASSWORD
+
+# The name goes into a file that NetworkManager reads line by line, so take nothing that isn't hexadecimal
+case "${NAME}" in
+    ""|*[!0-9a-f]*) exit 1 ;;
+esac
+[ "${#NAME}" -le 64 ] && [ $(( ${#NAME} % 2 )) -eq 0 ] || exit 1
+case "${SECURITY}" in
+    open) ;;
+    wpa-psk|sae) [ "${#PASSWORD}" -ge 8 ] && [ "${#PASSWORD}" -le 63 ] || exit 1 ;;
+    *) exit 1 ;;
+esac
+
+# "486f" is "0x48 0x6f" here, and printf repeats its format for each byte
+BYTES="$(echo "${NAME}" | sed 's/../0x& /g')"
+# The same name for NetworkManager, byte by byte: "72;111;"
+SSID="$(printf '%d;' ${BYTES})"
+# And to read in nmtui and in the status messages: no control characters, "\" doubled
+TITLE="$(printf '%b' "$(printf '\\0%03o' ${BYTES})" | tr -d '\000-\037\177' | sed 's/\\/\\\\/g')"
+printf '%s' "${TITLE}" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1 || TITLE="${NAME}"
+
+UUID="$(cat /proc/sys/kernel/random/uuid)"
+FILE="/run/NetworkManager/system-connections/${UUID}.nmconnection"
+umask 077
+mkdir -p "$(dirname "${FILE}")"
+{
+    echo "[connection]"
+    printf 'id=%s\n' "${TITLE:-WiFi}"
+    echo "uuid=${UUID}"
+    echo "type=wifi"
+    echo "[wifi]"
+    echo "ssid=${SSID}"
+    if [ x"${SECURITY}" != x"open" ] ; then
+        echo "[wifi-security]"
+        echo "key-mgmt=${SECURITY}"
+        # in this file "\" is written "\\", and a space at either end only counts as "\s"
+        printf 'psk=%s\n' "$(printf '%s' "${PASSWORD}" | sed 's/\\/\\\\/g; s/ /\\s/g')"
+    fi
+} > "${FILE}"
+
+nmcli connection load "${FILE}" >/dev/null && nmcli --wait 40 connection up uuid "${UUID}" >/dev/null && exit 0
+
+# Most likely a wrong password. Don't try it again and again.
+nmcli connection delete uuid "${UUID}" >/dev/null 2>&1 || rm -f "${FILE}"
+exit 1

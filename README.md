@@ -274,7 +274,7 @@ Liteqube mail support also includes a replacement for split-gpg pre-configured t
 ### Widgets
 Tray icons for WiFi, Tor, VPN and sound, in dom0's panel. An icon is grey until its qube has answered, and has a line across when it is not connected or switched off. Where both core-tor and core-tor-u exist, Tor's icon shows the one with the better connection. The WiFi icon shows the signal strength, Tor's fills up while it connects.
 
-Rest the pointer on an icon to see the state. Click it for what can be done: choose among the saved WiFi networks, switch WiFi off, connect the WireGuard unikernel, set the volume. The mouse wheel over the sound icon changes the volume, the middle button mutes. Escape, a second click or a click elsewhere closes the menu. The menus have the font of dom0's desktop; if you change that one, run `install.sh` in `10.Widgets` again. The colours in `lq-tray.conf` are for a light panel.
+Rest the pointer on an icon to see the state. Click it for what can be done: choose a WiFi network, switch WiFi off, connect the WireGuard unikernel, set the volume. For a new network, dom0 asks for the password in a window of its own. That window shows "?" for everything in the network's name that is not a plain letter or digit, because anybody nearby can choose a name. The mouse wheel over the sound icon changes the volume, the middle button mutes. Escape, a second click or a click elsewhere closes the menu. The menus have the font of dom0's desktop; if you change that one, run `install.sh` in `10.Widgets` again. The colours in `lq-tray.conf` are for a light panel.
 
 The program is `lq-tray`. It gets the same liteqube.Signal* calls that the dom0 notifications come from. Its source is in `10.Widgets/lq-tray`, and `src/main.rs` begins with a guide to it. It depends on two libraries: x11rb for the X server and ab_glyph for the letters. `install.sh` downloads the program and checks that it is the file that `lq-tray.sha256` names; `lq-tray/build.sh` builds the same file on any computer. The settings are in `/etc/liteqube/lq-tray.conf` in dom0.
 
@@ -340,11 +340,13 @@ Within this service, several status updates are signaled to dom0 via liteqube.Si
 
 Now dom0 handler is a simple notification, but it could be used to make a meter widget in the future.
 
-These three are what the tray icons (10.Widgets) call:
+These are what the tray icons (10.Widgets) call:
 
 - liteqube.WifiSetState+off, +on: switch WiFi off or on in core-net
 - liteqube.WifiList: the networks in reach, one per line: name in hexadecimal digits, signal, security, UUID of the saved connection or "-", and whether it is in use
 - liteqube.WifiConnect+UUID: connect to a saved network
+- liteqube.WifiAdd: connect to a new network. Name, security and password come on stdin, a line each. core-net forgets it when it restarts
+- liteqube.WifiNew, in dom0: ask for the password of a new network and call liteqube.WifiAdd with it. Name and security come on stdin
 
 tor status
 liteqube.SignalTor to dom0
