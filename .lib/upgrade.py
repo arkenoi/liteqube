@@ -84,7 +84,6 @@ import subprocess
 import sys
 import tempfile
 import threading
-import time
 
 RELEASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 POLICY_FILE = os.environ.get('LQ_POLICYFILE', '/etc/qubes/policy.d/40-config-liteqube.policy')
@@ -246,11 +245,6 @@ def read_bytes(path):
     except PermissionError:
         proc = subprocess.run(['sudo', 'cat', '--', path], stdout=subprocess.PIPE)
         return proc.stdout if proc.returncode == 0 else None
-
-
-def read_text(path):
-    data = read_bytes(path)
-    return None if data is None else data.decode(errors='replace')
 
 
 def file_sha(path):
