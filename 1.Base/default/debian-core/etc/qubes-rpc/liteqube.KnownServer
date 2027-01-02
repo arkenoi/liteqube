@@ -1,0 +1,47 @@
+#!/bin/sh
+
+# Has the user confirmed the key of this server? A qube asks core-keys this before it connects to a server outside.
+#
+# The argument is the type of the server, ssh or rdp. On standard input are two lines: the server, and the fingerprints
+# of the keys that it shows. The answer is the fingerprint that the qube may accept, or "no", or nothing if nobody could
+# be asked.
+#
+# The confirmed servers are in KNOWN_SERVERS, one in a line: <type> <server> <fingerprint>
+# The calling qube can't change this list. A server gets into it only when the user says yes in dom0.
+
+KNOWN_SERVERS="/home/user/known-servers"
+
+case "${1}" in
+    ssh|rdp) TYPE="${1}" ;;
+    *) exit 1 ;;
+esac
+
+# core-keys switches itself off after a while, but not while the user is thinking
+( while /usr/bin/sudo /sbin/shutdown -c ; do sleep 30 ; done ) >/dev/null 2>&1 &
+trap "kill ${!} ; /usr/bin/sudo /sbin/shutdown +2 1>/dev/null 2>&1" EXIT
+
+# The input comes from another qube: only the characters of server names and fingerprints are let through
+INPUT="$(head -c 1000 | tr -cd 'A-Za-z0-9 .,:/+_\n-')"
+SERVER="$(echo "${INPUT}" | sed -n 1p | tr -d ' /+')"
+SEEN="$(echo "${INPUT}" | sed -n 2p)"
+[ -n "${SERVER}" ] && [ -n "${SEEN}" ] || exit 1
+
+KNOWN="$(awk -v type="${TYPE}" -v server="${SERVER}" '$1 == type && $2 == server { print $3 }' "${KNOWN_SERVERS}" 2>/dev/null)"
+for FINGERPRINT in ${SEEN} ; do
+    if echo "${KNOWN}" | grep -qxF -- "${FINGERPRINT}" ; then
+        echo "${FINGERPRINT}"
+        exit 0
+    fi
+done
+
+# dom0 shows a window: a question if the server is new, a warning if another key was confirmed before
+FINGERPRINT="$(echo ${SEEN} | cut -d' ' -f1)"
+ANSWER="$(printf '%s\n' "${QREXEC_REMOTE_DOMAIN}" "${SERVER}" "${FINGERPRINT}" "${KNOWN}" | /usr/bin/qrexec-client-vm dom0 liteqube.ConfirmServer+"${TYPE}")"
+if [ x"${ANSWER}" = x"yes" ] && [ -z "${KNOWN}" ] ; then
+    echo "${TYPE} ${SERVER} ${FINGERPRINT}" >> "${KNOWN_SERVERS}"
+    echo "${FINGERPRINT}"
+elif [ -n "${ANSWER}" ] ; then
+    echo "no"
+fi
+
+exit 0
