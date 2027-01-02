@@ -97,7 +97,7 @@ How files are chosen. The upgrade compares what is installed now with the new re
 
 What else the upgrade changes:
  - **Packages:** the ones a component needs that are missing in `debian-core`, installed only if apt can do it without removing any package. Changed configuration files keep your version.
- - **Policy:** only `/etc/qubes/policy.d/40-config-liteqube.policy`. A Liteqube rule is added only when no policy line anywhere can decide its service yet: rules in any policy file or in files they include, and `!include-service` lines, all count. If some rule applies to every service (`*`), no rule is added at all. So nothing you restricted elsewhere is overridden, and rules the upgrade does not add are listed for you to add by hand. Known-bad rules from older releases and duplicates that can never match are removed. A rule whose action you changed is kept and listed. The file is replaced only if `qubes-policy-lint` accepts it.
+ - **Policy:** only `/etc/qubes/policy.d/40-config-liteqube.policy`. A Liteqube rule is added only when no policy line anywhere can decide its service yet: rules in any policy file or in files they include, and `!include-service` lines, all count. A rule for every service (`*`) counts when it can be about the same qube, so Fata Morgana's rules for its own qubes don't. So nothing you restricted elsewhere is overridden, and the upgrade ends with a list of the rules it did not add, for you to add by hand. Known-bad rules from older releases and duplicates that can never match are removed. A rule whose action you changed is kept and listed. The file is replaced only if `qubes-policy-lint` accepts it.
  - **Features:** `servicevm` and `expert-mode` on Liteqube's qubes.
  - **Downloaded components:** the installers download two things, pinned by sha256, that the release does not ship. The upgrade does the `debian-core` half of both, with the settings in this release's installers:
    - with smartcard support, 3.USB's extra p11-kit server build (`PKCS11_EXTRA_SERVER_VERSION`), unpacked into `/opt/liteqube/p11-kit-<version>` when it is missing;
@@ -109,7 +109,8 @@ What else the upgrade changes:
 What it never touches:
  - qube settings, global settings, other templates (memory and virtualization mode that differ from the release's defaults are only reported);
  - keys, passwords, WiFi secrets, mail accounts;
- - policy files other than Liteqube's own, and lines in it that are not Liteqube's rules.
+ - policy files other than Liteqube's own, and lines in it that are not Liteqube's rules;
+ - files that an older release installed and this one no longer has: they stay where they are.
 
 The rollback point:
  - **debian-core:** cloned into a halted qube, `lq-rollback-debian-core`. It is tagged `liteqube-rollback`, cannot be started, and is excluded from updates and backups.
