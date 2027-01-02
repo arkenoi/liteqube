@@ -38,8 +38,10 @@
 #     qubes-mirage-tor release MIRAGE_TOR_RELEASE (kept as
 #     2.Network/files/qubes-tor-<release>.xen, downloaded when it is not there;
 #     a build of your own is replaced too, unless it is in the release with
-#     its sha256); it never installs the unikernel, and never touches the
-#     mirage firewall kernel;
+#     its sha256); it never installs the unikernel;
+#   - replaces the firewall unikernel's image (kernel mirage-firewall) in the
+#     same way, with the build MIRAGE_SHA256 in 2.Network/install.sh pins. It
+#     never restarts a firewall: you do, or you reboot;
 #   - installs the same files as Debian packages (liteqube-base and so on), so
 #     that debian-core knows which files are Liteqube's;
 #   - installs packages the module needs that are missing in debian-core,
@@ -592,6 +594,12 @@ do_upgrade()
         _UP_TOR_NOTE="
      The Tor unikernel image was replaced: its qube runs it only after a restart
      (the note above says how)."
+    fi
+    if python3 -I -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))["plan"].get("firewall_kernel") else 1)' \
+            "${POINT}/state.json" 2>/dev/null ; then
+        _UP_TOR_NOTE="${_UP_TOR_NOTE}
+     The FIREWALL image was replaced: ${VM_FW_NET} runs it only after a restart, and
+     nothing behind it has network meanwhile. So reboot, before --finalize."
     fi
     message "UPGRADED. The plan is in ${POINT}/plan.txt, the replaced files' diff in ${POINT}/plan.diff"
     cat <<EOF

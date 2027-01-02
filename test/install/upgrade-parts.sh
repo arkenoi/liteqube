@@ -30,7 +30,7 @@ files()
 {
     local FIND='find $DIRS -type f ! -name hosts ! -name hostname ! -name resolv.conf -exec sha256sum {} +'
     in_core "DIRS='/etc /root /usr /opt /var/lib/dpkg' ; ${FIND}" | sort -k 2
-    sudo sh -c "DIRS='/etc/qubes /etc/qubes-rpc /home/user/bin' ; ${FIND}" | sort -k 2
+    sudo sh -c "DIRS='/etc/qubes /etc/qubes-rpc /home/user/bin /var/lib/qubes/vm-kernels' ; ${FIND}" | sort -k 2
 }
 
 # upgrade ANSWERS OPTION...: GitHub shows the output folded up under one line
@@ -58,7 +58,15 @@ in_core "
     rm ${MISSING}
     for FILE in ${YOURS} ; do echo '# yours' >> \$FILE ; done"
 result "before: dpkg doesn't know Liteqube" "$(packages | grep -vx liteqube-no-cpp)"
+FIREWALL=/var/lib/qubes/vm-kernels/mirage-firewall/vmlinuz
+SUM="$(sed -n 's/^MIRAGE_SHA256="\(.*\)"/\1/p' 2.Network/install.sh)"
+firewall() { sha256sum < "${FIREWALL}" | cut -d ' ' -f 1 ; }
+result "install.sh installed the pinned firewall image" "$([ "$(firewall)" = "${SUM}" ] || firewall)"
+echo old | sudo tee "${FIREWALL}" >/dev/null
 files > /tmp/files.before
+
+upgrade '' --check
+result "--check names the firewall image" "$(grep -q 'firewall image.*through core-update' "${LOG}" || cat "${LOG}")"
 
 upgrade 'y\ny\n'
 result "Liteqube's packages are installed, all that install.sh installs" "$(packages | comm -3 /tmp/packages.installed -)"
@@ -66,6 +74,8 @@ result "an old program and a missing file are as in the release" "$(
     for FILE in ${PROGRAM} ${MISSING} ; do
         in_core "cat ${FILE}" | comm -3 --nocheck-order - "9.Mail/default/debian-core${FILE}"
     done)"
+result "the firewall image is the pinned one" "$([ "$(firewall)" = "${SUM}" ] || firewall)"
+result "the upgrade says it loudly" "$(grep -q 'FIREWALL image is replaced' "${LOG}" && grep -q 'FIREWALL image was replaced' "${LOG}" || tail -n 30 "${LOG}")"
 result "the settings that you changed are still yours" "$(in_core "grep -L '^# yours' ${YOURS}")"
 result "no second copy of them gets into the qubes" "$(in_core "find /etc/protect -name '*.dpkg-*'")"
 

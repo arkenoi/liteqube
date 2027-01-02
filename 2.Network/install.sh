@@ -5,8 +5,10 @@ NETVM_WIFI="True"
 
 # Set to "True" to use mirage-firewall for firewall vms
 USE_MIRAGE="True"
+# Our build of mirage-firewall: the official one stops at once on Qubes 4.4
 MIRAGE_RELEASE="v0.9.5"
-MIRAGE_URL="https://github.com/mirage/qubes-mirage-firewall/releases/download/"
+MIRAGE_URL="https://github.com/mirage/qubes-mirage-firewall/releases/download"
+MIRAGE_SHA256="2bfb49696e59a8ffbb660399e52bd82ffadbd02437d282eb8daab568b3261999"
 MIRAGE_MEM=64
 
 # Set to "True" to also create fw-tor, a firewall between the Tor qube and the qubes behind it. Off by default:
@@ -179,9 +181,13 @@ if [ x"${USE_MIRAGE}" = x"True" ] ; then  # Mirage firewall
         message "MIRAGE-FIREWALL ALREADY INSTALLED IN dom0"
     else
         message "DOWNLOADING MIRAGE-FIREWALL"
-        dom0_download "${MIRAGE_URL}/${MIRAGE_RELEASE}/qubes-firewall.xen" \
-                      "./default.fw-mirage/dom0/var/lib/qubes/vm-kernels/mirage-firewall/vmlinuz" \
-                      "${MIRAGE_URL}/${MIRAGE_RELEASE}/qubes-firewall-release.sha256"
+        MIRAGE_IMAGE="./default.fw-mirage/dom0/var/lib/qubes/vm-kernels/mirage-firewall/vmlinuz"
+        dom0_download "${MIRAGE_URL}/${MIRAGE_RELEASE}/qubes-firewall.xen" "${MIRAGE_IMAGE}"
+        if ! echo "${MIRAGE_SHA256}  ${MIRAGE_IMAGE}" | sha256sum --check --status ; then
+            rm -f "${MIRAGE_IMAGE}"
+            message "ERROR: THE DOWNLOADED MIRAGE-FIREWALL IS NOT THE ONE THAT MIRAGE_SHA256 NAMES, EXITING"
+            exit 1
+        fi
         message "INSTALLING MIRAGE-FIREWALL TO ${YELLOW}dom0"
         push_from_dir "./default.fw-mirage" "dom0"
     fi
