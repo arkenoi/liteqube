@@ -141,8 +141,8 @@ vm_resize_private()
     _VRP_VM="${1}"
     _VRP_SIZE="${2}"
     if [[ -z "${_VRP_SIZE}" || "${_VRP_SIZE}" -eq 0 ]] ; then
-    message "RESIZE SKIPPED"
-    return
+        message "RESIZE SKIPPED"
+        return
     fi
     _VRP_POOL="$(qvm-volume info "${_VRP_VM}:private" | grep '^pool ' | awk '{print $2}')"
     _VRP_DRIVER="$(qvm-pool info "${_VRP_POOL}" | grep '^driver ' | awk '{print $2}')"
@@ -150,18 +150,18 @@ vm_resize_private()
     if [ x"${_VRP_DRIVER}" = x"lvm_thin" ] ; then
         message "RESIZING PRIVATE FILESYSTEM OF ${YELLOW}${_VRP_VM}"
         _VRP_PREFIX="$(qvm-volume info ${_VRP_VM}:private | grep ^vid | cut -c20- | cut -d/ -f1)"
-    _VM_LVM="${_VRP_VM//-/--}"
-    if [[ -e "/dev/mapper/${VM_GROUP}--${_VM_LVM}--private" ]] ; then
+        _VM_LVM="${_VRP_VM//-/--}"
+        if [[ -e "/dev/mapper/${VM_GROUP}--${_VM_LVM}--private" ]] ; then
             qvm-shutdown --quiet --wait --force "${_VRP_VM}"
             sudo e2fsck -fy "/dev/mapper/${VM_GROUP}--${_VM_LVM}--private"
             sudo resize2fs "/dev/mapper/${VM_GROUP}--${_VM_LVM}--private" $(( ${_VRP_SIZE}-200 ))M
             sudo lvresize -y -f "/dev/mapper/${VM_GROUP}--${_VM_LVM}--private" -L ${_VRP_SIZE}M || true
+        else
+            message "VOLUME NOT FOUND"
+        fi
     else
-        message "VOLUME NOT FOUND"
-    fi
-    else
-    message "RESIZE SKIPPED, UNKNOWN DRIVER ${_VRP_DRIVER}"
-    return
+        message "RESIZE SKIPPED, UNKNOWN DRIVER ${_VRP_DRIVER}"
+        return
     fi
 }
 
@@ -185,11 +185,6 @@ push_command_user()
     qvm-start --quiet --skip-if-running "${1}"
     qrexec-client -d "${1}" user:"${2}"
 }
-
-push_xterm()
-(
-    qrexec-client -d "${1}" root:"/etc/qubes-rpc/liteqube.Xterm \"${2}\"" >/dev/null 2>&1
-)
 
 push_files_to_domain()
 {
@@ -326,16 +321,6 @@ file_to_vm()
     cat "${_LOCALFILE}" | push_command "${_VM}" "cat > ${_REMOTEFILE}"
 }
 
-dir_to_vm()
-{
-
-    _LOCALDIR="${1}"
-    _VM="${2}"
-    _REMOTEDIR="${3}"
-
-    tar c -C "${_LOCALDIR}" . | push_command "${_VM}" "tar x -C \"${_REMOTEDIR}\""
-}
-
 checksum_to_vm()
 {
     _LOCALFILE="${1}"
@@ -382,17 +367,12 @@ install_packages()
     _PACKAGES_TO_INSTALL=""
 
     shift
-    # TODO: skip already installed in dom0
-    if [ x"${_VM}" = x"dom0" ] ; then
-    qubes_dom0_update -y --console --no-gui $@
-    else
-        qvm-start --quiet --skip-if-running "${_VM}"
-        for _PACKAGE in $@ ; do
-            # A package that was removed but not purged still has its .list file, so ask dpkg for the state
-            qrexec-client -d "${_VM}" root:"[ x\"\$(dpkg-query -W -f='\${db:Status-Status}' ${_PACKAGE} 2>/dev/null)\" = x\"installed\" ]" || _PACKAGES_TO_INSTALL="${_PACKAGES_TO_INSTALL} ${_PACKAGE}"
-        done
-        [ -z "${_PACKAGES_TO_INSTALL}" ] || qrexec-client -d "${_VM}" root:"apt -q -y install ${_PACKAGES_TO_INSTALL}"
-    fi
+    qvm-start --quiet --skip-if-running "${_VM}"
+    for _PACKAGE in $@ ; do
+        # A package that was removed but not purged still has its .list file, so ask dpkg for the state
+        qrexec-client -d "${_VM}" root:"[ x\"\$(dpkg-query -W -f='\${db:Status-Status}' ${_PACKAGE} 2>/dev/null)\" = x\"installed\" ]" || _PACKAGES_TO_INSTALL="${_PACKAGES_TO_INSTALL} ${_PACKAGE}"
+    done
+    [ -z "${_PACKAGES_TO_INSTALL}" ] || qrexec-client -d "${_VM}" root:"apt -q -y install ${_PACKAGES_TO_INSTALL}"
 }
 
 add_permission()
@@ -461,16 +441,6 @@ vm_type()
             esac
             ;;
     esac
-}
-
-cleanup_file()
-{
-    _CLNF_FILE="${1}"
-    _CLNF_STRING="${2}"
-    if [ -f "${_CLNF_FILE}" ] ; then
-        sudo sed -i "/${_CLNF_STRING}/d" "${_CLNF_FILE}"
-        [ -z "$(sudo cat ${_CLNF_FILE})" ] && sudo rm "${_CLNF_FILE}" || true
-    fi
 }
 
 # Drop rules from policy file $1. $2 is an awk program over the rule lines that counts the rules it
@@ -595,4 +565,19 @@ vm_release_netvm()
             qvm-prefs --quiet --set "${_VRN_VM}" netvm "${_VRN_FALLBACK}" 2>/dev/null || true
         fi
     done
+}
+
+# YOUR SETTINGS #
+#################
+
+# Every script reads its own settings first and lib.sh after them, so what is set in your file wins.
+# liteqube.conf.example lists what you may want to change
+LQ_SETTINGS="${HOME}/.config/liteqube.conf"
+[ ! -f "${LQ_SETTINGS}" ] || . "${LQ_SETTINGS}"
+
+# The value of setting $1: from your file if it is there, else from file $2 of the release.
+# For lines like NAME="value"
+setting()
+{
+    cat "${2}" "${LQ_SETTINGS}" 2>/dev/null | sed -n "s/^${1}=[\"']\{0,1\}\([^\"']*\)[\"']\{0,1\}\$/\1/p" | tail -n 1
 }

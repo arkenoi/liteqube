@@ -72,6 +72,29 @@ list_devices()
 }
 
 
+# Attach ${VM}:${DEVICE} to qube $1 and wait until qvm-block has $2 more lines with that qube. $3 is for the messages
+attach_device()
+{
+    NLINES="$(($(qvm-block | grep -c "${1}") + ${2}))"
+    (
+        echo "10"
+        qvm-start --quiet --skip-if-running "${1}"
+        echo "20"
+        qvm-block attach "${1}" "${VM}:${DEVICE}"
+        for PROGRESS in 30 40 50 60 70 80 90 100 ; do
+            sleep 5
+            if [ x"$(qvm-block | grep -c "${1}")" = x"${NLINES}" ] ; then
+                echo "100"
+                break
+            else
+                echo "$PROGRESS"
+            fi
+        done
+    ) | dialog  --keep-tite --title "Storage Devices" --gauge "Waiting for ${VM}:${DEVICE} to be ${3}..." 7 50
+    [ x"$(qvm-block | grep -c "${1}")" = x"${NLINES}" ] || dialog  --keep-tite --title "Storage Devices" --msgbox "Error: ${VM}:${DEVICE} not ${3}" 7 40
+}
+
+
 device_action()
 {
     ORIG_IFS="$IFS"
@@ -87,45 +110,12 @@ device_action()
     IFS="$ORIG_IFS"
     if [ x"${FS}" = x"LUKS" ] ; then
         if dialog --keep-tite --title "Storage Devices" --yesno "Decrypt ${VM}:${DEVICE}?" 0 0 ; then
-            NLINES="$(qvm-block | grep -c "${DECRYPTOR}")"
-            NLINES="$((NLINES+2))"
-            (
-                echo "10"
-                qvm-start --quiet --skip-if-running "${DECRYPTOR}"
-                echo "20"
-                qvm-block attach "${DECRYPTOR}" "${VM}:${DEVICE}"
-                for PROGRESS in 30 40 50 60 70 80 90 100 ; do
-                    sleep 5
-                    if [ x"$(qvm-block | grep -c "${DECRYPTOR}")" = x"${NLINES}" ] ; then
-                        echo "100"
-                        break
-                    else
-                        echo "$PROGRESS"
-                    fi
-                done
-            ) | dialog  --keep-tite --title "Storage Devices" --gauge "Waiting for ${VM}:${DEVICE} to be decrypted..." 7 50
-            [ x"$(qvm-block | grep -c "${DECRYPTOR}")" = x"${NLINES}" ] || dialog  --keep-tite --title "Storage Devices" --msgbox "Error: ${VM}:${DEVICE} not decrypted" 7 40
+            # the encrypted device and the decrypted one
+            attach_device "${DECRYPTOR}" 2 "decrypted"
         fi
     else
         if dialog --keep-tite --title "Storage Devices" --yesno "Open ${VM}:${DEVICE}?" 0 0 ; then
-            NLINES="$(qvm-block | grep -c "${VIEWER}")"
-            NLINES="$((NLINES+1))"
-            (
-                echo "10"
-                qvm-start --quiet --skip-if-running "${VIEWER}"
-                echo "20"
-                qvm-block attach "${VIEWER}" "${VM}:${DEVICE}"
-                for PROGRESS in 30 40 50 60 70 80 90 100 ; do
-                    sleep 5
-                    if [ x"$(qvm-block | grep -c "${VIEWER}")" = x"${NLINES}" ] ; then
-                        echo "100"
-                        break
-                    else
-                        echo "$PROGRESS"
-                    fi
-                done
-            ) | dialog  --keep-tite --title "Storage Devices" --gauge "Waiting for ${VM}:${DEVICE} to be opened..." 7 50
-            [ x"$(qvm-block | grep -c "${VIEWER}")" = x"${NLINES}" ] || dialog  --keep-tite --title "Storage Devices" --msgbox "Error: ${VM}:${DEVICE} not opened" 7 40
+            attach_device "${VIEWER}" 1 "opened"
         fi
     fi
 }

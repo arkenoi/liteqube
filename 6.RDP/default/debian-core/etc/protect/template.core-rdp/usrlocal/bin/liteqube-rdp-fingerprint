@@ -1,0 +1,28 @@
+#!/usr/bin/python3
+# Prints the SHA256 fingerprint of an RDP server's certificate: liteqube-rdp-fingerprint <server> <port>
+# RDP starts with a question of its own before TLS, so the usual tools can't show the certificate.
+
+import hashlib
+import socket
+import ssl
+import sys
+
+# a server that is away gives one line, not a traceback
+sys.tracebacklimit = 0
+
+# "I would like to connect, with TLS or NLA (which is on top of TLS)"
+REQUEST = bytes.fromhex("0300 0013 0e e0 0000 0000 00 01 00 0800 03000000")
+
+connection = socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=10)
+connection.sendall(REQUEST)
+answer = connection.recv(19)
+# byte 11 is 2 when the server agrees, byte 15 is what it has chosen; 0 is the old encryption without a certificate
+if len(answer) < 19 or answer[11] != 2 or answer[15] == 0:
+    sys.exit("the server does not offer TLS")
+
+# nothing is checked here: the caller compares the fingerprint
+context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+context.check_hostname = False
+context.verify_mode = ssl.CERT_NONE
+certificate = context.wrap_socket(connection).getpeercert(binary_form=True)
+print(hashlib.sha256(certificate).hexdigest())

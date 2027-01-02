@@ -20,12 +20,6 @@ UNFINISHED="${HOME}/.liteqube-unfinished"
 
 ### What the component files use ###
 
-# The value of setting $1 in file $2, a line like NAME="value"
-setting()
-{
-    sed -n "s/^${1}=\"\{0,1\}\([^\"]*\)\"\{0,1\}\$/\1/p" "${2}" | tail -n 1
-}
-
 # Something that has to be put right before the installation
 problem()
 {
@@ -108,6 +102,21 @@ ask_parts()
 
 ### Checks ###
 
+# A misspelt name in your settings would be ignored without a word
+check_settings()
+{
+    if [ ! -f "${LQ_SETTINGS}" ] ; then
+        note "You have no ${LQ_SETTINGS}, so the usual settings are used. See liteqube.conf.example"
+        return
+    fi
+    note "Your settings are in ${LQ_SETTINGS}"
+    for NAME in $(sed -n 's/^[ \t]*\([A-Za-z0-9_]*\)=.*/\1/p' "${LQ_SETTINGS}") ; do
+        # RECEIVER_3 is known because there is a RECEIVER_1
+        grep -q "^#\{0,1\}${NAME%_[0-9]*}\(_1\)\{0,1\}=" .lib/lib.sh [0-9]*/install*.sh [0-9]*/settings-installer.sh ||
+            problem "There is no setting ${NAME}, see liteqube.conf.example"
+    done
+}
+
 # Templates have no network. They download through the qube that Qubes' policy names for them
 check_template_updates()
 {
@@ -124,7 +133,8 @@ check_template_updates()
 check_system()
 {
     message "CHECKING ${YELLOW}Qubes OS"
-    grep -q 'R4\.3' /etc/qubes-release || problem "Qubes OS 4.3 is needed, this is $(cat /etc/qubes-release)"
+    check_settings
+    grep -q 'release 4\.[34]' /etc/qubes-release || problem "Qubes OS 4.3 or 4.4 is needed, this is $(cat /etc/qubes-release)"
     [ -n "$(qubes-prefs updatevm)" ] || problem "dom0 has no updates qube, set one in Qubes Global Config"
     check_template_updates
     FREE="$(python3 -c 'import qubesadmin
