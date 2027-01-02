@@ -16,6 +16,6 @@ component_check()
 
 component_remove_check()
 {
-    OLD_USB="$(setting SYS_USB uninstall.sh)"
-    vm_exists "${OLD_USB}" || problem "There is no ${OLD_USB} to give the USB controllers back to. Set SYS_USB in 3.USB/uninstall.sh"
+    OLD_USB="$(setting SYS_USB install.sh)"
+    vm_exists "${OLD_USB}" || problem "There is no ${OLD_USB} to give the USB controllers back to. Set SYS_USB in ~/.config/liteqube.conf"
 }
