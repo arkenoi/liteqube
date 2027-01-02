@@ -31,18 +31,7 @@ setup_permissions "${VM_GUI}"
 message "CONFIGURING ${YELLOW}${VM_GUI}"
 qvm-start --quiet --skip-if-running "${VM_GUI}"
 push_command "${VM_GUI}" "mount / -o rw,remount"
-# On an existing installation /etc/protect came with the files of the other qubes, WiFi passwords among
-# them. They have no place in qubes with windows. A deleted file can still be read from the disk, so
-# overwrite them first. core-control is the qube of the tray icons, it is based on gui-core.
-push_command "${VM_GUI}" "/bin/sh -e" <<'EOF'
-cd /etc/protect
-for F in template.* checksum.* whitelist.* settings.* ; do
-    case "${F#*.}" in
-        ALL|debian-core*|gui-*|core-control|"*") ;;
-        *) find "${F}" -type f -exec shred {} + ; rm -rf "${F}" ;;
-    esac
-done
-EOF
+push_command "${VM_GUI}" "/bin/sh -e" < forget-qubes.sh
 push_from_dir "./default.gui" "${VM_GUI}"
 push_command "${VM_GUI}" "apt-get -q update"
 install_packages "${VM_GUI}" xterm
