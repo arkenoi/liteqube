@@ -16,7 +16,7 @@ if vm_exists "${VM_PRINT}" ; then
 fi
 
 message "CLEANUP ${YELLOW}${VM_CORE}"
-push_command "${VM_CORE}" "rm -rf /etc/protect/template.${VM_PRINT} /lib/systemd/system/liteqube-print-monitor.service 2>/dev/null 1>&2"
+push_command "${VM_CORE}" "rm -rf /etc/protect/template.${VM_PRINT} /lib/systemd/system/liteqube-print-monitor.service /lib/systemd/system/cups.service.d/30-liteqube.conf 2>/dev/null 1>&2"
 # whiptail and qubes-usb-proxy stay: other qubes based on debian-core may use them
 purge_packages "${VM_CORE}" cups ${PDF_PREVIEW} ${PRINTER_DRIVERS}
 qvm-shutdown --quiet --wait --force "${VM_CORE}" 2>/dev/null
