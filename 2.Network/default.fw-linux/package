@@ -1,0 +1,3 @@
+Package: liteqube-firewall
+Depends: liteqube-network
+Description: firewalls that run Linux, not a unikernel

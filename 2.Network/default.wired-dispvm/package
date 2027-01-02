@@ -1,0 +1,7 @@
+Package: liteqube-core-net-wired-dispvm
+Depends: liteqube-network, iproute2, libcap2-bin, ifupdown2, isc-dhcp-client
+# Only one of the four kinds of core-net can be installed
+Provides: liteqube-core-net
+Conflicts: liteqube-core-net
+Replaces: liteqube-core-net
+Description: core-net with a cable only, as a disposable
