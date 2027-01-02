@@ -7,6 +7,6 @@ QUBES="${VM_DECRYPT} ${VM_ISCSI}"
 component_check()
 {
     if [ x"$(setting ISCSI_VM install.sh)" = x"True" ] && [ -z "$(find files/open-iscsi -name default -type f)" ] ; then
-        problem "Put your iSCSI configuration into 5.Storage/files/open-iscsi, or set ISCSI_VM=\"\" in 5.Storage/install.sh"
+        problem "Put your iSCSI configuration into 5.Storage/files/open-iscsi, or set ISCSI_VM=\"\" in ~/.config/liteqube.conf"
     fi
 }

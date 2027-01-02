@@ -5,8 +5,10 @@ NETVM_WIFI="True"
 
 # Set to "True" to use mirage-firewall for firewall vms
 USE_MIRAGE="True"
-MIRAGE_RELEASE="v0.9.5"
-MIRAGE_URL="https://github.com/mirage/qubes-mirage-firewall/releases/download/"
+# Our build of mirage-firewall: the official one stops at once on Qubes 4.4
+MIRAGE_RELEASE="v0.9.5-arkenoi.1"
+MIRAGE_URL="https://github.com/arkenoi/qubes-mirage-firewall/releases/download"
+MIRAGE_SHA256="fc99b69351bef998ed6f7beccf459959cf56519104d9072d1669a56fed0d45b7"
 MIRAGE_MEM=64
 
 # Set to "True" to also create fw-tor, a firewall between the Tor qube and the qubes behind it. Off by default:
@@ -30,9 +32,9 @@ USE_MIRAGE_TOR="False"
 # image against it too. For a build of your own, put it at MIRAGE_TOR_IMAGE and
 # set MIRAGE_TOR_SHA256 to its sha256.
 MIRAGE_TOR_URL="https://github.com/arkenoi/qubes-mirage-tor/releases/download"
-MIRAGE_TOR_RELEASE="v0.3.0"
+MIRAGE_TOR_RELEASE="v0.3.1"
 MIRAGE_TOR_IMAGE="./files/qubes-tor.xen"
-MIRAGE_TOR_SHA256="8393d65bc0ca15f015a738b7ebfe0024cf458db221b5d7957fc0baafaf0d67f8"
+MIRAGE_TOR_SHA256="0994e7fda176297a2da4074913154fdd343b19d7f80016880afde9c0fab46048"
 MIRAGE_TOR_MEM=96
 VM_TOR_U="core-tor-u"
 
@@ -186,9 +188,13 @@ if [ x"${USE_MIRAGE}" = x"True" ] ; then  # Mirage firewall
         message "MIRAGE-FIREWALL ALREADY INSTALLED IN dom0"
     else
         message "DOWNLOADING MIRAGE-FIREWALL"
-        dom0_download "${MIRAGE_URL}/${MIRAGE_RELEASE}/qubes-firewall.xen" \
-                      "./default.fw-mirage/dom0/var/lib/qubes/vm-kernels/mirage-firewall/vmlinuz" \
-                      "${MIRAGE_URL}/${MIRAGE_RELEASE}/qubes-firewall-release.sha256"
+        MIRAGE_IMAGE="./default.fw-mirage/dom0/var/lib/qubes/vm-kernels/mirage-firewall/vmlinuz"
+        dom0_download "${MIRAGE_URL}/${MIRAGE_RELEASE}/qubes-firewall.xen" "${MIRAGE_IMAGE}"
+        if ! echo "${MIRAGE_SHA256}  ${MIRAGE_IMAGE}" | sha256sum --check --status ; then
+            rm -f "${MIRAGE_IMAGE}"
+            message "ERROR: THE DOWNLOADED MIRAGE-FIREWALL IS NOT THE ONE THAT MIRAGE_SHA256 NAMES, EXITING"
+            exit 1
+        fi
         message "INSTALLING MIRAGE-FIREWALL TO ${YELLOW}dom0"
         push_from_dir "./default.fw-mirage" "dom0"
     fi

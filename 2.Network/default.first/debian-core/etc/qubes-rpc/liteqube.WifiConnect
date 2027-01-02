@@ -1,0 +1,10 @@
+#!/bin/sh
+
+# Connect to a WiFi network that is saved here. $1 is the UUID of the connection, from liteqube.WifiList.
+
+[ "$(id -u)" -eq 0 ] || exec sudo "${0}" "${1}"
+
+# Only WiFi: the connection to the other qubes is in NetworkManager's list, too
+[ x"$(nmcli -t -f UUID,TYPE connection show | grep -x "${1}:802-11-wireless")" = x"${1}:802-11-wireless" ] || exit 1
+
+nmcli --wait 40 connection up uuid "${1}" >/dev/null

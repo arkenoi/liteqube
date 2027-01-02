@@ -44,7 +44,7 @@ push_files "${VM_CORE}"
 install_packages "${VM_CORE}" ${REMOTE_APPS} pipewire pipewire-pulse wireplumber pipewire-qubes
 
 message "CONFIGURING ${YELLOW}dom0"
-setup_permissions "${VM_RDP}" xorg password ssh
+setup_permissions "${VM_RDP}" xorg password ssh serverkey
 
 dom0_command lq-remote
 
