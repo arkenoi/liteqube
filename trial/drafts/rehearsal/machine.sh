@@ -12,6 +12,8 @@ cp -p /home/user/liteqube/test/install/dom0-commands /base/dom0-commands
 for F in /usr/bin/* ; do
     case "$(readlink "${F}")" in */dom0-commands) rm "${F}" ; ln -s dom0-commands "/base/${F##*/}" ; ln -s "/base/${F##*/}" "${F}" ;; esac
 done
+# the stand-in for the module qubesadmin calls docker and so on by itself, which has nothing to do with the guard
+sed -i "s|\['sudo'|['/usr/bin/sudo'|" "$(python3 -I -c 'import qubesadmin; print(qubesadmin.__file__)')"
 chmod +x /drafts/front /drafts/*.sh
 for C in qvm-kill qvm-ls qvm-run qvm-start qrexec-client ; do ln -sf /drafts/front "/usr/bin/${C}" ; done
 

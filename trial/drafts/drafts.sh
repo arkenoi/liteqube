@@ -148,6 +148,9 @@ look()
     done
     sleep 30
     while IFS= read -r LINE ; do
+        # the older qubes were shut down by hand before this
+        Q="$(sed -n 's/^FAILED  \(.*\) came up with the computer$/\1/p' <<< "${LINE}")"
+        [ -z "${Q}" ] || ! grep -qx "${Q}" "${WHOLE}/foreign" || LINE="note    ${Q} is off"
         echo "${LINE}"
         [[ "${LINE}" != FAILED* ]] || FAILED=$(( FAILED + 1 ))
     done < <(cd "${RELEASE}" && PATH="${DIR}/bin:${PLAIN_PATH}" timeout 3600 test/after-install.sh 2>&1 </dev/null)
@@ -237,7 +240,7 @@ the_end()
     say "The end"
     if [ -e ~/.liteqube-upgrade/current ] ; then
         echo "an upgrade was not finished, undoing it"
-        upgrade end-rollback 'y\n' --rollback ; upgrade end-finalize 'y\n' --finalize || echo "see ${LOGS}/end-*.log"
+        upgrade end-rollback 'y\n' --rollback && upgrade end-finalize 'y\n' --finalize || echo "see ${LOGS}/end-*.log"
     fi
     cp "${DIR}/guard.log" "${LOGS}/" 2>/dev/null
     for FILE in ${SHARED} ; do
