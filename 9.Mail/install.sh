@@ -58,7 +58,12 @@ if ! vm_exists "${MAIL_NETVM}" ; then
     exit 1
 fi
 
-vm_exists "${VM_GETMAIL}" && qvm-shutdown --quiet --wait --force "${VM_GETMAIL}" || { vm_create "${VM_GETMAIL}" "appvm" ; VM_GETMAIL_CREATED="True" ; }
+if vm_exists "${VM_GETMAIL}" ; then
+    qvm-shutdown --quiet --wait --force "${VM_GETMAIL}"
+else
+    vm_create "${VM_GETMAIL}" "appvm"
+    VM_GETMAIL_CREATED="True"
+fi
 vm_configure "${VM_GETMAIL}" "pvh" 320 "${MAIL_NETVM}" ''
 push_command "${VM_GETMAIL}" "rm -rf /rw/QUARANTINE"
 push_files "${VM_GETMAIL}"
