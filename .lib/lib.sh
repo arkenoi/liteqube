@@ -141,8 +141,8 @@ vm_resize_private()
     _VRP_VM="${1}"
     _VRP_SIZE="${2}"
     if [[ -z "${_VRP_SIZE}" || "${_VRP_SIZE}" -eq 0 ]] ; then
-    message "RESIZE SKIPPED"
-    return
+        message "RESIZE SKIPPED"
+        return
     fi
     _VRP_POOL="$(qvm-volume info "${_VRP_VM}:private" | grep '^pool ' | awk '{print $2}')"
     _VRP_DRIVER="$(qvm-pool info "${_VRP_POOL}" | grep '^driver ' | awk '{print $2}')"
@@ -150,18 +150,18 @@ vm_resize_private()
     if [ x"${_VRP_DRIVER}" = x"lvm_thin" ] ; then
         message "RESIZING PRIVATE FILESYSTEM OF ${YELLOW}${_VRP_VM}"
         _VRP_PREFIX="$(qvm-volume info ${_VRP_VM}:private | grep ^vid | cut -c20- | cut -d/ -f1)"
-    _VM_LVM="${_VRP_VM//-/--}"
-    if [[ -e "/dev/mapper/${VM_GROUP}--${_VM_LVM}--private" ]] ; then
+        _VM_LVM="${_VRP_VM//-/--}"
+        if [[ -e "/dev/mapper/${VM_GROUP}--${_VM_LVM}--private" ]] ; then
             qvm-shutdown --quiet --wait --force "${_VRP_VM}"
             sudo e2fsck -fy "/dev/mapper/${VM_GROUP}--${_VM_LVM}--private"
             sudo resize2fs "/dev/mapper/${VM_GROUP}--${_VM_LVM}--private" $(( ${_VRP_SIZE}-200 ))M
             sudo lvresize -y -f "/dev/mapper/${VM_GROUP}--${_VM_LVM}--private" -L ${_VRP_SIZE}M || true
+        else
+            message "VOLUME NOT FOUND"
+        fi
     else
-        message "VOLUME NOT FOUND"
-    fi
-    else
-    message "RESIZE SKIPPED, UNKNOWN DRIVER ${_VRP_DRIVER}"
-    return
+        message "RESIZE SKIPPED, UNKNOWN DRIVER ${_VRP_DRIVER}"
+        return
     fi
 }
 
