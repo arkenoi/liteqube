@@ -1,0 +1,10 @@
+Package: liteqube-core-net-wifi-appvm
+Depends: liteqube-network, network-manager, wpasupplicant
+# Only one of the four kinds of core-net can be installed
+Provides: liteqube-core-net
+Conflicts: liteqube-core-net
+Replaces: liteqube-core-net
+Description: core-net with WiFi
+# A file of Qubes, and the checksum of a secret
+Left-Out: /usr/lib/qubes/qubes-fix-nm-conf.sh
+ /etc/protect/checksum.core-net/bind-dirs/var/lib/NetworkManager/secret_key

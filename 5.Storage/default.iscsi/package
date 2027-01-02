@@ -1,0 +1,3 @@
+Package: liteqube-storage-iscsi
+Depends: liteqube-storage, open-iscsi, ethtool
+Description: network disks (iSCSI)

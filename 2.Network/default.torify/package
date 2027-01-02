@@ -1,0 +1,8 @@
+Package: liteqube-torify
+# not Depends alone: user debian-tor has to exist before the files are unpacked
+Pre-Depends: tor
+Depends: liteqube-network
+Description: updates of debian-core through Tor
+# Files of Debian
+Left-Out: /etc/apt/sources.list
+ /etc/tor/torrc
