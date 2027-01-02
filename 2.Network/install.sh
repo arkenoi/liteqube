@@ -615,7 +615,8 @@ sudo sed -i -e 's|^metalink = https://yum.qubes-os.org/|#&|' \
 message "TORIFYING ${YELLOW}${VM_CORE}${PREFIX} UPDATES"
 qvm-start --quiet --skip-if-running "${VM_CORE}"
 sleep 3
-push_command "${VM_CORE}" "rm -f /etc/apt/sources.list.d/qubes-r4.list"
+# Qubes' own lists stay, with the same repositories at Qubes' onion address
+push_command "${VM_CORE}" "sed -i 's|https://deb.qubes-os.org/|tor+http://deb.qubesosfasa4zl44o4tws22di6kepyzfeqv3tg4e3ztknltfxqrymdad.onion/|' /etc/apt/sources.list.d/qubes-*"
 push_from_dir "./default.torify" "${VM_CORE}"
 IP="$(qvm-prefs ${VM_TOR} | grep '^ip ' | cut -c26-)"
 #add_line ${VM_CORE} "/etc/tinyproxy/tinyproxy-updates.conf" "Upstream socks5 ${IP}:9050"
