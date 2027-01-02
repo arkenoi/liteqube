@@ -77,7 +77,7 @@ Here is how this level of efficiency is achieved:
  6. All components have `custom` folder that allows you to automate installation customisation. There is a `README.md` file is these folders helping you to create a custom install overlay.
 
 ### How to upgrade an existing install:
-Do not re-run the `install.sh` scripts over a working install: they reset policies and settings and overwrite keys with placeholders. Use `upgrade.sh` from the new release instead. It needs Qubes OS 4.3, a Debian 13 `debian-core` in an LVM thin or reflink pool, and `qubes-policy-lint` in dom0.
+Do not re-run the `install.sh` scripts over a working install: they reset policies and settings and overwrite keys with placeholders. Use `upgrade.sh` from the new release instead. It needs Qubes OS 4.3 or 4.4, a Debian 13 `debian-core` in an LVM thin or reflink pool, and `qubes-policy-lint` in dom0.
 
 Your installed system is the only reference: the upgrade detects what is installed from it, compares it with the new release, and the rollback returns to it. No earlier release is needed.
 
