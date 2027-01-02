@@ -24,6 +24,12 @@ check "debian-core: no package is broken or half installed" \
 
 # What an installer downloads and puts in place file by file
 case "$1" in
+    1.Base)
+        qvm-start gui-core
+        check "gui-core: what a terminal needs is installed" \
+            qrexec-client -d gui-core root:'command -v xterm && command -v socat'
+        qvm-shutdown gui-core
+        ;;
     2.Network)
         check "onion-grater: program, service and profile are there" in_core \
             'ls /usr/lib/onion-grater /etc/onion-grater.d/30_whonix-default.yml \
