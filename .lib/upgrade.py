@@ -459,7 +459,7 @@ def cmd_detect(state_path):
                          ('9.Mail', ('GETMAIL', 'SENDMAIL'))):
         if any(exists(k) for k in keys):
             det['modules'].append(module)
-    for key, module in (('RDP', '6.RDP'),):
+    for key, module in (('RDP', '6.RDP'), ('PRINT', '8.Print')):
         if not exists(key):
             continue
         # its files have left debian-core, so it would stop working
@@ -1529,11 +1529,10 @@ def manifest(det):
         m['prefs'] = {VM['AUDIO']: ('hvm', 208)}
 
     if '8.Print' in det['modules']:
+        # as 6.RDP
         m = module('8.Print')
-        m['payload'] = ['default']
         m['bins'] = ['lq-printers']
-        m['packages'] = ['cups', 'qubes-usb-proxy', 'whiptail', 'zathura-pdf-poppler']
-        m['rules'] = _setup_permissions(VM['PRINT'], 'xorg')
+        m['rules'] = _setup_permissions(VM['PRINT'])
         m['features'] = [VM['PRINT']]
         m['prefs'] = {VM['PRINT']: ('pvh', 1024)}
 

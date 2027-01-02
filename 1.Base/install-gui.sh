@@ -33,12 +33,12 @@ qvm-start --quiet --skip-if-running "${VM_GUI}"
 push_command "${VM_GUI}" "mount / -o rw,remount"
 # On an existing installation /etc/protect came with the files of the other qubes, WiFi passwords among
 # them. They have no place in qubes with windows. A deleted file can still be read from the disk, so
-# overwrite them first. core-control (the tray icons) and core-rdp are based on gui-core.
+# overwrite them first. core-control (the tray icons), core-rdp and core-print are based on gui-core.
 push_command "${VM_GUI}" "/bin/sh -e" <<'EOF'
 cd /etc/protect
 for F in template.* checksum.* whitelist.* settings.* ; do
     case "${F#*.}" in
-        ALL|debian-core*|gui-*|core-control|core-rdp|"*") ;;
+        ALL|debian-core*|gui-*|core-control|core-rdp|core-print|"*") ;;
         *) find "${F}" -type f -exec shred {} + ; rm -rf "${F}" ;;
     esac
 done
