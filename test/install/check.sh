@@ -42,6 +42,13 @@ case "$1" in
         check "p11-kit for newer smartcard clients: helper and library are there" in_core \
             'cd /opt/liteqube/p11-kit-*/usr && ls libexec/p11-kit/p11-kit-remote lib/x86_64-linux-gnu/libp11-kit.so.0'
         ;;
+    6.RDP)
+        qvm-start gui-core
+        check "gui-core: what core-rdp needs is installed" qrexec-client -d gui-core root:'
+            command -v xfreerdp3 && command -v vncviewer && command -v ssh && ls /usr/lib/qubes/setup-ip &&
+            python3 -c "import socket, ssl"'
+        qvm-shutdown gui-core
+        ;;
 esac
 
 # At its start, a qube mounts directories from /rw over those of the template: Qubes' own list, and Liteqube's in

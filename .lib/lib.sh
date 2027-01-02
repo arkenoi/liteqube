@@ -84,6 +84,9 @@ vm_create()
             dispvm)
                 qvm-create --class DispVM --template "${VM_DVM}" --label "${COLOR_WORKERS}" "${_VMC_VM}"
                 ;;
+            gui-dispvm)
+                qvm-create --class DispVM --template "${VM_GUI_DVM}" --label "${COLOR_WORKERS}" "${_VMC_VM}"
+                ;;
             appvm)
                 qvm-create --class AppVM --template "${VM_CORE}" --label "${COLOR_WORKERS}" "${_VMC_VM}"
                 ;;
@@ -93,6 +96,12 @@ vm_create()
                 ;;
         esac
     fi
+}
+
+# Is qube $1 from before gui-core? Then it is based on core-dvm, and its files and programs are in debian-core
+vm_before_gui()
+{
+    vm_exists "${1}" && [ x"$(qvm-prefs "${1}" template)" = x"${VM_DVM}" ]
 }
 
 # Set the netvm of qube $1 to $2. Qubes detaches and re-attaches the network card of a running qube even when the value
