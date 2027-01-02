@@ -9,6 +9,9 @@ if [ -e /var/run/qubes/qubes-ns ] ; then
 fi
 echo "nameserver ${NS1}${RETURN}nameserver ${NS2}" > /run/resolv.conf
 
+# First of all block traffic past the VPN. If that fails, stop here: this qube then forwards nothing
+/usr/local/bin/liteqube-vpn block || exit 1
+
 #/bin/systemctl enable qubes-iptables
 /bin/systemctl start qubes-iptables
 
