@@ -2,7 +2,7 @@
 
 chmod +x ../.lib/lib.sh
 . ../.lib/lib.sh
-SYS_USB="sys-usb"
+SYS_USB="$(setting SYS_USB ./install.sh)"
 
 qvm-shutdown --quiet --wait --force "${VM_USB}"
 message "CLEANUP ${YELLOW}${VM_CORE}"
