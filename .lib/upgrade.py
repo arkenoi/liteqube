@@ -94,7 +94,7 @@ RUNTIME_POLICY_DIR = '/run/qubes/policy.d'
 # per-service files of Qubes 4.0, read through 35-compat.policy's !compat-4.0
 LEGACY_POLICY_DIR = '/etc/qubes-rpc/policy'
 _VM_DEFAULTS = (
-    ('CORE', 'debian-core'), ('DVM', 'core-dvm'), ('XORG', 'core-xorg'),
+    ('CORE', 'debian-core'), ('GUI', 'gui-core'), ('DVM', 'core-dvm'), ('XORG', 'core-xorg'),
     ('KEYS', 'core-keys'), ('USB', 'core-usb'), ('NET', 'core-net'),
     ('TOR', 'core-tor'), ('VPN', 'core-vpn'), ('VPN_U', 'core-vpn-u'), ('ISCSI', 'core-iscsi'),
     ('DECRYPT', 'core-decrypt'), ('UPDATE', 'core-update'), ('RDP', 'core-rdp'),
@@ -459,6 +459,10 @@ def cmd_detect(state_path):
                          ('9.Mail', ('GETMAIL', 'SENDMAIL'))):
         if any(exists(k) for k in keys):
             det['modules'].append(module)
+    det['notes'].append('%s is not upgraded here: run install-gui.sh in 1.Base afterwards, it also makes %s if '
+                        'there is none' % (VM['GUI'], VM['GUI']))
+    if os.path.exists('/usr/local/bin/lq-tray'):
+        det['notes'].append('The tray icons are not upgraded here: run install.sh in 10.Widgets afterwards')
 
     det['firewall'] = None
     for key in ('FW_NET', 'FW_TOR'):
