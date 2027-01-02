@@ -38,6 +38,9 @@ case "$1" in
         check "onion-grater: program, service and profile are there" in_core \
             'ls /usr/lib/onion-grater /etc/onion-grater.d/30_whonix-default.yml \
                 /lib/systemd/system/onion-grater.service'
+        check "dom0 takes its updates from Qubes' onion address only" \
+            bash -c 'grep -q "^baseurl = http://.*\.onion/" "$0" && ! grep -q ^metalink "$0"' \
+                /etc/yum.repos.d/qubes-dom0.repo
         ;;
     3.USB)
         check "p11-kit for newer smartcard clients: helper and library are there" in_core \
