@@ -12,6 +12,42 @@ exit_with_error() {
     exit 1
 }
 
+### Firewall ###
+################
+
+# The rules are in a table of their own, "liteqube-vpn", so that all of them can be removed at once and the tables of
+# Qubes stay as they are. The only rule outside of it is in custom-input, the chain Qubes has for additions.
+# Connected qubes are in interface group 2. A chain with a lower priority runs earlier: Qubes redirects DNS at -100, so
+# our redirects are at -110.
+
+# Other qubes may send their traffic only through a VPN. rc.local sets these rules at start, before this qube forwards
+# anything, and they stay when a VPN stops. The tunnel of OpenVPN is tun0; what ssh carries is redirected to this qube
+# itself and is not forwarded at all. A type of VPN that has to let something else out adds it to the chain "outside".
+fw_block() {
+    nft -f - <<EOF
+add table inet liteqube-vpn-block
+delete table inet liteqube-vpn-block
+table inet liteqube-vpn-block {
+    chain outside {
+    }
+    chain forward {
+        type filter hook forward priority -20 ; policy accept ;
+        iifname "vif*" oifname != "tun*" jump outside
+        iifname "vif*" oifname != "tun*" reject with icmpx admin-prohibited
+    }
+}
+EOF
+}
+
+# Remove the rules of the VPN that ran, but not those of fw_block. "add" makes sure that the table exists, because
+# "delete" fails without one.
+fw_down() {
+    nft flush chain inet liteqube-vpn-block outside || true
+    nft "add table ip liteqube-vpn ; delete table ip liteqube-vpn" || true
+    nft flush chain ip qubes custom-input || true
+}
+
+
 ### SSH Tunnel ###
 ##################
 
@@ -37,7 +73,7 @@ ssh_start() (
         sleep "${SSH_DELAY}"
         /usr/bin/ss -Hntl 'sport = :1080' | grep -q . && break
         [ "${SSH_DELAY}" = "0" ] || continue
-        /bin/ps hww -C ssh -o pid:1,args:1 | /bin/grep "${SSH_COMMANDLINE}" | /bin/cut -d' ' -f1 | /bin/xargs -r kill
+        /bin/ps hww -C ssh -o pid:1,args:1 | /bin/grep -F -- "${SSH_COMMANDLINE}" | /bin/cut -d' ' -f1 | /bin/xargs -r kill
         /bin/systemctl stop liteqube-split-ssh.socket
         /usr/bin/qrexec-client-vm dom0 liteqube.SignalVPN+disconnected
         exit_with_error "ERROR: Failed to establish ssh connection"
@@ -54,7 +90,7 @@ ssh_start() (
             [ "${TIMEOUT}" = "0" ] || continue
             /bin/systemctl stop dnscrypt-proxy
             /bin/systemctl stop redsocks
-            /bin/ps hww -C ssh -o pid:1,args:1 | /bin/grep "${SSH_COMMANDLINE}" | /bin/cut -d' ' -f1 | /bin/xargs -r kill
+            /bin/ps hww -C ssh -o pid:1,args:1 | /bin/grep -F -- "${SSH_COMMANDLINE}" | /bin/cut -d' ' -f1 | /bin/xargs -r kill
             /usr/bin/qrexec-client-vm dom0 liteqube.SignalVPN+disconnected
             exit_with_error "ERROR: dnscrypt-proxy is not ready after 60 seconds"
         done
@@ -63,35 +99,45 @@ ssh_start() (
 
     echo 1 > /proc/sys/net/ipv4/conf/all/route_localnet
     echo 1 > /proc/sys/net/ipv4/conf/default/route_localnet
-    iptables -t nat -D PREROUTING -j PR-QBS || true
-    iptables -t nat -D PREROUTING -j PR-QBS-SERVICES || true
-    iptables -t nat -I PREROUTING -i vif+ -p tcp -m tcp --tcp-flags FIN,SYN,RST,ACK SYN -j DNAT --to-destination 127.0.0.1:9040
     if [ -n "${SSH_DNS}" ] ; then
-        iptables -t nat -I PREROUTING -i vif+ -p udp -m udp --dport 53 -j DNAT --to-destination 127.0.0.1:9053
-        iptables -t nat -I PREROUTING -i vif+ -p tcp -m tcp --dport 53 -j DNAT --to-destination 127.0.0.1:9053
+        FW_PORTS="{ 9040, 9053 }"
+        FW_DNS="iifgroup 2 meta l4proto { tcp, udp } th dport 53 dnat to 127.0.0.1:9053"
+        FW_DNS_OWN="udp dport 53 redirect to :9053"
+        FW_OUTSIDE=""
     else
-        iptables -t nat -I PREROUTING -i vif+ -p udp -m udp --dport 53 -j DNAT --to-destination 10.139.1.1
-        iptables -t nat -I PREROUTING -i vif+ -p tcp -m tcp --dport 53 -j DNAT --to-destination 10.139.1.1
-        iptables -t nat -I PREROUTING -i vif+ -p udp -m udp --dport 53 -j DNAT --to-destination 10.139.1.2
-        iptables -t nat -I PREROUTING -i vif+ -p tcp -m tcp --dport 53 -j DNAT --to-destination 10.139.1.2
+        # names are looked up outside of the tunnel, by the rules of Qubes
+        FW_PORTS="9040"
+        FW_DNS="iifgroup 2 meta l4proto { tcp, udp } th dport 53 return"
+        FW_DNS_OWN=""
+        FW_OUTSIDE="add rule inet liteqube-vpn-block outside meta l4proto { tcp, udp } th dport 53 accept"
     fi
-    iptables -t nat -A POSTROUTING -o eth0 -j MASQUERADE
-    iptables -t nat -A OUTPUT -m owner --uid-owner user -j RETURN
-    iptables -t nat -A OUTPUT -d 127.0.0.0/9 -j RETURN
-    iptables -t nat -A OUTPUT -p tcp -j REDIRECT --to-ports 9040
-    [ -z "${SSH_DNS}" ] || iptables -t nat -A OUTPUT -p udp -m udp --dport 53 -j REDIRECT --to-ports 9053
-    iptables -I INPUT -i vif+ -p tcp -m tcp --dport 9040 -j ACCEPT
-    [ -z "${SSH_DNS}" ] && iptables -I INPUT -i vif+ -p udp -m udp --dport 53 -j ACCEPT || iptables -I INPUT -i vif+ -p udp -m udp --dport 9053 -j ACCEPT
-    iptables -I INPUT -m state --state INVALID -j DROP
-    iptables -I INPUT -m conntrack --ctstate INVALID -j DROP
-    iptables -I INPUT -p tcp -m tcp --tcp-flags FIN,SYN,RST,PSH,ACK,URG FIN,SYN,RST,PSH,ACK,URG -j DROP
-    iptables -I INPUT -p tcp -m tcp --tcp-flags FIN,SYN,RST,PSH,ACK,URG FIN,SYN,RST,ACK -j DROP
-    iptables -I INPUT -p tcp -m tcp --tcp-flags FIN,SYN,RST,PSH,ACK,URG NONE -j DROP
-    iptables -I INPUT -p tcp -m tcp --tcp-flags FIN,SYN FIN,SYN -j DROP
-    iptables -I INPUT -p tcp -m tcp --tcp-flags SYN,RST SYN,RST -j DROP
-    iptables -I INPUT -f -j DROP
-    iptables -I INPUT -p icmp -j DROP
-    [ -z "${SSH_DNS}" ] || iptables -I FORWARD -j REJECT --reject-with icmp-admin-prohibited
+    fw_down
+    nft -f - <<EOF
+table ip liteqube-vpn {
+    # traffic of connected qubes: DNS as set above, all other TCP to redsocks, which sends it through the tunnel
+    chain prerouting {
+        type nat hook prerouting priority -110 ; policy accept ;
+        ${FW_DNS}
+        iifgroup 2 meta l4proto tcp dnat to 127.0.0.1:9040
+    }
+    # the same for programs in this qube, except those of user: ssh itself runs as user
+    chain output {
+        type nat hook output priority -110 ; policy accept ;
+        meta skuid user return
+        ip daddr 127.0.0.0/8 return
+        meta l4proto tcp redirect to :9040
+        ${FW_DNS_OWN}
+    }
+    # nobody outside gets an answer to broken packets and pings
+    chain input {
+        type filter hook input priority -10 ; policy accept ;
+        ct state invalid drop
+        meta l4proto icmp drop
+    }
+}
+${FW_OUTSIDE}
+add rule ip qubes custom-input iifgroup 2 ct status dnat meta l4proto { tcp, udp } th dport ${FW_PORTS} accept
+EOF
 
     while /usr/bin/ss -Hntl 'sport = :1080' | grep -q . ; do
         sleep 3;
@@ -101,41 +147,13 @@ ssh_start() (
 ssh_stop() (
     ssh_read_parameters "${1}"
 
-    /bin/ps hww -C ssh -o pid:1,args:1 | /bin/grep "${SSH_COMMANDLINE}" | /bin/cut -d' ' -f1 | /bin/xargs -r kill
+    /bin/ps hww -C ssh -o pid:1,args:1 | /bin/grep -F -- "${SSH_COMMANDLINE}" | /bin/cut -d' ' -f1 | /bin/xargs -r kill
     /bin/systemctl stop redsocks
     [ -z "${SSH_DNS}" ] || /bin/systemctl stop dnscrypt-proxy
 
     echo 0 > /proc/sys/net/ipv4/conf/all/route_localnet
     echo 0 > /proc/sys/net/ipv4/conf/default/route_localnet
-    iptables -t nat -I PREROUTING -j PR-QBS-SERVICES || true
-    iptables -t nat -I PREROUTING -j PR-QBS || true
-    iptables -t nat -D PREROUTING -i vif+ -p tcp -m tcp --tcp-flags FIN,SYN,RST,ACK SYN -j DNAT --to-destination 127.0.0.1:9040 || true
-    if [ -n "${SSH_DNS}" ] ; then
-        iptables -t nat -D PREROUTING -i vif+ -p udp -m udp --dport 53 -j DNAT --to-destination 127.0.0.1:9053 || true
-        iptables -t nat -D PREROUTING -i vif+ -p tcp -m tcp --dport 53 -j DNAT --to-destination 127.0.0.1:9053 || true
-    else
-        iptables -t nat -D PREROUTING -i vif+ -p udp -m udp --dport 53 -j DNAT --to-destination 10.139.1.1 || true
-        iptables -t nat -D PREROUTING -i vif+ -p tcp -m tcp --dport 53 -j DNAT --to-destination 10.139.1.1 || true
-        iptables -t nat -D PREROUTING -i vif+ -p udp -m udp --dport 53 -j DNAT --to-destination 10.139.1.2 || true
-        iptables -t nat -D PREROUTING -i vif+ -p tcp -m tcp --dport 53 -j DNAT --to-destination 10.139.1.2 || true
-    fi
-    iptables -t nat -D POSTROUTING -o eth0 -j MASQUERADE || true
-    iptables -t nat -D OUTPUT -m owner --uid-owner user -j RETURN || true
-    iptables -t nat -D OUTPUT -d 127.0.0.0/9 -j RETURN || true
-    iptables -t nat -D OUTPUT -p tcp -j REDIRECT --to-ports 9040 || true
-    [ -z "${SSH_DNS}" ] || iptables -t nat -D OUTPUT -p udp -m udp --dport 53 -j REDIRECT --to-ports 9053 || true
-    iptables -D INPUT -i vif+ -p tcp -m tcp --dport 9040 -j ACCEPT || true
-    [ -z "${SSH_DNS}" ] && iptables -D INPUT -i vif+ -p udp -m udp --dport 53 -j ACCEPT || iptables -D INPUT -i vif+ -p udp -m udp --dport 9053 -j ACCEPT || true
-    iptables -D INPUT -m state --state INVALID -j DROP || true
-    iptables -D INPUT -m conntrack --ctstate INVALID -j DROP || true
-    iptables -D INPUT -p tcp -m tcp --tcp-flags FIN,SYN,RST,PSH,ACK,URG FIN,SYN,RST,PSH,ACK,URG -j DROP || true
-    iptables -D INPUT -p tcp -m tcp --tcp-flags FIN,SYN,RST,PSH,ACK,URG FIN,SYN,RST,ACK -j DROP || true
-    iptables -D INPUT -p tcp -m tcp --tcp-flags FIN,SYN,RST,PSH,ACK,URG NONE -j DROP || true
-    iptables -D INPUT -p tcp -m tcp --tcp-flags FIN,SYN FIN,SYN -j DROP || true
-    iptables -D INPUT -p tcp -m tcp --tcp-flags SYN,RST SYN,RST -j DROP || true
-    iptables -D INPUT -f -j DROP || true
-    iptables -D INPUT -p icmp -j DROP || true
-    [ -z "${SSH_DNS}" ] || iptables -D FORWARD -j REJECT --reject-with icmp-admin-prohibited || true
+    fw_down
 
     /usr/bin/qrexec-client-vm dom0 liteqube.SignalVPN+disconnected
 )
@@ -196,15 +214,17 @@ EOF
     done
     /usr/bin/qrexec-client-vm dom0 liteqube.SignalVPN+connected
 
-    iptables -t nat -D PREROUTING -j PR-QBS || true
-    iptables -t nat -D PREROUTING -j PR-QBS-SERVICES || true
-    iptables -t nat -A POSTROUTING -o tun0 -j MASQUERADE
-    iptables -t nat -A PREROUTING -i vif+ -p udp -m udp --dport 53 -j DNAT --to-destination 1.1.1.1
-    iptables -t nat -A PREROUTING -i vif+ -p tcp -m tcp --dport 53 -j DNAT --to-destination 1.1.1.1
-    iptables -t nat -A PREROUTING -i vif+ -p udp -m udp --dport 53 -j DNAT --to-destination 8.8.8.8
-    iptables -t nat -A PREROUTING -i vif+ -p tcp -m tcp --dport 53 -j DNAT --to-destination 8.8.8.8
-    iptables -A FORWARD -i tun0 -o vif+ -m state --state RELATED,ESTABLISHED -j ACCEPT
-    iptables -A FORWARD -i vif+ -o tun0 -j ACCEPT
+    # the resolvers Qubes redirects to are not those of the VPN: ask public ones, through the tunnel
+    fw_down
+    nft -f - <<EOF
+table ip liteqube-vpn {
+    chain prerouting {
+        type nat hook prerouting priority -110 ; policy accept ;
+        iifgroup 2 ip daddr 10.139.1.2 meta l4proto { tcp, udp } th dport 53 dnat to 8.8.8.8
+        iifgroup 2 meta l4proto { tcp, udp } th dport 53 dnat to 1.1.1.1
+    }
+}
+EOF
 
     while [ -e /proc/sys/net/ipv4/conf/tun0 ] ; do
         sleep 3;
@@ -214,15 +234,7 @@ EOF
 ovpn_stop() {
     ovpn_read_parameters "${1}"
 
-    iptables -t nat -I PREROUTING -j PR-QBS
-    iptables -t nat -I PREROUTING -j PR-QBS-SERVICES
-    iptables -t nat -D POSTROUTING -o tun0 -j MASQUERADE || true
-    iptables -t nat -D PREROUTING -i vif+ -p udp -m udp --dport 53 -j DNAT --to-destination 1.1.1.1 || true
-    iptables -t nat -D PREROUTING -i vif+ -p tcp -m tcp --dport 53 -j DNAT --to-destination 1.1.1.1 || true
-    iptables -t nat -D PREROUTING -i vif+ -p udp -m udp --dport 53 -j DNAT --to-destination 8.8.8.8 || true
-    iptables -t nat -D PREROUTING -i vif+ -p tcp -m tcp --dport 53 -j DNAT --to-destination 8.8.8.8 || true
-    iptables -D FORWARD -i tun0 -o vif+ -m state --state RELATED,ESTABLISHED -j ACCEPT || true
-    iptables -D FORWARD -i vif+ -o tun0 -j ACCEPT || true
+    fw_down
 
     killall openvpn || true
     rm -f /run/liteqube/ovpn/* || true
@@ -234,9 +246,13 @@ ovpn_stop() {
 ################################
 
 VPN_ACTION="${1}"
+if [ "${VPN_ACTION}" = "block" ] ; then
+    fw_block
+    exit 0
+fi
 VPN_TYPE="${2%%$DELIMITER*}"
 VPN_PARAMETERS="${2#*$DELIMITER}"
-[ -z "${VPN_ACTION}" ] && exit_with_error "ERROR: Unknown VPN action, needs to be either 'start' or 'stop'"
+[ -z "${VPN_ACTION}" ] && exit_with_error "ERROR: Unknown VPN action, needs to be one of 'start', 'stop' or 'block'"
 [ -z "${VPN_TYPE}" ] && exit_with_error "ERROR: Unknown VPN type, shall be one of 'ssh' or 'ssh-dns'"
 [ "${VPN_TYPE}" = "ssh-dns" -o "${VPN_TYPE}" = "ssh/dns" ] && VPN_TYPE="ssh_dns"
 [ "${VPN_TYPE}" = "ssh_dns" ] && VPN_TYPE_REAL="ssh-dns" || VPN_TYPE_REAL="${VPN_TYPE}"
