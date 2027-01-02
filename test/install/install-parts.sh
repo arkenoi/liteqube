@@ -52,12 +52,17 @@ grep -q "installation of usb did not finish" "${LOG}" || stop "install.sh stoppe
 [ -z "$(installed)" ] || stop "installed were: $(installed)"
 echo "ok      it refuses"
 
-echo "--- After that, 3.USB can be installed"
-mv /tmp/custom.sh "${CUSTOM}"
+echo "--- After that, 3.USB can be installed. It breaks off again, and install.sh undoes it"
 echo "::group::3.USB/uninstall.sh"
 ( cd 3.USB && ./uninstall.sh ) || stop "3.USB/uninstall.sh"
 echo "::endgroup::"
+UNDO=y install usb && stop "install.sh did not notice that 3.USB broke off"
+grep -q "3.USB IS UNDONE" "${LOG}" || stop "install.sh did not undo 3.USB"
+[ ! -e ~/.liteqube-unfinished ] || stop "install.sh still takes 3.USB for half installed"
+echo "ok      it is undone"
 
+echo "--- The next run installs it, without uninstall.sh"
+mv /tmp/custom.sh "${CUSTOM}"
 for PART in usb vpn storage rdp audio print mail ; do
     install "${PART}" || stop "install.sh ${PART}"
     test/install/check.sh "$(installed)" || FAILED=1

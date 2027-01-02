@@ -13,7 +13,7 @@ fllesystem control, the rest is optional. Also you may reduce networking qube fu
 If you have USB audio, install 7.Audio also, but it was significantly less tested.
 Downsides: you will lose most of the fancy widgets, including the volume control and network icon. I will do my best to bring it back soon.
 
-Unpack to dom0 and run `./install.sh base network usb`. If anything fails, run uninstall.sh in the folder it names and retry,
+Unpack to dom0 and run `./install.sh base network usb`. If a part fails, `install.sh` offers to undo it, so that you can retry,
 maybe you need to restart your firewall vm to restore network connectivity.
 
 Liteqube was created by Alex Barinov in 2017 to run Qubes on a rather low-spec GPD Win 2 (Core m3-7Y30, 8Gb RAM). Taking 2Gb of RAM to run dom0 and fully torified set of services, it allowed me to use a device with 8GB of RAM quite comfortably.

@@ -180,6 +180,24 @@ wait_for_network()
     return 1
 }
 
+# Folder $1 was installed only in part
+offer_undo()
+{
+    read -r -p "Undo ${1} now? The parts before it stay. [y/N] " ANSWER
+    if [ x"${ANSWER}" != x"y" ] ; then
+        echo "When the cause is gone, run uninstall.sh in ${1}, then this again."
+        return
+    fi
+    message "UNDOING ${YELLOW}${1}"
+    ( cd "${1}" && ./uninstall.sh )
+    if is_installed "${1}" ; then
+        message "${YELLOW}${1}${PREFIX} IS STILL THERE IN PART, THE REASON IS ABOVE"
+        return
+    fi
+    rm -f "${UNFINISHED}"
+    message "${YELLOW}${1}${PREFIX} IS UNDONE. WHEN THE CAUSE IS GONE, RUN THIS AGAIN"
+}
+
 install_part()
 {
     FOLDER="$(folder_of "${1}")"
@@ -187,8 +205,7 @@ install_part()
     echo "${1}" > "${UNFINISHED}"
     if ! ( cd "${FOLDER}" && ./install.sh ) ; then
         message "${YELLOW}${FOLDER}${PREFIX} WAS NOT INSTALLED COMPLETELY, THE REASON IS ABOVE"
-        echo "The parts before it are finished. When the cause is gone, run uninstall.sh in ${FOLDER},"
-        echo "then this again."
+        offer_undo "${FOLDER}"
         exit 1
     fi
     rm -f "${UNFINISHED}"
