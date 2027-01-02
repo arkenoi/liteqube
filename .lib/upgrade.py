@@ -461,9 +461,10 @@ def cmd_detect(state_path):
                          ('9.Mail', ('GETMAIL', 'SENDMAIL'))):
         if any(exists(k) for k in keys):
             det['modules'].append(module)
-    if exists('RDP'):
-        det['notes'].append('the files of %s are not upgraded: run install.sh in 6.RDP for that. If %s is still based '
-                            'on %s, this also moves it to gui-core' % (VM['RDP'], VM['RDP'], VM['DVM']))
+    for key, module in (('RDP', '6.RDP'), ('PRINT', '8.Print')):
+        if exists(key):
+            det['notes'].append('the files of %s are not upgraded: run install.sh in %s for that. If %s is still '
+                                'based on %s, this also moves it to gui-core' % (VM[key], module, VM[key], VM['DVM']))
 
     det['firewall'] = None
     for key in ('FW_NET', 'FW_TOR'):
@@ -1487,11 +1488,10 @@ def manifest(det):
         m['prefs'] = {VM['AUDIO']: ('hvm', 208)}
 
     if '8.Print' in det['modules']:
+        # as 6.RDP
         m = module('8.Print')
-        m['payload'] = ['default']
         m['bins'] = ['lq-printers']
-        m['packages'] = ['cups', 'qubes-usb-proxy', 'whiptail', 'zathura-pdf-poppler']
-        m['rules'] = _setup_permissions(VM['PRINT'], 'xorg')
+        m['rules'] = _setup_permissions(VM['PRINT'])
         m['features'] = [VM['PRINT']]
         m['prefs'] = {VM['PRINT']: ('pvh', 1024)}
 
