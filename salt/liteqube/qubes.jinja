@@ -61,6 +61,7 @@ settings of {{ name }}:
       - cmd: "'rm -rf /rw/QUARANTINE'"
 {% endif %}
     - onlyif: {{ new }}
+    - failhard: True
 
 {{ name }} is off after its {{ round }} start:
 {% if disposables and round == 'second' %}
