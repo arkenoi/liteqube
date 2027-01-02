@@ -3,8 +3,8 @@
 chmod +x ../.lib/lib.sh
 . ../.lib/lib.sh
 # The packages install.sh installs, as set there
-PDF_PREVIEW="$(sed -n 's/^PDF_PREVIEW="\(.*\)"$/\1/p' ./install.sh | head -n 1)"
-PRINTER_DRIVERS="$(sed -n 's/^PRINTER_DRIVERS="\(.*\)"$/\1/p' ./install.sh | head -n 1)"
+PDF_PREVIEW="$(setting PDF_PREVIEW ./install.sh)"
+PRINTER_DRIVERS="$(setting PRINTER_DRIVERS ./install.sh)"
 
 message "DELETE ${YELLOW}${VM_PRINT}"
 qvm-shutdown --quiet --wait --force "${VM_PRINT}" 2>/dev/null

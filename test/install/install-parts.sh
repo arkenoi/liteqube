@@ -68,6 +68,11 @@ for PART in usb vpn storage rdp audio print mail ; do
     test/install/check.sh "$(installed)" || FAILED=1
 done
 
+echo "--- The settings in ~/.config/liteqube.conf win over those in the installers"
+RULES="$(grep PrintFile /etc/qubes/policy.d/40-config-liteqube.policy)"
+[[ "${RULES}" = *personal* && "${RULES}" != *work* ]] || stop "QUBES_ALLOWED_TO_PRINT was ignored: ${RULES}"
+echo "ok      only personal may print"
+
 echo "--- Upgrading an old installation"
 test/install/upgrade-parts.sh || FAILED=1
 

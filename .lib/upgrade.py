@@ -84,7 +84,6 @@ import subprocess
 import sys
 import tempfile
 import threading
-import time
 
 RELEASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 POLICY_FILE = os.environ.get('LQ_POLICYFILE', '/etc/qubes/policy.d/40-config-liteqube.policy')
@@ -133,6 +132,7 @@ def is_config(path):
 # /etc/qubes-rpc the upgrade may write, and only when it is installed already.
 TOR_KERNEL = 'mirage-tor'
 TOR_KERNEL_IMAGE = '/var/lib/qubes/vm-kernels/%s/vmlinuz' % TOR_KERNEL
+YOUR_SETTINGS = os.path.expanduser('~/.config/liteqube.conf')     # as in .lib/lib.sh
 TOR_KERNEL_SETTINGS = '2.Network/install.sh'           # its MIRAGE_TOR_SHA256 names the build to install
 
 # Test hooks: prefixes for paths inside debian-core and in dom0. Always empty
@@ -853,13 +853,16 @@ _QUBE_NAME = re.compile(r'[A-Za-z][A-Za-z0-9_.-]{0,30}')
 
 
 def _release_setting(rel, name):
-    """NAME's value in the release's file REL (NAME="..." at the start of a
-    line, possibly over several lines), or None when REL does not set it. The
-    last definition counts, as when the shell runs REL. Raises ValueError when
-    REL cannot be read."""
+    """NAME's value in your settings file, else in the release's file REL
+    (NAME="..." at the start of a line, possibly over several lines), or None
+    when neither sets it. The last definition counts, as when the shell runs
+    REL. Raises ValueError when REL cannot be read."""
     try:
         with open(os.path.join(RELEASE, rel), encoding='utf-8', errors='replace') as handle:
             text = handle.read()
+        if os.path.exists(YOUR_SETTINGS):
+            with open(YOUR_SETTINGS, encoding='utf-8', errors='replace') as handle:
+                text += '\n' + handle.read()
     except OSError as err:
         raise ValueError('cannot read %s: %s' % (rel, err.strerror or err))
     plain = list(re.finditer(r'^%s="([^"]*)"' % re.escape(name), text, re.M))
@@ -1314,6 +1317,8 @@ def _setup_permissions(vm, *kinds):
             rules.append(('liteqube.SplitPassword', vm, keys, 'ask default_target=' + keys))
         elif kind == 'ssh':
             rules.append(('liteqube.SplitSSH', vm, keys, 'ask default_target=' + keys))
+        elif kind == 'serverkey':
+            rules.append(('liteqube.KnownServer', vm, keys, 'allow'))
         elif kind == 'gpg':
             rules.append(('liteqube.SplitGPG', vm, keys, 'ask default_target=' + keys))
     return rules
@@ -1344,7 +1349,8 @@ def manifest(det):
     m['payload'] = ['default']
     m['bins'] = ['lq-xterm', 'lq-addkey']
     m['rules'] = (_setup_permissions(VM['CORE']) + _setup_permissions(VM['XORG']) +
-                  _setup_permissions(VM['KEYS']) + _setup_permissions(VM['DVM'], 'xorg'))
+                  _setup_permissions(VM['KEYS']) + _setup_permissions(VM['DVM'], 'xorg') +
+                  [('liteqube.ConfirmServer', VM['KEYS'], 'dom0', 'allow')])
     m['features'] = [VM['CORE'], VM['DVM'], VM['XORG'], VM['KEYS']]
     m['prefs'] = {VM['CORE']: ('pvh', 1024), VM['DVM']: ('pvh', 512), VM['XORG']: ('pvh', 512),
                   VM['KEYS']: ('pvh', 160)}
@@ -1459,7 +1465,7 @@ def manifest(det):
         m['bins'] = ['lq-remote']
         m['packages'] = ['freerdp3-x11', 'xtightvncviewer', 'pipewire', 'pipewire-pulse', 'wireplumber',
                          'pipewire-qubes']
-        m['rules'] = _setup_permissions(VM['RDP'], 'xorg', 'password', 'ssh')
+        m['rules'] = _setup_permissions(VM['RDP'], 'xorg', 'password', 'ssh', 'serverkey')
         m['features'] = [VM['RDP']]
         m['prefs'] = {VM['RDP']: ('pvh', 384)}
 

@@ -17,4 +17,17 @@ fi
 
 REMOTE_CONNECTION="${2}"
 
+# core-rdp switches itself off soon after the last remote desktop is closed. If it is doing that now, wait for the end:
+# then it is started again below.
+if qvm-check --quiet --running core-rdp 2>/dev/null ; then
+    case "$(qvm-run --quiet --no-gui --no-autostart --pass-io core-rdp "systemctl is-system-running" 2>/dev/null </dev/null)" in
+        ""|stopping)
+            for DELAY in $(seq 60) ; do
+                sleep 1
+                qvm-check --quiet --running core-rdp 2>/dev/null || break
+            done
+            ;;
+    esac
+fi
+
 echo -e "${REMOTE_SSH}\n${REMOTE_CONNECTION}" | qvm-run --quiet --autostart --gui --pass-io --no-color-output --user user --service core-rdp "liteqube.RDP+${REMOTE_TYPE:0:3}"
