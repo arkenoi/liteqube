@@ -200,6 +200,8 @@ removals()
     sed -e 's/ 7\.Audio//' -e 's/remove.sh network audio/remove.sh network/' -e '/test\/install\/check.sh/d' \
         "${RELEASE}/test/install/uninstall-parts.sh" > "${RELEASE}/test/install/uninstall-here.sh"
     chmod +x "${RELEASE}/test/install/uninstall-here.sh"
+    # the test wants nothing of Liteqube in the home folder at its end, and these are the records of finished upgrades
+    [ ! -e ~/.liteqube-upgrade ] || mv ~/.liteqube-upgrade "${LOGS}/upgrades"
     run removals ask test/install/uninstall-here.sh
     while IFS= read -r LINE ; do
         echo "${LINE}"

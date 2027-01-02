@@ -29,5 +29,5 @@ docker exec lq-dom0 bash /drafts/machine.sh
 docker exec --user user --workdir /home/user lq-dom0 bash -c '
     /drafts/drafts.sh check || exit 1
     /drafts/drafts.sh run ; RESULT=$?
-    if [ "${RESULT}" != 0 ] ; then for F in ~/lq-drafts-logs/* ; do echo "::group::${F##*/}" ; tail -n 150 "${F}" | cut -c1-400 ; echo "::endgroup::" ; done ; fi
+    if [ "${RESULT}" != 0 ] ; then for F in ~/lq-drafts-logs/*.log ; do echo "::group::${F##*/}" ; tail -n 60 "${F}" | cut -c1-400 ; echo "::endgroup::" ; done ; fi
     exit "${RESULT}"'
