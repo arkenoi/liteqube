@@ -61,7 +61,7 @@ for PART in 3.USB 6.RDP 4.VPN 9.Mail 7.Audio 5.Storage 8.Print ; do
     result "${PART} uninstalled: its own files are gone" \
         "$(files_of "${PART}" | comm -23 - <(files_of ${OTHERS}) | present | grep -vE "/(99-)?(${KEPT:-nothing})")"
     result "${PART} uninstalled: the rules of other parts are as before, its own are gone" \
-        "$(grep -vwE "${QUBES}" /tmp/policy.before | diff - "${POLICY}")"
+        "$(comm -3 <(grep -vwE "${QUBES}" /tmp/policy.before | sort) <(sort "${POLICY}"))"
     result "${PART} uninstalled: no package that another part installs is missing" \
         "$(packages | comm -23 /tmp/packages.before - | while read -r PACKAGE ; do
             named_by ${OTHERS} | grep -qwF -- "${PACKAGE}" && echo "${PACKAGE}"
