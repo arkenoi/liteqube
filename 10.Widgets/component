@@ -1,0 +1,9 @@
+# Read by ../install.sh, in this folder
+TITLE="tray icons for WiFi, Tor, VPN and sound"
+NEEDS="base"
+QUBES="${VM_CONTROL}"
+
+component_check()
+{
+    [ x"$(setting WIDGETS install.sh)" = x"dom0" ] || vm_exists "${VM_GUI}" || note "It needs ${VM_GUI}, which 1.Base makes"
+}

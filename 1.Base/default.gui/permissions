@@ -3,3 +3,5 @@ drwxr-xr-x	root	root	./gui-core/etc/protect/template.gui-dvm/config
 -rwxr-xr-x	root	root	./gui-core/etc/protect/template.gui-dvm/config/rc.local
 -rwxr-xr-x	root	root	./gui-core/etc/qubes-rpc/liteqube.Terminal
 -rw-r--r--	root	root	./gui-core/etc/qubes/rpc-config/liteqube.Terminal
+drwxr-xr-x	root	root	./gui-core/etc/X11/xorg.conf.d
+-rw-r--r--	root	root	./gui-core/etc/X11/xorg.conf.d/30-liteqube.conf

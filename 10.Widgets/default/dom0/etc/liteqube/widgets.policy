@@ -1,0 +1,27 @@
+# Written by lq-widgets, when the tray icons are in core-control. "lq-widgets dom0" removes it.
+# It is read before 40-config-liteqube.policy, and the first rule that matches counts.
+
+# The states that the service qubes send to dom0 go to core-control instead
+liteqube.SignalWifi     *  core-net      dom0        allow target=core-control autostart=no
+liteqube.SignalTor      *  core-tor      dom0        allow target=core-control autostart=no
+liteqube.SignalTor      *  core-tor-u    dom0        allow target=core-control autostart=no
+liteqube.SignalVPN      *  core-vpn      dom0        allow target=core-control autostart=no
+liteqube.SignalVPN      *  core-vpn-u    dom0        allow target=core-control autostart=no
+liteqube.SignalSound    *  core-sound    dom0        allow target=core-control autostart=no
+
+# What core-control may ask of them
+liteqube.WifiMonitor    *  core-control  core-net    allow autostart=no
+liteqube.WifiSetState   *  core-control  core-net    allow autostart=no
+liteqube.WifiList       *  core-control  core-net    allow autostart=no
+liteqube.WifiConnect    *  core-control  core-net    allow autostart=no
+liteqube.TorMonitor     *  core-control  core-tor    allow autostart=no
+liteqube.TorMonitor     *  core-control  core-tor-u  allow autostart=no
+# core-vpn has no such service, but "not running" is an answer, too
+liteqube.VpnStatus      *  core-control  core-vpn    allow autostart=no
+liteqube.VpnStatus      *  core-control  core-vpn-u  allow autostart=no
+liteqube.VpnConnect     *  core-control  core-vpn-u  allow autostart=no
+liteqube.VpnDisconnect  *  core-control  core-vpn-u  allow autostart=no
+liteqube.SoundVolume    *  core-control  core-sound  allow autostart=no
+
+# dom0 asks for the password of a new WiFi network, and gives it to core-net itself
+liteqube.WifiNew        *  core-control  dom0        allow

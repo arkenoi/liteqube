@@ -1,0 +1,4 @@
+#!/bin/sh
+
+# A status for the tray icons
+exec /usr/bin/lq-tray signal SignalWifi "${1}"

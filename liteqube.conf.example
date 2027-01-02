@@ -62,3 +62,7 @@
 #RECEIVER_1="gmail pop.gmail.com 995 POP3SSL your.address@gmail.com"
 # "NAME SERVER PORT USERNAME EMAIL"
 #SENDER_1="gmail smtp.gmail.com 465 your.address@gmail.com your.address@gmail.com"
+
+### 10.Widgets ###
+# Where the tray icons run: "core-control", a qube of their own, or "dom0", which needs less memory
+#WIDGETS="core-control"

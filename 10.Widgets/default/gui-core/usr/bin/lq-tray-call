@@ -1,0 +1,6 @@
+#!/bin/sh
+
+# Used by lq-tray for its calls to other qubes: lq-tray-call QUBE SERVICE[+ARGUMENT]
+# dom0's policy decides which ones are allowed: /etc/qubes/policy.d/35-liteqube-widgets.policy
+
+exec /usr/bin/qrexec-client-vm "${1}" "${2}"

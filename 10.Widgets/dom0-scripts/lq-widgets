@@ -1,0 +1,57 @@
+#!/bin/sh
+
+# Where Liteqube's tray icons run
+
+POLICY="/etc/qubes/policy.d/35-liteqube-widgets.policy"
+AUTOSTART="/etc/xdg/autostart/lq-tray.desktop"
+FILES="/etc/liteqube"
+
+in_control_off()
+{
+    sudo rm -f "${POLICY}"
+    if qvm-check --quiet core-control 2>/dev/null ; then
+        qvm-prefs --quiet core-control autostart False
+        qvm-shutdown --quiet --wait --force core-control
+    fi
+}
+
+in_dom0_off()
+{
+    sudo rm -f "${AUTOSTART}"
+    pkill -u "$(id -u)" -x lq-tray
+}
+
+case "${1}" in
+    core-control)
+        qvm-check --quiet core-control 2>/dev/null || { echo "There is no core-control. Run install.sh in 10.Widgets." ; exit 1 ; }
+        in_dom0_off
+        sudo install -m 664 -g qubes "${FILES}/widgets.policy" "${POLICY}"
+        qvm-prefs --quiet core-control autostart True
+        qvm-start --quiet --skip-if-running core-control
+        ;;
+    dom0)
+        in_control_off
+        in_dom0_off
+        sudo install -m 644 "${FILES}/lq-tray.desktop" "${AUTOSTART}"
+        nohup /usr/local/bin/lq-tray "${FILES}/lq-tray.conf" >/dev/null 2>&1 &
+        ;;
+    none)
+        in_control_off
+        in_dom0_off
+        ;;
+    "")
+        if [ -e "${POLICY}" ] ; then echo "core-control"
+        elif [ -e "${AUTOSTART}" ] ; then echo "dom0"
+        else echo "none"
+        fi
+        ;;
+    *)
+        echo "Usage: $(basename "${0}")                show where the tray icons are"
+        echo "       $(basename "${0}") core-control   in a disposable qube of their own"
+        echo "       $(basename "${0}") dom0           in dom0: needs less memory"
+        echo "       $(basename "${0}") none           nowhere; dom0 shows notifications only"
+        exit 1
+        ;;
+esac
+
+exit 0

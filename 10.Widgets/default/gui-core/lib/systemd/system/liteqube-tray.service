@@ -1,0 +1,13 @@
+[Unit]
+Description=Tray icons for WiFi, Tor, VPN and sound
+ConditionPathExists=/rw/config/lq-tray.conf
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=user
+Environment=DISPLAY=:0
+ExecStart=/usr/bin/lq-tray /rw/config/lq-tray.conf
+# also until the X server is there
+Restart=always
+RestartSec=2
