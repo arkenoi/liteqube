@@ -69,7 +69,7 @@ IFS="${IFS_OLD}"
                     MINUTES=$(( ${STATE} / 60 ))
                     /usr/bin/qrexec-client-vm dom0 liteqube.Error+"Time difference is ${MINUTES}m"
                 else
-                    HOURS=$(( ${STATE} / 2600 ))
+                    HOURS=$(( ${STATE} / 3600 ))
                     /usr/bin/qrexec-client-vm dom0 liteqube.Error+"Time difference is ${HOURS}h"
                 fi
             fi
