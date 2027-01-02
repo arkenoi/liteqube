@@ -236,8 +236,13 @@ qvm-prefs)          # [--set|--get|--default] QUBE [PROPERTY [VALUE]]
     fi
     ;;
 
-qvm-features)       # QUBE FEATURE VALUE
+qvm-features)       # QUBE FEATURE [VALUE]
     need "$1"
+    if [ $# -eq 2 ] ; then
+        [ -e "${QUBES}/$1/feature-$2" ] || exit 1
+        get "$1" "feature-$2"
+        exit
+    fi
     put "$1" "feature-$2" "$3"
     ;;
 
