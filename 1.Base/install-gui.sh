@@ -1,7 +1,7 @@
 #!/bin/sh
 
 # The template for qubes with windows, and the disposables that show terminals (lq-xterm).
-# install.sh runs this. On an existing installation, run it by hand after upgrade.sh.
+# install.sh runs this. On an existing installation, run it by hand after upgrade.sh: it brings gui-core up to date.
 
 # Keep this many disposables started for the next terminals. With 1, a window opens almost at once, but
 # 300 MB of memory are taken all the time. Change it later: qvm-features gui-dvm preload-dispvm-max 1
@@ -16,6 +16,7 @@ set -e
 
 vm_fail_if_missing "${VM_CORE}"
 
+GUI_EXISTED="False"
 if ! vm_exists "${VM_GUI}" ; then
     message "CREATING ${YELLOW}${VM_GUI}"
     # debian-core has the rules of vm-boot-protect.sh for gui-core already (template.gui-core). Without
@@ -24,6 +25,7 @@ if ! vm_exists "${VM_GUI}" ; then
     qvm-clone --class TemplateVM "${VM_CORE}" "${VM_GUI}"
 else
     message "VM ${YELLOW}${VM_GUI}${PREFIX} ALREADY EXISTS"
+    GUI_EXISTED="True"
 fi
 vm_configure "${VM_GUI}" 'pvh' 1024 '' ''
 setup_permissions "${VM_GUI}"
@@ -31,6 +33,16 @@ setup_permissions "${VM_GUI}"
 message "CONFIGURING ${YELLOW}${VM_GUI}"
 qvm-start --quiet --skip-if-running "${VM_GUI}"
 push_command "${VM_GUI}" "mount / -o rw,remount"
+if [ x"${GUI_EXISTED}" = x"True" ] ; then
+    # Liteqube's files that came with the clone may have changed since then: put the present ones there. Files that
+    # you may have changed stay, and so do the folders of other qubes, which are removed below anyway.
+    UPDATE="$(mktemp -d)"
+    ln -s "${PWD}/default/debian-core" "${UPDATE}/${VM_GUI}"
+    grep -v -e sources.list -e protect/settings -e "protect/[a-z]*\.core-" -e blacklist -e profile -e bashrc -e user-dirs \
+        ./default/permissions | sed -n "s|\./debian-core/|./${VM_GUI}/|p" > "${UPDATE}/permissions"
+    ( push_from_dir "${UPDATE}" "${VM_GUI}" )
+    rm -r "${UPDATE}"
+fi
 # On an existing installation /etc/protect came with the files of the other qubes, WiFi passwords among
 # them. They have no place in qubes with windows. A deleted file can still be read from the disk, so
 # overwrite them first. core-control (the tray icons), core-rdp and core-print are based on gui-core.
