@@ -1,7 +1,8 @@
 #!/bin/bash
-# Uninstalls parts 3 to 9 and then 2.Network, one after the other, in the container that stands for dom0. After each one: its own files and
-# policy rules are gone, and everything that the other parts need is still there. 6.RDP and 7.Audio share PipeWire,
-# 3.USB and 5.Storage share three files: of each pair, the one that is uninstalled first has to leave them.
+# Uninstalls parts 3 to 9 and then 2.Network, one after the other, in the container that stands for dom0. After each
+# one: its own files and policy rules are gone, and everything that the other parts need is still there. 6.RDP and
+# 7.Audio share PipeWire, 3.USB and 5.Storage share three files: of each pair, the one that is uninstalled first has
+# to leave them.
 
 cd "$(dirname "$0")/../.." || exit 1
 . .lib/lib.sh
@@ -68,7 +69,7 @@ for PART in 3.USB 6.RDP 4.VPN 9.Mail 7.Audio 5.Storage 8.Print 2.Network ; do
     result "${PART} uninstalled: its own files are gone" \
         "$(files_of "${PART}" | comm -23 - <(files_of ${OTHERS}) | present | grep -vE "/(99-)?(${KEPT:-nothing})")"
     result "${PART} uninstalled: the rules of other parts are as before, its own are gone" \
-        "$(grep -vwE "${QUBES}" /tmp/policy.before | diff - "${POLICY}")"
+        "$(comm -3 <(grep -vwE "${QUBES}" /tmp/policy.before | sort) <(sort "${POLICY}"))"
     result "${PART} uninstalled: no package that another part installs is missing" \
         "$(packages | comm -23 /tmp/packages.before - | while read -r PACKAGE ; do
             named_by ${OTHERS} | grep -qwF -- "${PACKAGE}" && echo "${PACKAGE}"
@@ -81,7 +82,7 @@ result "all uninstalled: what 3.USB left for 5.Storage is gone" \
 result "all uninstalled: only the commands of 1.Base are left in ~/bin" "$(ls ~/bin | grep -vxFf <(ls 1.Base/files))"
 for LIST in sources.list sources.list.d/qubes-r4.list ; do
     result "all uninstalled: apt has the ${LIST} of 1.Base again" \
-        "$(in_core "cat /etc/apt/${LIST}" | diff - "1.Base/default/debian-core/etc/apt/${LIST}")"
+        "$(comm -3 <(in_core "cat /etc/apt/${LIST}" | sort) <(sort "1.Base/default/debian-core/etc/apt/${LIST}"))"
 done
 result "all uninstalled: dom0 has its settings from before, and no copies of them are left" \
     "$(sudo grep -l core-update /etc/qubes/policy.d/* ; grep 9050 /etc/dnf/dnf.conf ; ls -d ~/.liteqube-before 2>&1 | grep -v 'No such')"

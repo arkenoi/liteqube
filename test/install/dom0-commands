@@ -75,6 +75,9 @@ start()
     # Docker's own files are in the way of the qube's
     docker exec "lq-${Q}" umount /etc/hosts /etc/hostname /etc/resolv.conf 2>/dev/null
     docker exec "lq-${Q}" sh -c "${FILL_HOME}" 2>/dev/null
+    # No services run here, so Debian's packages must not fail when they want to stop one
+    docker exec "lq-${Q}" sh -c 'printf "#!/bin/sh\nexit 101\n" > /usr/sbin/policy-rc.d
+        chmod +x /usr/sbin/policy-rc.d' 2>/dev/null
     # the one service that an installer talks to, in the templates of ordinary qubes
     docker exec "lq-${Q}" sh -c '[ ! -x /usr/sbin/cupsd ] || /usr/sbin/cupsd' 2>/dev/null
     put "${Q}" running yes
