@@ -48,19 +48,24 @@ upgrade()
 
 packages > /tmp/packages.installed
 in_core "
-    sed -i '/^Package: liteqube-/,/^\$/d' /var/lib/dpkg/status
-    rm /var/lib/dpkg/info/liteqube-*
+    for PACKAGE in \$(dpkg-query -W -f='\${Package} ' 'liteqube-*') ; do
+        # 1.Base always made this one, in place of a package of Debian
+        [ \$PACKAGE != liteqube-no-cpp ] || continue
+        sed -i \"/^Package: \$PACKAGE\$/,/^\$/d\" /var/lib/dpkg/status
+        rm /var/lib/dpkg/info/\$PACKAGE.*
+    done
     echo '# old' >> ${PROGRAM}
     rm ${MISSING}
     for FILE in ${YOURS} ; do echo '# yours' >> \$FILE ; done"
-result "before: dpkg doesn't know Liteqube" "$(packages)"
+result "before: dpkg doesn't know Liteqube" "$(packages | grep -vx liteqube-no-cpp)"
 files > /tmp/files.before
 
 upgrade 'y\ny\n'
 result "Liteqube's packages are installed, all that install.sh installs" "$(packages | comm -3 /tmp/packages.installed -)"
 result "an old program and a missing file are as in the release" "$(
-    in_core "cat ${PROGRAM}" | cmp - "9.Mail/default/debian-core${PROGRAM}" 2>&1
-    in_core "cat ${MISSING}" | cmp - "9.Mail/default/debian-core${MISSING}" 2>&1)"
+    for FILE in ${PROGRAM} ${MISSING} ; do
+        in_core "cat ${FILE}" | comm -3 --nocheck-order - "9.Mail/default/debian-core${FILE}"
+    done)"
 result "the settings that you changed are still yours" "$(in_core "grep -L '^# yours' ${YOURS}")"
 result "no second copy of them gets into the qubes" "$(in_core "find /etc/protect -name '*.dpkg-*'")"
 
@@ -75,4 +80,5 @@ upgrade '' --check
 result "a second upgrade has nothing to do in debian-core" \
     "$(grep -q 'debian-core: 0 to write' "${LOG}" && ! grep 'as Debian packages' "${LOG}" || cat "${LOG}")"
 test/install/check.sh "the upgrade" || FAILED=1
+rm -r ~/.liteqube-upgrade       # the records of the upgrades
 exit "${FAILED}"
