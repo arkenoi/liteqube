@@ -27,13 +27,14 @@ docker run --detach --name lq-dom0 --network host --volume /var/run/docker.sock:
 docker cp --quiet . lq-dom0:/liteqube
 docker exec lq-dom0 /liteqube/test/install/prepare-dom0.sh
 
-# "read INPUT" is where an installer waits for the Enter key, the other question is install.sh's "Go on?"
+# "read INPUT" is where an installer waits for the Enter key, the others are questions of install.sh
 docker exec --user user --workdir /home/user/liteqube lq-dom0 bash -c '
     read()
     {
         case "$*" in
             INPUT) ;;
             *"Go on?"*) ANSWER=y ;;
+            *"Undo "*) ANSWER="${UNDO}" ;;
             *) builtin read "$@" ;;
         esac
     }
