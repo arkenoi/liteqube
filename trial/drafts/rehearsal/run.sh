@@ -3,7 +3,7 @@
 # puts whole44.sh's guard and notes there (machine.sh), and runs drafts.sh.   run.sh GUARD_PY LITEQUBE_TAR_GZ
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
-BASE=d052b04cdec8423c0f22e2d0b5b01707aa0c71d4
+BASE=45f324f565f5af32b81f86db5d0103072720a8b6
 WORK="$(mktemp -d)"
 git clone -q https://github.com/arkenoi/liteqube "${WORK}/liteqube"
 git -C "${WORK}/liteqube" checkout -q "${BASE}"
